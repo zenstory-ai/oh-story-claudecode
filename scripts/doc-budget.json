@@ -46,6 +46,11 @@
       "why": "v0.8.2：作者每说一条长期偏好就整读（由长篇写作维护真源，仅同步到短篇写作）。按作者时刻拆分，只留记一条／确认／替换／忘掉、边界优先级与查询解释；整理、超编、单书布局、迁移、commit、check、冲突候选落定移到 author-memory-maintenance.md（冷路径，不登记）。8954→约 5350，锁住拆分收益。"
     },
     {
+      "path": "skills/story-review/references/creative-pitfalls.md",
+      "budget": 1200,
+      "why": "审稿收尾才读取的写作AI风险及雷点总结入库规则；把可复发的题材雷点、审稿发现的 AI 味与可能存在的写作问题转成以后可复核的条目。"
+    },
+    {
       "path": "skills/story-review/references/batch-review.md",
       "budget": 1000,
       "why": "v0.8.2：多章分批审查才读的跨批状态、连续性与乱序提醒，由审稿入口迁出。"
@@ -1230,50 +1235,8 @@
         "skills/story-review/SKILL.md",
         "skills/story-review/references/style-resolution.md",
         "skills/story-review/references/agent-prompts.md",
-        "skills/story-review/references/quality-rubric.md"
-      ],
-      "branches": [
-        {
-          "label": "通用 rubric",
-          "files": [],
-          "budget": 14250
-        },
-        {
-          "label": "短篇平台 rubric + 卖点保护",
-          "files": [
-            "skills/story-review/references/rubrics/short-shuang.md",
-            "skills/story-review/references/short-deslop.md"
-          ],
-          "budget": 15750
-        },
-        {
-          "label": "长篇收尾维护追踪",
-          "files": [
-            "skills/story-review/references/review-tracking.md"
-          ],
-          "budget": 16250
-        },
-        {
-          "label": "分批审查（平台 rubric＋追踪）",
-          "files": [
-            "skills/story-review/references/rubrics/zhihu.md",
-            "skills/story-review/references/review-tracking.md",
-            "skills/story-review/references/batch-review.md"
-          ],
-          "budget": 17850
-        }
-      ],
-      "why": "2026-11-22 重构：review-tracking.md 自包含修订追踪规则，短篇接入 short-shuang.md 与 short-deslop.md。"
-    },
-    {
-      "label": "审稿 solo（主会话一人审）",
-      "files": [
-        "skills/story-review/SKILL.md",
-        "skills/story-review/references/style-resolution.md",
-        "skills/story-review/references/solo.md",
-        "skills/story-review/references/deslop-guide.md",
         "skills/story-review/references/quality-rubric.md",
-        "skills/story-review/references/banned-words.md"
+        "skills/story-review/references/creative-pitfalls.md"
       ],
       "branches": [
         {
@@ -1287,7 +1250,51 @@
             "skills/story-review/references/rubrics/short-shuang.md",
             "skills/story-review/references/short-deslop.md"
           ],
-          "budget": 17000
+          "budget": 17050
+        },
+        {
+          "label": "长篇收尾维护追踪",
+          "files": [
+            "skills/story-review/references/review-tracking.md"
+          ],
+          "budget": 17550
+        },
+        {
+          "label": "分批审查（平台 rubric＋追踪）",
+          "files": [
+            "skills/story-review/references/rubrics/zhihu.md",
+            "skills/story-review/references/review-tracking.md",
+            "skills/story-review/references/batch-review.md"
+          ],
+          "budget": 19150
+        }
+      ],
+      "why": "2026-11-22 重构：review-tracking.md 自包含修订追踪规则，短篇接入 short-shuang.md 与 short-deslop.md。 2026-11-27 写作AI风险及雷点总结：收尾多读一份入库判据（creative-pitfalls.md），各分支显式加 1300 字。"
+    },
+    {
+      "label": "审稿 solo（主会话一人审）",
+      "files": [
+        "skills/story-review/SKILL.md",
+        "skills/story-review/references/style-resolution.md",
+        "skills/story-review/references/solo.md",
+        "skills/story-review/references/deslop-guide.md",
+        "skills/story-review/references/quality-rubric.md",
+        "skills/story-review/references/banned-words.md",
+        "skills/story-review/references/creative-pitfalls.md"
+      ],
+      "branches": [
+        {
+          "label": "通用 rubric",
+          "files": [],
+          "budget": 16850
+        },
+        {
+          "label": "短篇平台 rubric + 卖点保护",
+          "files": [
+            "skills/story-review/references/rubrics/short-shuang.md",
+            "skills/story-review/references/short-deslop.md"
+          ],
+          "budget": 18300
         },
         {
           "label": "分批审查（短篇平台 + 卖点保护）",
@@ -1296,10 +1303,10 @@
             "skills/story-review/references/short-deslop.md",
             "skills/story-review/references/batch-review.md"
           ],
-          "budget": 17950
+          "budget": 19250
         }
       ],
-      "why": "2026-11-22 重构：三层方法收口为 deslop-guide.md，审稿 solo 降到约 17K。"
+      "why": "2026-11-22 重构：三层方法收口为 deslop-guide.md，审稿 solo 降到约 17K。 2026-11-27 写作AI风险及雷点总结：收尾多读一份入库判据（creative-pitfalls.md），各分支显式加 1300 字。"
     },
     {
       "label": "去AI味主会话",

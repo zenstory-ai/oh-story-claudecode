@@ -8,7 +8,7 @@
 3. **三层 AI 味**：完整读 `story-review/references/deslop-guide.md` 与 `story-review/references/banned-words.md`（短篇必叠读 `story-review/references/short-deslop.md` 并以其规则覆盖为准，不按长篇慢热或办案标准扣分；文件不可读时用 SKILL.md 内置三层 fallback 并在「没法判断的地方」标明受限）；兼查跨章复读 `死寂/轰然/冷笑` 与悬浮塑料豪门道具。每项附原文位置、读感后果与最小建议，只报告不落改。
 4. **内容评估**：按通用 rubric 与叠加的平台表逐维评估。
 5. **追踪提醒**：长篇工程里若正文证据显示 `追踪/` 有错漏，不改 `追踪/`，把待修事实写进「需要你决定」，提示装好审稿助手后跑 `/story-review lean` 或在 `/story-long-write` 改该章时提交。
-6. 按统一 Findings Schema 整理，转写为下方白话报告。
+6. 按统一 Findings Schema 整理，按 SKILL.md「写作AI风险及雷点总结」处理可复发问题，再转写为下方白话报告。
 
 ### solo 模式输出格式
 
@@ -47,4 +47,5 @@
 {仅分批审查填写；否则删掉本节}
 
 下一步：{一句话}
+写作风险总结：{新增或更新了哪些以后写作要留意的点；没有就写「本轮没有需要长期记录的点」；未保存时说明原因}
 ```
