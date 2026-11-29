@@ -179,7 +179,7 @@ npx skills add zenstory-ai/oh-story-claudecode -y -g
 
 ### 本地工作台与封面生成
 
-运行 `/story dashboard`（Codex 用 `$story dashboard`）打开本地网页工作台，浏览拆文库与书稿目录，支持搜索、Markdown 预览、编辑保存与浅色/深色主题。服务仅监听 `127.0.0.1`，书稿不上传。
+运行 `/story dashboard`（Codex 用 `$story dashboard`）打开本地网页工作台，浏览拆文库与书稿目录，支持搜索、Markdown 预览、编辑保存与浅色/深色主题。服务默认仅监听 `127.0.0.1`。安装 [edge-tts](https://github.com/rany2/edge-tts) 并确保终端能运行后，打开正文点「朗读」即可播放、拖动进度、调倍速和切音色。右下角的小播放器可以拖动，跨页继续播放，正文预览会随声音逐字高亮。音频按正文版本和音色缓存在本机，缺少对应音频时才会将已保存的正文发送给 Microsoft Edge 在线语音服务。
 
 | 工作台 | `/story-cover` 生成的封面 |
 |---|---|

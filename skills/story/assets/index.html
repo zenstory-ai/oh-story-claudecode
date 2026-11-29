@@ -103,7 +103,7 @@
 
           <footer class="archive-note">
             <span class="status-dot" aria-hidden="true"></span>
-            <p>本地工作区 · 文稿不会上传</p>
+            <p>本地工作区 · 朗读使用在线语音</p>
           </footer>
         </aside>
         <div id="paneDivider" class="pane-divider" role="separator" tabindex="0"
@@ -145,6 +145,14 @@
               </div>
 
               <div class="editor-actions">
+                <button id="speechButton" class="icon-button speech-button" type="button"
+                  aria-label="朗读正文" title="使用 Edge 在线语音朗读已保存的正文"
+                  aria-controls="speechPlayer" aria-pressed="false" hidden>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M11 5 6 9H3v6h3l5 4V5Zm4 4a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"></path>
+                  </svg>
+                  <span aria-hidden="true">朗读</span>
+                </button>
                 <button
                   id="deleteButton"
                   class="icon-button document-delete-button"
@@ -209,6 +217,71 @@
           </div>
         </section>
       </main>
+
+      <section id="speechPlayer" class="speech-player" role="group" aria-label="正文播放器" hidden>
+        <div class="speech-controls">
+          <button id="speechGrip" class="icon-button speech-grip" type="button"
+            aria-label="拖动播放器" title="拖动播放器，或使用方向键移动、Home 键复位">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"></path>
+            </svg>
+          </button>
+          <button id="speechPlay" class="icon-button speech-play" type="button" aria-label="播放" title="播放" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path class="speech-play-icon" d="M8 5v14l11-7L8 5Z"></path>
+              <path class="speech-pause-icon" d="M9 5v14m6-14v14"></path>
+            </svg>
+          </button>
+          <button id="speechChapter" class="speech-chapter" type="button" title="打开当前朗读的正文">
+            <strong id="speechTitle"></strong>
+            <span id="speechBook"></span>
+          </button>
+          <div class="speech-timeline">
+            <div class="speech-seek">
+              <progress id="speechFill" value="0" max="1" aria-hidden="true"></progress>
+              <input id="speechProgress" type="range" min="0" max="0" step="0.1" value="0"
+                aria-label="播放进度" aria-valuetext="0:00 / 0:00" disabled>
+            </div>
+            <span id="speechTime" class="speech-time" aria-hidden="true">0:00 / 0:00</span>
+          </div>
+          <details id="speechSettings" class="speech-settings">
+            <summary class="icon-button" title="播放设置">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 7h10m4 0h2M4 17h2m4 0h10"></path>
+                <circle cx="16" cy="7" r="2"></circle>
+                <circle cx="8" cy="17" r="2"></circle>
+              </svg>
+              <span class="sr-only">播放设置</span>
+            </summary>
+            <div class="speech-options">
+              <label class="speech-option">
+                <span>音色</span>
+                <select id="speechVoice">
+                  <option value="zh-CN-YunxiNeural" selected>云希 · 男声</option>
+                  <option value="zh-CN-YunyangNeural">云扬 · 男声</option>
+                  <option value="zh-CN-XiaoxiaoNeural">晓晓 · 女声</option>
+                  <option value="zh-CN-XiaoyiNeural">晓伊 · 女声</option>
+                </select>
+              </label>
+              <label class="speech-option">
+                <span>语速</span>
+                <select id="speechRate">
+                  <option value="0.75">0.75×</option>
+                  <option value="1" selected>1×</option>
+                  <option value="1.25">1.25×</option>
+                  <option value="1.5">1.5×</option>
+                  <option value="2">2×</option>
+                </select>
+              </label>
+            </div>
+          </details>
+          <button id="speechClose" class="icon-button speech-close" type="button" aria-label="关闭播放器" title="关闭播放器">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg>
+          </button>
+          <p id="speechStatus" class="speech-status" role="status" hidden></p>
+        </div>
+        <audio id="speechAudio" preload="metadata" hidden></audio>
+      </section>
     </div>
 
     <div id="toastRegion" class="toast-region" role="status" aria-live="polite" aria-atomic="true"></div>

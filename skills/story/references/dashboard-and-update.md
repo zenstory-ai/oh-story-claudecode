@@ -19,6 +19,8 @@
 
 工作台项目识别由 `dashboard-server.mjs` 执行（识别 `拆文库/{书名}/` 及存量 `拆文库-{书名}/`；长篇含 `正文/`、`大纲/`、`设定/`、`追踪/` 任一普通子目录；短篇含 `正文.md` 与 `小节大纲.md`/`设定.md`，或同时含 `设定.md` 与 `小节大纲.md`；不认符号链接与单文件目录）。浏览器支持编辑 `.md`/`.txt`/`.json`/`.yaml`/`.yml`/`.toml`，保存和删除前核对文件内容版本以防覆盖外部修改。
 
+正文可点「朗读」。悬浮播放器可用手柄拖动，支持暂停、拖动进度、调语速和切音色，浏览其他文稿时继续播放当前章节。正文预览按语音字幕的时间区间逐字高亮，没存字幕的旧音频沿用缓存并按时长估算位置。音频按已保存的正文版本和音色缓存，在 macOS 和 Linux 默认存于 `~/.cache/oh-story/dashboard-audio`（支持 `XDG_CACHE_HOME`），在 Windows 存于 `%LOCALAPPDATA%/oh-story/dashboard-audio`。生成新音频需要本机能运行 `edge-tts`（例如 `uv tool install edge-tts`）并联网，已保存的正文会交给 Microsoft Edge 在线语音服务。
+
 停止服务时终止对应的 Node 进程即可。若用户只问用法，不要代为启动，告知用 `/story dashboard`（按宿主写法替换）。
 
 ## 版本更新检查

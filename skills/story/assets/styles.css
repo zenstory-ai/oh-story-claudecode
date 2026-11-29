@@ -798,6 +798,311 @@ kbd {
   gap: 8px;
 }
 
+.speech-button {
+  width: auto;
+  display: inline-flex;
+  gap: 6px;
+  padding-inline: 9px;
+  font-size: 13px;
+}
+
+.speech-button[aria-pressed="true"] {
+  color: var(--zs-accent-ink);
+  background: var(--zs-accent-wash);
+}
+
+.speech-player {
+  position: fixed;
+  z-index: 30;
+  inset-inline-end: max(16px, env(safe-area-inset-right));
+  inset-block-end: max(56px, calc(env(safe-area-inset-bottom) + 10px));
+  width: min(312px, calc(100vw - 32px));
+  background: var(--zs-surface);
+  border: 1px solid var(--zs-line-strong);
+  border-radius: 14px;
+  box-shadow: var(--zs-shadow);
+}
+
+.speech-player[data-positioned] {
+  inset: var(--speech-top) auto auto var(--speech-left);
+}
+
+.speech-controls {
+  display: grid;
+  grid-template-columns: 16px auto minmax(0, 1fr) auto auto;
+  grid-template-areas: "grip play chapter settings close" "timeline timeline timeline timeline timeline" "status status status status status";
+  align-items: center;
+  gap: 0 8px;
+  padding: 8px 11px 5px;
+}
+
+.speech-grip {
+  grid-area: grip;
+  width: 20px;
+  height: 34px;
+  margin-inline-start: -4px;
+  color: var(--zs-ink-700);
+  background: transparent;
+  border-color: transparent;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.speech-grip:hover,
+.speech-grip[data-dragging] {
+  background: var(--zs-surface-2);
+  border-color: transparent;
+}
+
+.speech-grip[data-dragging] {
+  cursor: grabbing;
+}
+
+.speech-grip svg {
+  stroke-width: 2.7;
+}
+
+.speech-play {
+  grid-area: play;
+  width: 34px;
+  height: 34px;
+  color: var(--zs-on-ink);
+  background: var(--zs-ink-900);
+  border-color: transparent;
+  border-radius: 50%;
+}
+
+.speech-play:hover:not(:disabled) {
+  color: var(--zs-on-ink);
+  background: var(--zs-ink-700);
+  border-color: transparent;
+}
+
+.speech-play svg {
+  width: 19px;
+}
+
+.speech-play:disabled,
+.speech-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.speech-play .speech-pause-icon,
+.speech-play[data-playing="true"] .speech-play-icon {
+  display: none;
+}
+
+.speech-play[data-playing="true"] .speech-pause-icon {
+  display: inline;
+}
+
+.speech-chapter {
+  grid-area: chapter;
+  justify-self: start;
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px 0;
+  text-align: start;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.speech-chapter strong,
+.speech-chapter span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.speech-chapter strong {
+  color: var(--zs-ink-900);
+  font: 700 15px/1.25 var(--zs-serif);
+}
+
+.speech-chapter:hover strong {
+  color: var(--zs-accent-ink);
+}
+
+.speech-chapter span {
+  margin-top: 2px;
+  color: var(--zs-ink-700);
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+.speech-timeline {
+  grid-area: timeline;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.speech-seek {
+  position: relative;
+  min-width: 0;
+}
+
+.speech-seek progress {
+  position: absolute;
+  inset: 10px 0 auto;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  overflow: hidden;
+  color: var(--zs-accent);
+  background: var(--zs-line);
+  border: 0;
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.speech-seek progress::-webkit-progress-bar {
+  background: var(--zs-line);
+}
+
+.speech-seek progress::-webkit-progress-value {
+  background: var(--zs-accent);
+}
+
+.speech-seek progress::-moz-progress-bar {
+  background: var(--zs-accent);
+}
+
+.speech-seek input {
+  position: relative;
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.speech-seek input::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  background: var(--zs-accent-ink);
+  border: 0;
+  border-radius: 50%;
+}
+
+.speech-seek input::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  background: var(--zs-accent-ink);
+  border: 0;
+  border-radius: 50%;
+}
+
+.speech-seek input:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.speech-time {
+  color: var(--zs-ink-700);
+  font: 12px var(--zs-mono);
+  white-space: nowrap;
+}
+
+.speech-settings { grid-area: settings; }
+.speech-close { grid-area: close; }
+
+.speech-settings summary,
+.speech-close {
+  width: 28px;
+  height: 28px;
+  background: transparent;
+  border-color: transparent;
+}
+
+.speech-settings summary {
+  list-style: none;
+}
+
+.speech-settings summary::-webkit-details-marker {
+  display: none;
+}
+
+.speech-settings[open] summary,
+.speech-settings summary:hover,
+.speech-close:hover {
+  background: var(--zs-surface-2);
+  border-color: transparent;
+}
+
+.speech-options {
+  position: absolute;
+  inset-inline-end: 4px;
+  inset-block-end: calc(100% + 7px);
+  display: grid;
+  gap: 6px;
+  width: 170px;
+  padding: 9px;
+  background: var(--zs-surface);
+  border: 1px solid var(--zs-line-strong);
+  border-radius: 10px;
+  box-shadow: var(--zs-shadow);
+}
+
+.speech-player[data-settings-below] .speech-options {
+  inset-block: calc(100% + 7px) auto;
+}
+
+.speech-option {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px;
+  color: var(--zs-ink-700);
+  font-size: 13px;
+}
+
+.speech-option select {
+  min-height: 30px;
+  padding: 0 5px;
+  color: inherit;
+  background: var(--zs-surface);
+  border: 1px solid var(--zs-line);
+  border-radius: 7px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.speech-option select:hover {
+  border-color: var(--zs-line-strong);
+}
+
+.speech-option select:focus-visible {
+  outline: 2px solid var(--zs-focus);
+  outline-offset: 2px;
+}
+
+::highlight(story-speech-current) {
+  color: var(--zs-ink-900);
+  background-color: color-mix(in srgb, var(--zs-accent) 32%, var(--zs-paper));
+}
+
+.speech-status {
+  grid-area: status;
+  margin: 5px 0 0;
+  color: var(--zs-ink-700);
+  font-size: 13px;
+}
+
+.speech-status[data-state="error"] {
+  color: var(--zs-danger);
+}
+
 .document-delete-button:hover:not(:disabled),
 .document-delete-button:focus-visible {
   color: var(--zs-danger);
@@ -1485,6 +1790,21 @@ kbd {
     min-height: 76px;
     gap: 12px;
     padding: 10px 14px 11px 16px;
+  }
+
+  .speech-button {
+    width: 34px;
+    display: grid;
+    padding: 0;
+  }
+
+  .speech-button span {
+    display: none;
+  }
+
+  .speech-player {
+    inset-inline-end: max(10px, env(safe-area-inset-right));
+    width: min(292px, calc(100vw - 20px));
   }
 
   .mobile-back-button {
