@@ -71,6 +71,7 @@ const elements = {
   lineNumbersGutter: document.querySelector("#lineNumbersGutter"),
   lineNumbersButton: document.querySelector("#lineNumbersButton"),
   editorTitle: document.querySelector("#editorTitle"),
+  nextChapter: document.querySelector("#nextChapter"),
   breadcrumbs: document.querySelector("#breadcrumbs"),
   dirtyStatus: document.querySelector("#dirtyStatus"),
   documentMeta: document.querySelector("#documentMeta"),
@@ -535,6 +536,8 @@ async function loadWorkspace({ announce = false } = {}) {
   setConnection("", "连接中");
   try {
     state.workspace = await requestJson("/api/workspace");
+    chapterDirectoryCache.clear();
+    if (state.activeFile) void updateNextChapter();
     state.searchResults = [];
     state.searchTruncation = null;
     state.searching = Boolean(state.filter.trim());
@@ -797,6 +800,67 @@ async function restoreViewState() {
   syncViewState();
 }
 
+// 章号从文件名读取。区间细纲读到末章后，再跳到下一个已有的细纲。
+function chapterNumbers(directory, name) {
+  const match = directory.endsWith("/正文") || directory === "正文"
+    ? /^第(\d+)章.*\.(?:md|txt)$/i.exec(name)
+    : directory.endsWith("/大纲") || directory === "大纲"
+      ? /^细纲_第(\d+)(?:[-–—~～至到]第?(\d+))?章.*\.(?:md|txt)$/i.exec(name)
+      : null;
+  if (!match) return null;
+  const start = Number(match[1]);
+  const end = Number(match[2] || match[1]);
+  return Number.isSafeInteger(end) && end >= start ? { start, end } : null;
+}
+
+const chapterDirectoryCache = new Map();
+
+async function readChapterDirectory(directory) {
+  const chapters = [];
+  const params = new URLSearchParams({ path: directory });
+  do {
+    const page = await requestJson(`/api/tree?${params}`);
+    for (const entry of page.entries) {
+      const numbers = entry.editable && chapterNumbers(directory, entry.name);
+      if (numbers) chapters.push({ ...numbers, path: entry.path, name: entry.name });
+    }
+    if (!page.nextCursor) break;
+    params.set("cursor", page.nextCursor);
+  } while (true);
+  return chapters.sort((a, b) => a.start - b.start || a.end - b.end || a.name.localeCompare(b.name));
+}
+
+async function updateNextChapter() {
+  const file = state.activeFile;
+  const link = elements.nextChapter;
+  link.hidden = true;
+  if (!file) return;
+  const directory = file.path.slice(0, file.path.lastIndexOf("/"));
+  const current = chapterNumbers(directory, file.name);
+  if (!current) return;
+  let pending = chapterDirectoryCache.get(directory);
+  if (!pending) {
+    pending = readChapterDirectory(directory);
+    chapterDirectoryCache.set(directory, pending);
+  }
+  let chapters;
+  try {
+    chapters = await pending;
+  } catch {
+    if (chapterDirectoryCache.get(directory) === pending) chapterDirectoryCache.delete(directory);
+    return;
+  }
+  if (state.activeFile !== file || chapterDirectoryCache.get(directory) !== pending) return;
+  const next = chapters.find((chapter) => chapter.start > current.end);
+  if (!next) return;
+  const params = new URLSearchParams({ file: next.path, mode: state.mode });
+  link.href = `?${params}`;
+  link.dataset.path = next.path;
+  link.textContent = file.name.startsWith("细纲_") ? "下一章细纲" : "下一章正文";
+  link.title = next.name;
+  link.hidden = false;
+}
+
 function expandParentDirs(filePath) {
   if (!filePath) return;
   const parts = filePath.split("/");
@@ -831,6 +895,7 @@ async function openFile(path, { force = false } = {}) {
     file.eol = detectEol(file.content);
     file.content = normalized;
     state.activeFile = file;
+    void updateNextChapter();
     state.originalContent = normalized;
     elements.editorInput.value = normalized;
     elements.editorInput.setSelectionRange(0, 0);
@@ -1003,6 +1068,9 @@ function markdownToSafeHtml(markdown) {
 
 function setMode(mode) {
   state.mode = mode;
+  if (!elements.nextChapter.hidden) {
+    elements.nextChapter.href = `?${new URLSearchParams({ file: elements.nextChapter.dataset.path, mode: state.mode })}`;
+  }
   elements.modeButtons.forEach((button) => {
     button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
   });
@@ -1221,6 +1289,11 @@ elements.mobileBackButton.addEventListener("click", () => {
     elements.treeSearch.focus({ preventScroll: true });
     revealCurrentRow();
   });
+});
+elements.nextChapter.addEventListener("click", (event) => {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  if (!state.saving) void openFile(elements.nextChapter.dataset.path);
 });
 elements.saveButton.addEventListener("click", saveFile);
 elements.deleteButton.addEventListener("click", deleteFile);

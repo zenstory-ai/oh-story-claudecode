@@ -1160,6 +1160,12 @@ kbd {
   white-space: nowrap;
 }
 
+.next-chapter {
+  color: var(--zs-ink-700);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
 .save-controls {
   flex: 0 0 auto;
   gap: 12px;
