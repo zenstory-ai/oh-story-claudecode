@@ -1087,9 +1087,17 @@ kbd {
   outline-offset: 2px;
 }
 
-::highlight(story-speech-current) {
-  color: var(--zs-ink-900);
-  background-color: color-mix(in srgb, var(--zs-accent) 32%, var(--zs-paper));
+.speech-highlight {
+  position: fixed;
+  z-index: 12;
+  left: var(--speech-highlight-left);
+  top: var(--speech-highlight-top);
+  width: var(--speech-highlight-width);
+  height: var(--speech-highlight-height);
+  background: var(--zs-accent);
+  opacity: 0.34;
+  border-radius: 2px;
+  pointer-events: none;
 }
 
 .speech-status {

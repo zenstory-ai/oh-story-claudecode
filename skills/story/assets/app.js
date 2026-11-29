@@ -2,7 +2,6 @@
 const THEME_KEY = "story_dashboard_theme";
 const SPEECH_VOICE_KEY = "story_dashboard_speech_voice";
 const SPEECH_POSITION_KEY = "story_dashboard_speech_position";
-const SPEECH_HIGHLIGHT = "story-speech-current";
 const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
 let themeChoice = null;
 try {
@@ -96,6 +95,7 @@ const speech = {
   panel: document.querySelector("#speechPlayer"),
   play: document.querySelector("#speechPlay"),
   grip: document.querySelector("#speechGrip"),
+  highlight: document.querySelector("#speechHighlight"),
   close: document.querySelector("#speechClose"),
   chapter: document.querySelector("#speechChapter"),
   title: document.querySelector("#speechTitle"),
@@ -698,11 +698,16 @@ function speechCharacters(text) {
   }));
 }
 
-function prepareSpeechHighlight() {
+function clearSpeechHighlight() {
+  cancelAnimationFrame(speech.frame);
   speech.marks = [];
   speech.marked = null;
-  CSS.highlights?.delete(SPEECH_HIGHLIGHT);
-  if (!CSS.highlights || !speech.timing || state.mode !== "preview" || state.dirty ||
+  speech.highlight.hidden = true;
+}
+
+function prepareSpeechHighlight() {
+  clearSpeechHighlight();
+  if (!speech.timing || state.mode !== "preview" || state.dirty ||
       state.activeFile?.path !== speech.file?.path || state.activeFile?.version !== speech.file?.version ||
       !elements.previewPane.getClientRects().length) return;
 
@@ -742,7 +747,45 @@ function prepareSpeechHighlight() {
   paintSpeechHighlight();
 }
 
-function paintSpeechHighlight() {
+function positionSpeechHighlight(follow = false) {
+  const mark = speech.marked;
+  const highlight = speech.highlight;
+  if (!mark || !mark.node.isConnected) {
+    highlight.hidden = true;
+    return;
+  }
+
+  const range = document.createRange();
+  range.setStart(mark.node, mark.startOffset);
+  range.setEnd(mark.node, mark.endOffset);
+  const pane = elements.previewPane.getBoundingClientRect();
+  let rect = range.getBoundingClientRect();
+  if (follow && pane.height) {
+    const player = speech.panel.getBoundingClientRect();
+    const overlaps = rect.right > player.left && rect.left < player.right;
+    const bottom = overlaps && player.top > pane.top + pane.height / 2
+      ? Math.min(pane.bottom, player.top)
+      : pane.bottom;
+    if (rect.top < pane.top + 16 || rect.bottom > bottom - 16) {
+      elements.previewPane.scrollTop += rect.top - pane.top - (bottom - pane.top) / 3;
+      rect = range.getBoundingClientRect();
+    }
+  }
+
+  const left = Math.max(rect.left, pane.left);
+  const top = Math.max(rect.top, pane.top);
+  const width = Math.min(rect.right, pane.right) - left;
+  const height = Math.min(rect.bottom, pane.bottom) - top;
+  highlight.hidden = width <= 0 || height <= 0;
+  if (highlight.hidden) return;
+  highlight.style.setProperty("--speech-highlight-left", `${left}px`);
+  highlight.style.setProperty("--speech-highlight-top", `${top}px`);
+  highlight.style.setProperty("--speech-highlight-width", `${width}px`);
+  highlight.style.setProperty("--speech-highlight-height", `${height}px`);
+  highlight.dataset.character = range.toString();
+}
+
+function paintSpeechHighlight({ follow = !speech.audio.paused } = {}) {
   cancelAnimationFrame(speech.frame);
   if (!speech.marks.length) return;
   const seconds = speech.audio.currentTime;
@@ -755,36 +798,20 @@ function paintSpeechHighlight() {
   }
   const selected = speech.marks[left - 1];
   const mark = selected?.end > seconds ? selected : null;
-  if (speech.marked !== mark) {
+  if (speech.marked !== mark || follow && speech.audio.paused) {
     speech.marked = mark;
-    if (mark) {
-      const range = new Range();
-      range.setStart(mark.node, mark.startOffset);
-      range.setEnd(mark.node, mark.endOffset);
-      CSS.highlights.set(SPEECH_HIGHLIGHT, new Highlight(range));
-      if (!speech.audio.paused) {
-        const pane = elements.previewPane.getBoundingClientRect();
-        const rect = range.getBoundingClientRect();
-        const bottom = Math.min(pane.bottom, speech.panel.getBoundingClientRect().top);
-        if (pane.height && (rect.top < pane.top + 16 || rect.bottom > bottom - 16)) {
-          elements.previewPane.scrollTop += rect.top - pane.top - (bottom - pane.top) / 3;
-        }
-      }
-    } else {
-      CSS.highlights.delete(SPEECH_HIGHLIGHT);
-    }
+    positionSpeechHighlight(follow);
   }
-  if (!speech.audio.paused && !speech.audio.ended) speech.frame = requestAnimationFrame(paintSpeechHighlight);
+  if (!speech.audio.paused && !speech.audio.ended) {
+    speech.frame = requestAnimationFrame(() => paintSpeechHighlight());
+  }
 }
 
 function clearSpeechAudio() {
   speech.request?.abort();
   speech.request = null;
   speech.timing = null;
-  speech.marks = [];
-  speech.marked = null;
-  cancelAnimationFrame(speech.frame);
-  CSS.highlights?.delete(SPEECH_HIGHLIGHT);
+  clearSpeechHighlight();
   if (speech.url) {
     URL.revokeObjectURL(speech.url);
     speech.url = null;
@@ -1657,7 +1684,11 @@ speech.grip.addEventListener("keydown", (event) => {
   const { left, top } = speech.panel.getBoundingClientRect();
   saveSpeechPosition(placeSpeechPlayer({ left: left + delta[0], top: top + delta[1] }));
 });
-window.addEventListener("resize", () => placeSpeechPlayer());
+window.addEventListener("resize", () => {
+  placeSpeechPlayer();
+  positionSpeechHighlight();
+});
+elements.previewPane.addEventListener("scroll", () => positionSpeechHighlight());
 
 speech.button.addEventListener("click", () => {
   const file = state.activeFile;
@@ -1709,16 +1740,17 @@ speech.progress.addEventListener("input", () => {
   if (Number.isFinite(speech.audio.duration)) {
     speech.audio.currentTime = Number(speech.progress.value);
     renderSpeechControls();
-    paintSpeechHighlight();
+    paintSpeechHighlight({ follow: true });
   }
 });
 for (const event of ["loadedmetadata", "timeupdate", "play", "pause", "ended", "emptied"]) {
   speech.audio.addEventListener(event, renderSpeechControls);
 }
 speech.audio.addEventListener("loadedmetadata", prepareSpeechHighlight);
-for (const event of ["playing", "pause", "ended", "seeked"]) {
-  speech.audio.addEventListener(event, paintSpeechHighlight);
+for (const event of ["playing", "pause", "ended", "timeupdate"]) {
+  speech.audio.addEventListener(event, () => paintSpeechHighlight());
 }
+speech.audio.addEventListener("seeked", () => paintSpeechHighlight({ follow: true }));
 speech.audio.addEventListener("error", () => {
   if (!speech.url) return;
   showSpeechStatus("无法读取音频，请重试。", "error");

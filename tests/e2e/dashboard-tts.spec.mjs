@@ -52,7 +52,9 @@ test("@mobile 正文可朗读、暂停、调速和拖动进度，切章继续", 
     const audio = page.locator("#speechAudio");
     await expect.poll(() => audio.evaluate((element) => [element.paused, element.playbackRate, element.currentTime]))
       .toEqual([true, 1.5, 4]);
-    const highlight = () => page.evaluate(() => [...(CSS.highlights.get("story-speech-current") || [])][0]?.toString());
+    const highlight = () => page.locator("#speechHighlight").evaluate((element) =>
+      element.hidden ? undefined : element.dataset.character
+    );
     await expect.poll(highlight).toBe("始");
     await page.getByRole("slider", { name: "播放进度" }).fill("5");
     await expect.poll(highlight).toBe("朗");
@@ -143,6 +145,36 @@ test("@mobile 可拖动悬浮播放器，刷新后复用位置且支持键盘复
     await expect.poll(async () => (await player.boundingBox()).x).toBeGreaterThan(moved.x);
     await page.keyboard.press("Home");
     await expect.poll(async () => (await player.boundingBox()).y).toBeGreaterThan(moved.y + 100);
+  } finally {
+    await rm(book, { recursive: true, force: true });
+  }
+});
+
+test("@mobile 缺少 CSS Highlight API 时，长正文仍逐字高亮并跟随播放", async ({ page, request }) => {
+  const { workspace } = await (await request.get("/api/workspace")).json();
+  const book = await mkdtemp(resolve(workspace.path, "高亮回归-"));
+  const chapter = `${basename(book)}/正文/第1章.md`;
+  try {
+    await mkdir(resolve(book, "正文"));
+    await writeFile(resolve(book, "正文", "第1章.md"),
+      "# 开始\n\n" + "海面越来越暗。\n\n".repeat(80) + "远处亮着一盏灯。");
+    await page.addInitScript(() => Object.defineProperty(CSS, "highlights", { configurable: true, value: undefined }));
+    await page.route("**/api/tts", (route) => route.fulfill({ contentType: "audio/wav", body: audioFixture() }));
+    await page.route("**/api/tts?format=timings", (route) => route.fulfill({ json: { cues: [
+      { start: 0, end: 2, text: "开始" },
+      { start: 8, end: 15, text: "远处亮着一盏灯。" },
+    ] } }));
+    await page.goto(`/?${new URLSearchParams({ file: chapter })}`);
+    await page.getByRole("button", { name: "朗读正文" }).click();
+    await page.getByRole("button", { name: "暂停" }).click();
+    await page.getByRole("slider", { name: "播放进度" }).fill("9.2");
+
+    const highlight = page.locator("#speechHighlight");
+    await expect(highlight).toBeVisible();
+    await expect(highlight).toHaveAttribute("data-character", "处");
+    await expect.poll(() => page.locator("#previewPane").evaluate((element) => element.scrollTop)).toBeGreaterThan(500);
+    await page.getByRole("slider", { name: "播放进度" }).fill("10.2");
+    await expect(highlight).toHaveAttribute("data-character", "亮");
   } finally {
     await rm(book, { recursive: true, force: true });
   }
