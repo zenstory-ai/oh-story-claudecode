@@ -180,3 +180,34 @@ test("@mobile 行号随中文长段、空行和滚动对齐，预览保留源文
   await page.screenshot({ path: testInfo.outputPath("preview-line-numbers.png") });
   expect(errors).toEqual([]);
 });
+
+test("@mobile 切换长文时预览、编辑和光标都回到新文稿开头", async ({ page, request }) => {
+  const { workspace } = await (await request.get("/api/workspace")).json();
+  const body = "正文段落。\n\n".repeat(150);
+  await Promise.all([fileA, fileB].map((file) => writeFile(resolve(workspace.path, file), "# " + file + "\n\n" + body)));
+  await page.goto(documentUrl(fileA));
+  const input = page.locator("#editorInput");
+  const preview = page.locator("#previewPane");
+  await expect(input).toBeVisible();
+  await input.evaluate((el) => {
+    el.setSelectionRange(el.value.length, el.value.length);
+    el.scrollTop = el.scrollHeight;
+  });
+  const editTop = await input.evaluate((el) => el.scrollTop);
+  expect(editTop).toBeGreaterThan(0);
+  await page.reload();
+  await expect.poll(() => input.evaluate((el) => el.scrollTop)).toBe(editTop);
+  await page.getByRole("button", { name: "预览", exact: true }).click();
+  await preview.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  const previewTop = await preview.evaluate((el) => el.scrollTop);
+  expect(previewTop).toBeGreaterThan(0);
+  await page.reload();
+  await expect.poll(() => preview.evaluate((el) => el.scrollTop)).toBe(previewTop);
+  if (await page.locator("#mobileBackButton").isVisible()) await page.locator("#mobileBackButton").click();
+  await page.locator(`.file-row[data-path='${fileB}']`).click();
+  await expect(preview).toContainText(fileB);
+  expect(await preview.evaluate((el) => el.scrollTop)).toBe(0);
+  await page.locator('[data-mode="edit"]').click();
+  await expect(input).toBeFocused();
+  expect(await input.evaluate((el) => [el.scrollTop, el.selectionStart])).toEqual([0, 0]);
+});

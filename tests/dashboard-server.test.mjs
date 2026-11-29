@@ -924,6 +924,10 @@ describe("Frontend app.js helpers", () => {
         style: {},
         children: [],
         selectionStart: 0,
+        setSelectionRange(start, end) {
+          this.selectionStart = start;
+          this.selectionEnd = end;
+        },
         scrollTop: 0,
         clientWidth: 400,
         classList: {

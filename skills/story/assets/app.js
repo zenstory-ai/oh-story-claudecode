@@ -43,6 +43,7 @@ const state = {
   searchTimer: null,
   // 记住作者手动展开/收起过的目录，重绘文件树时不要把人正在翻的章节文件夹关掉
   expandedDirs: new Set(),
+  revealTreePath: null,
   collapsedDirs: new Set(),
 };
 
@@ -374,6 +375,28 @@ function syncActiveRow() {
   });
 }
 
+function revealCurrentRow() {
+  const path = state.revealTreePath;
+  if (!path || state.activeFile?.path !== path || !elements.treePanel.clientHeight) return;
+  const row = elements.fileTree.querySelector('.file-row[data-active="true"]');
+  if (row && row.getClientRects().length) {
+    row.scrollIntoView({ block: "nearest", inline: "nearest" });
+    state.revealTreePath = null;
+    return;
+  }
+  if (state.filter.trim()) return;
+  // 首次加载和刷新都从第一页开始，只给通往当前文稿的目录补页。
+  const containsPath = (node) => node.type === "directory" &&
+    (node.path === "." || path.startsWith(`${node.path}/`));
+  let parent = state.workspace?.[state.activeView].find(containsPath);
+  while (parent?.loaded && !parent.loading && !parent.loadError) {
+    if (parent.children.some((child) => child.path === path)) return;
+    const child = parent.children.find(containsPath);
+    if (!child && parent.nextCursor) loadDirectory(parent, { append: true });
+    parent = child;
+  }
+}
+
 function searchTruncationMessage() {
   const status = state.searchTruncation;
   if (!status) return "";
@@ -462,6 +485,7 @@ function renderTree() {
     list.append(status);
   }
   elements.fileTree.append(list);
+  if (state.revealTreePath) window.requestAnimationFrame(revealCurrentRow);
 }
 
 function truncationMessage(scanErrors = []) {
@@ -514,6 +538,10 @@ async function loadWorkspace({ announce = false } = {}) {
     state.searchResults = [];
     state.searchTruncation = null;
     state.searching = Boolean(state.filter.trim());
+    if (state.activeFile) {
+      expandParentDirs(state.activeFile.path);
+      state.revealTreePath = state.activeFile.path;
+    }
     renderWorkspace();
     if (!state.restored) await restoreViewState();
     if (state.filter.trim()) scheduleSearch();
@@ -707,6 +735,44 @@ function syncViewState() {
   window.history.replaceState(null, "", url);
 }
 
+function readingPane() {
+  return state.mode === "preview" ? elements.previewPane : elements.editorInput;
+}
+
+function saveReadingPosition() {
+  if (!state.restored || !state.activeFile) return;
+  const pane = readingPane();
+  if (!pane.clientHeight) return;
+  const position = { file: state.activeFile.path, mode: state.mode, top: pane.scrollTop };
+  if (state.mode === "edit") {
+    position.start = pane.selectionStart;
+    position.end = pane.selectionEnd;
+  }
+  try { sessionStorage.setItem(viewStateKey(), JSON.stringify(position)); } catch {}
+}
+
+window.addEventListener("pagehide", saveReadingPosition);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") saveReadingPosition();
+});
+
+function restoreReadingPosition() {
+  let position;
+  try { position = JSON.parse(sessionStorage.getItem(viewStateKey())); } catch {}
+  const file = state.activeFile;
+  if (!file || position?.file !== file.path || position.mode !== state.mode) return;
+  const pane = readingPane();
+  // 等本次打开文稿的聚焦和行号布局完成，再恢复阅读位置。
+  window.requestAnimationFrame(() => {
+    if (state.activeFile !== file || readingPane() !== pane) return;
+    if (state.mode === "edit" && Number.isInteger(position.start) && Number.isInteger(position.end)) {
+      pane.setSelectionRange(position.start, position.end);
+      updateCursorPosition();
+    }
+    if (Number.isFinite(position.top)) pane.scrollTop = position.top;
+  });
+}
+
 async function restoreViewState() {
   let saved = {};
   try {
@@ -727,6 +793,7 @@ async function restoreViewState() {
   if (typeof file === "string" && file) await openFile(file, { force: true });
   setActiveView(view);
   state.restored = true;
+  restoreReadingPosition();
   syncViewState();
 }
 
@@ -766,20 +833,22 @@ async function openFile(path, { force = false } = {}) {
     state.activeFile = file;
     state.originalContent = normalized;
     elements.editorInput.value = normalized;
+    elements.editorInput.setSelectionRange(0, 0);
     elements.editorTitle.textContent = file.name;
     if (elements.encodingLabel) {
       elements.encodingLabel.textContent = formatEolLabel(file.eol);
     }
     renderBreadcrumbs(file.path);
     setDirty(false);
+    state.revealTreePath = file.path;
     expandParentDirs(file.path);
     setActiveView(deduceViewForPath(file.path));
-    setMode(state.mode);
     updateDocumentMeta();
     updateCursorPosition();
     elements.editorEmpty.hidden = true;
     elements.editorWorkspace.hidden = false;
     document.body.classList.add("document-open");
+    setMode(state.mode);
     syncActiveRow();
     syncViewState();
     scheduleLineNumbers();
@@ -944,6 +1013,12 @@ function setMode(mode) {
     elements.previewPane.innerHTML = markdownToSafeHtml(elements.editorInput.value);
   } else {
     window.requestAnimationFrame(() => elements.editorInput.focus());
+  }
+  const pane = previewing ? elements.previewPane : elements.editorInput;
+  if (state.activeFile && pane.dataset.documentPath !== state.activeFile.path) {
+    pane.dataset.documentPath = state.activeFile.path;
+    pane.scrollTop = 0;
+    pane.scrollLeft = 0;
   }
   scheduleLineNumbers();
   syncViewState();
@@ -1141,7 +1216,11 @@ elements.themeButton.addEventListener("click", () => {
 systemDark.addEventListener("change", applyTheme);
 elements.mobileBackButton.addEventListener("click", () => {
   document.body.classList.remove("document-open");
-  window.requestAnimationFrame(() => elements.treeSearch.focus());
+  state.revealTreePath = state.activeFile?.path;
+  window.requestAnimationFrame(() => {
+    elements.treeSearch.focus({ preventScroll: true });
+    revealCurrentRow();
+  });
 });
 elements.saveButton.addEventListener("click", saveFile);
 elements.deleteButton.addEventListener("click", deleteFile);
