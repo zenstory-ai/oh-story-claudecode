@@ -145,8 +145,8 @@ async function createSearchBudgetWorkspace(fileCount = 5005) {
   return root;
 }
 
-async function startServer(root) {
-  const server = createDashboardServer({ root });
+async function startServer(root, options) {
+  const server = createDashboardServer({ root, ...options });
   await new Promise((accept, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", accept);
@@ -1109,5 +1109,98 @@ describe("Frontend app.js helpers", () => {
     assert.equal(state.activeFile, fileB);
     assert.equal(elements.editorInput.value, "B");
     assert.equal(elements.editorWorkspace.hidden, false);
+  });
+});
+
+describe("正文朗读", () => {
+  const path = "长篇/示例书/正文/第001章.md";
+
+  function requestSpeech(base, payload, headers = {}) {
+    return fetch(`${base}/api/tts`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(payload),
+    });
+  }
+
+  test("朗读已打开版本的正文并返回 MP3", async () => {
+    const root = await createWorkspace();
+    const manuscript = "# 第一章\n<!-- 作者备注 -->\n海上起风了。**别松缆。**";
+    await writeFile(resolve(root, path), manuscript);
+    const mp3 = Buffer.from([255, 243, 100, 196]);
+    const spoken = [];
+    const base = await startServer(root, { speechCacheDirectory: resolve(root, ".audio-test"), synthesizeSpeech: async (text) => {
+      spoken.push(text);
+      return { audio: mp3, cues: [] };
+    } });
+    const { version } = await (await fetch(`${base}/api/file?${new URLSearchParams({ path })}`)).json();
+    const response = await requestSpeech(base, { path, expectedVersion: version }, { Origin: base });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("content-type"), "audio/mpeg");
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), mp3);
+    assert.deepEqual(spoken, ["第一章\n海上起风了。别松缆。"]);
+  });
+
+  test("朗读按章节版本和音色复用音频，重启后仍可命中", async () => {
+    const root = await createWorkspace();
+    const spoken = [];
+    const options = {
+      speechCacheDirectory: resolve(root, ".audio-test"),
+      synthesizeSpeech: async (text, voice) => {
+        spoken.push([text, voice]);
+        return { audio: Buffer.from("audio"), cues: [] };
+      },
+    };
+    const first = await startServer(root, options);
+    const version = async (base) => (await (await fetch(`${base}/api/file?${new URLSearchParams({ path })}`)).json()).version;
+    const expectedVersion = await version(first);
+    const voice = "zh-CN-XiaoxiaoNeural";
+    const payload = { path, expectedVersion, voice };
+    const responses = await Promise.all([requestSpeech(first, payload), requestSpeech(first, payload)]);
+    assert.deepEqual(responses.map((response) => response.status), [200, 200]);
+    const restarted = await startServer(root, options);
+    assert.equal((await requestSpeech(restarted, payload)).status, 200);
+    assert.deepEqual(spoken, [["初稿", voice]]);
+    assert.equal((await requestSpeech(restarted, { ...payload, voice: "zh-CN-YunxiNeural" })).status, 200);
+    await writeFile(resolve(root, path), "修改后");
+    assert.equal((await requestSpeech(restarted, { ...payload, expectedVersion: await version(restarted) })).status, 200);
+    assert.equal((await requestSpeech(restarted, { ...payload, voice: "invalid" })).status, 400);
+    assert.deepEqual(spoken, [["初稿", voice], ["初稿", "zh-CN-YunxiNeural"], ["修改后", voice]]);
+  });
+
+  test("朗读缓存音频和时间轴，旧缓存可继续播放", async () => {
+    const root = await createWorkspace();
+    const speechCacheDirectory = resolve(root, ".audio-test");
+    const cues = [{ start: 0.1, end: 1.2, text: "初稿" }];
+    let calls = 0;
+    const options = { speechCacheDirectory, synthesizeSpeech: async () => {
+      calls += 1;
+      return { audio: Buffer.from("audio"), cues };
+    } };
+    const base = await startServer(root, options);
+    const { version } = await (await fetch(`${base}/api/file?${new URLSearchParams({ path })}`)).json();
+    const payload = { path, expectedVersion: version };
+    assert.equal(await (await requestSpeech(base, payload)).text(), "audio");
+    const restarted = await startServer(root, options);
+    const timing = (server) => fetch(`${server}/api/tts?format=timings`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+    });
+    assert.deepEqual(await (await timing(restarted)).json(), { cues, text: "初稿" });
+    const key = createHash("sha256").update(`edge-tts:v1:zh-CN-YunxiNeural:${version}`).digest("hex");
+    await rm(resolve(speechCacheDirectory, `${key}.json`));
+    assert.deepEqual(await (await timing(restarted)).json(), { cues: [], text: "初稿" });
+    assert.equal(await (await requestSpeech(restarted, payload)).text(), "audio");
+    assert.equal(calls, 1);
+  });
+
+  test("朗读拒绝外站、旧版本和正文以外的文件", async () => {
+    const root = await createWorkspace();
+    let calls = 0;
+    const base = await startServer(root, { synthesizeSpeech: async () => { calls += 1; } });
+    const expectedVersion = "0".repeat(64);
+    assert.equal((await requestSpeech(base, { path, expectedVersion }, { Origin: "https://example.org" })).status, 403);
+    assert.equal((await requestSpeech(base, { path: "长篇/示例书/大纲/总纲.md", expectedVersion })).status, 415);
+    assert.equal((await requestSpeech(base, { path, expectedVersion })).status, 409);
+    assert.equal(calls, 0);
   });
 });

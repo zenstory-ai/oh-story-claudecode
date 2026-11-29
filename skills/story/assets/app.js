@@ -1,5 +1,7 @@
 // 明暗主题只是这台浏览器的阅读偏好：没选过就跟随系统，点过就记住。
 const THEME_KEY = "story_dashboard_theme";
+const SPEECH_VOICE_KEY = "story_dashboard_speech_voice";
+const SPEECH_POSITION_KEY = "story_dashboard_speech_position";
 const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
 let themeChoice = null;
 try {
@@ -86,6 +88,35 @@ const elements = {
   conflictDialog: document.querySelector("#conflictDialog"),
   reloadConflictButton: document.querySelector("#reloadConflictButton"),
   truncationNotice: null,
+};
+
+const speech = {
+  button: document.querySelector("#speechButton"),
+  panel: document.querySelector("#speechPlayer"),
+  play: document.querySelector("#speechPlay"),
+  grip: document.querySelector("#speechGrip"),
+  highlight: document.querySelector("#speechHighlight"),
+  close: document.querySelector("#speechClose"),
+  chapter: document.querySelector("#speechChapter"),
+  title: document.querySelector("#speechTitle"),
+  book: document.querySelector("#speechBook"),
+  progress: document.querySelector("#speechProgress"),
+  fill: document.querySelector("#speechFill"),
+  time: document.querySelector("#speechTime"),
+  rate: document.querySelector("#speechRate"),
+  voice: document.querySelector("#speechVoice"),
+  status: document.querySelector("#speechStatus"),
+  settings: document.querySelector("#speechSettings"),
+  audio: document.querySelector("#speechAudio"),
+  file: null,
+  request: null,
+  url: null,
+  timing: null,
+  marks: [],
+  marked: null,
+  frame: 0,
+  position: null,
+  drag: null,
 };
 
 class ApiError extends Error {
@@ -582,6 +613,292 @@ function syncActionAvailability() {
   const busy = state.loadingFile || state.saving || state.deleting;
   elements.saveButton.disabled = busy || !state.dirty;
   elements.deleteButton.disabled = busy || !state.activeFile;
+  speech.button.hidden = !isSpeechManuscript(state.activeFile?.path);
+  speech.button.disabled = busy;
+  updateSpeechButton();
+}
+
+function isSpeechManuscript(path = "") {
+  const parts = path.split("/");
+  const name = parts.pop();
+  return name === "正文.md" || (parts.includes("正文") && /\.(md|txt)$/i.test(name));
+}
+
+function updateSpeechButton() {
+  const current = state.activeFile;
+  const isCurrent = Boolean(speech.file && current?.path === speech.file.path && current.version === speech.file.version);
+  speech.button.setAttribute("aria-pressed", String(isCurrent));
+}
+
+function showSpeechStatus(message, state = "") {
+  speech.status.textContent = message;
+  speech.status.dataset.state = state;
+  speech.status.hidden = !message;
+  placeSpeechPlayer();
+}
+
+function placeSpeechPlayer(position = speech.position) {
+  if (speech.panel.hidden) return null;
+  if (!position) {
+    delete speech.panel.dataset.positioned;
+    const { left, top } = speech.panel.getBoundingClientRect();
+    speech.panel.toggleAttribute("data-settings-below", top < 116);
+    return { left, top };
+  }
+  const { width, height } = speech.panel.getBoundingClientRect();
+  const margin = 8;
+  const left = Math.max(margin, Math.min(position.left, window.innerWidth - width - margin));
+  const top = Math.max(margin, Math.min(position.top, window.innerHeight - height - margin));
+  speech.panel.style.setProperty("--speech-left", `${left}px`);
+  speech.panel.style.setProperty("--speech-top", `${top}px`);
+  speech.panel.dataset.positioned = "";
+  speech.panel.toggleAttribute("data-settings-below", top < 116);
+  return { left, top };
+}
+
+function saveSpeechPosition(position) {
+  speech.position = position;
+  try {
+    if (position) localStorage.setItem(SPEECH_POSITION_KEY, JSON.stringify(position));
+    else localStorage.removeItem(SPEECH_POSITION_KEY);
+  } catch {}
+}
+
+function formatSpeechTime(seconds) {
+  const total = Number.isFinite(seconds) ? Math.floor(seconds) : 0;
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
+
+function renderSpeechControls() {
+  const { audio, fill, play, progress, status, time } = speech;
+  const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+  const retry = status.dataset.state === "error";
+  const playing = !audio.paused && !audio.ended;
+  const label = retry ? "重试朗读" : playing ? "暂停" : "播放";
+  play.disabled = !duration && !retry;
+  play.dataset.playing = String(playing);
+  play.setAttribute("aria-label", label);
+  play.title = label;
+  progress.disabled = !duration;
+  progress.max = duration;
+  progress.value = duration ? audio.currentTime : 0;
+  fill.value = duration ? audio.currentTime / duration : 0;
+  const timeText = `${formatSpeechTime(audio.currentTime)} / ${formatSpeechTime(duration)}`;
+  if (time.textContent !== timeText) {
+    time.textContent = timeText;
+    progress.setAttribute("aria-valuetext", timeText);
+  }
+}
+
+function speechCharacters(text) {
+  return [...text.matchAll(/[\p{L}\p{N}]/gu)].map(({ 0: character, index }) => ({
+    key: character.normalize("NFKC").toLowerCase(),
+    startOffset: index,
+    endOffset: index + character.length,
+  }));
+}
+
+function clearSpeechHighlight() {
+  cancelAnimationFrame(speech.frame);
+  speech.marks = [];
+  speech.marked = null;
+  speech.highlight.hidden = true;
+}
+
+function prepareSpeechHighlight() {
+  clearSpeechHighlight();
+  if (!speech.timing || state.mode !== "preview" || state.dirty ||
+      state.activeFile?.path !== speech.file?.path || state.activeFile?.version !== speech.file?.version ||
+      !elements.previewPane.getClientRects().length) return;
+
+  const duration = speech.audio.duration;
+  if (!Number.isFinite(duration) || duration <= 0) return;
+  const text = document.createTreeWalker(elements.previewPane, NodeFilter.SHOW_TEXT);
+  const characters = [];
+  const positions = new Map();
+  let normalized = "";
+  for (let node = text.nextNode(); node; node = text.nextNode()) {
+    if (node.parentElement.closest("pre") || node.parentElement.textContent.trimStart().startsWith("<!--")) continue;
+    for (const character of speechCharacters(node.data)) {
+      positions.set(normalized.length, characters.length);
+      characters.push({ ...character, node, position: normalized.length });
+      normalized += character.key;
+    }
+  }
+
+  const cues = speech.timing.cues.length ? speech.timing.cues : [{ start: 0, end: duration, text: speech.timing.text }];
+  let cursor = 0;
+  for (const cue of cues) {
+    const spoken = speechCharacters(cue.text);
+    if (!spoken.length || !characters[cursor]) continue;
+    const match = normalized.indexOf(spoken.map(({ key }) => key).join(""), characters[cursor].position);
+    const aligned = positions.get(match);
+    if (aligned !== undefined) cursor = aligned;
+    const step = (cue.end - cue.start) / spoken.length;
+    for (const [index, { key }] of spoken.entries()) {
+      if (characters[cursor]?.key !== key) {
+        const nearby = characters.slice(cursor, cursor + 16).findIndex((character) => character.key === key);
+        if (nearby < 0) continue;
+        cursor += nearby;
+      }
+      speech.marks.push({ ...characters[cursor++], start: cue.start + index * step, end: cue.start + (index + 1) * step });
+    }
+  }
+  paintSpeechHighlight();
+}
+
+function positionSpeechHighlight(follow = false) {
+  const mark = speech.marked;
+  const highlight = speech.highlight;
+  if (!mark || !mark.node.isConnected) {
+    highlight.hidden = true;
+    return;
+  }
+
+  const range = document.createRange();
+  range.setStart(mark.node, mark.startOffset);
+  range.setEnd(mark.node, mark.endOffset);
+  const pane = elements.previewPane.getBoundingClientRect();
+  let rect = range.getBoundingClientRect();
+  if (follow && pane.height) {
+    const player = speech.panel.getBoundingClientRect();
+    const overlaps = rect.right > player.left && rect.left < player.right;
+    const bottom = overlaps && player.top > pane.top + pane.height / 2
+      ? Math.min(pane.bottom, player.top)
+      : pane.bottom;
+    if (rect.top < pane.top + 16 || rect.bottom > bottom - 16) {
+      elements.previewPane.scrollTop += rect.top - pane.top - (bottom - pane.top) / 3;
+      rect = range.getBoundingClientRect();
+    }
+  }
+
+  const left = Math.max(rect.left, pane.left);
+  const top = Math.max(rect.top, pane.top);
+  const width = Math.min(rect.right, pane.right) - left;
+  const height = Math.min(rect.bottom, pane.bottom) - top;
+  highlight.hidden = width <= 0 || height <= 0;
+  if (highlight.hidden) return;
+  highlight.style.setProperty("--speech-highlight-left", `${left}px`);
+  highlight.style.setProperty("--speech-highlight-top", `${top}px`);
+  highlight.style.setProperty("--speech-highlight-width", `${width}px`);
+  highlight.style.setProperty("--speech-highlight-height", `${height}px`);
+  highlight.dataset.character = range.toString();
+}
+
+function paintSpeechHighlight({ follow = !speech.audio.paused } = {}) {
+  cancelAnimationFrame(speech.frame);
+  if (!speech.marks.length) return;
+  const seconds = speech.audio.currentTime;
+  let left = 0;
+  let right = speech.marks.length;
+  while (left < right) {
+    const middle = (left + right) >>> 1;
+    if (speech.marks[middle].start <= seconds) left = middle + 1;
+    else right = middle;
+  }
+  const selected = speech.marks[left - 1];
+  const mark = selected?.end > seconds ? selected : null;
+  if (speech.marked !== mark || follow && speech.audio.paused) {
+    speech.marked = mark;
+    positionSpeechHighlight(follow);
+  }
+  if (!speech.audio.paused && !speech.audio.ended) {
+    speech.frame = requestAnimationFrame(() => paintSpeechHighlight());
+  }
+}
+
+function clearSpeechAudio() {
+  speech.request?.abort();
+  speech.request = null;
+  speech.timing = null;
+  clearSpeechHighlight();
+  if (speech.url) {
+    URL.revokeObjectURL(speech.url);
+    speech.url = null;
+    speech.audio.pause();
+    speech.audio.removeAttribute("src");
+    speech.audio.load();
+  }
+  showSpeechStatus("");
+  renderSpeechControls();
+}
+
+function closeSpeech() {
+  clearSpeechAudio();
+  speech.file = null;
+  speech.panel.hidden = true;
+  speech.settings.open = false;
+  updateSpeechButton();
+}
+
+async function playSpeechAudio() {
+  const url = speech.url;
+  try {
+    await speech.audio.play();
+    if (speech.url === url) showSpeechStatus("");
+  } catch (error) {
+    if (error.name === "NotAllowedError" && speech.url === url) {
+      showSpeechStatus("点击播放继续朗读。");
+    }
+  }
+}
+
+async function startSpeech(file, { resumeAt = 0, autoplay = true } = {}) {
+  if (!file || !isSpeechManuscript(file.path)) return;
+  clearSpeechAudio();
+  const request = new AbortController();
+  speech.file = { path: file.path, version: file.version, name: file.name, content: file.content };
+  speech.request = request;
+  speech.panel.hidden = false;
+  const heading = file.content.match(/^(?:\uFEFF)?#[ \t]+(.+)$/m)?.[1];
+  speech.title.textContent = heading || file.name.replace(/\.(md|txt)$/i, "").replaceAll("_", " ");
+  const directories = file.path.split("/").slice(0, -1);
+  const bodyIndex = directories.lastIndexOf("正文");
+  speech.book.textContent = (bodyIndex >= 0 ? directories[bodyIndex - 1] : directories.at(-1))
+    || state.workspace?.name || "正文";
+  updateSpeechButton();
+  showSpeechStatus("正在载入语音…");
+  try {
+    const options = {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: file.path, expectedVersion: file.version, voice: speech.voice.value }),
+      signal: request.signal,
+    };
+    const timing = fetch("/api/tts?format=timings", options)
+      .then((response) => response.ok ? response.json() : null).catch(() => null);
+    const response = await fetch("/api/tts", options);
+    if (!response.ok) {
+      const payload = await response.json().catch(() => null);
+      throw new Error(payload?.error?.message || "语音生成失败，请重试。");
+    }
+    const audio = await response.blob();
+    if (speech.request !== request) return;
+    const url = URL.createObjectURL(audio);
+    speech.url = url;
+    void timing.then((result) => {
+      if (speech.url !== url || !result) return;
+      speech.timing = result;
+      prepareSpeechHighlight();
+    });
+    if (resumeAt > 0) {
+      speech.audio.addEventListener("loadedmetadata", () => {
+        if (speech.url !== url) return;
+        speech.audio.currentTime = Math.min(resumeAt, Math.max(0, speech.audio.duration - 0.1));
+        renderSpeechControls();
+      }, { once: true, signal: request.signal });
+    }
+    speech.audio.src = url;
+    speech.audio.playbackRate = Number(speech.rate.value);
+    showSpeechStatus("");
+    if (autoplay) await playSpeechAudio();
+  } catch (error) {
+    if (speech.request !== request) return;
+    showSpeechStatus(error instanceof TypeError ? "无法连接工作台，请重试。" : error.message, "error");
+    renderSpeechControls();
+  } finally {
+    if (speech.request === request) speech.request = null;
+  }
 }
 
 function setSaving(saving) {
@@ -1114,6 +1431,7 @@ function setMode(mode) {
   }
   scheduleLineNumbers();
   syncViewState();
+  prepareSpeechHighlight();
 }
 
 async function saveFile() {
@@ -1136,6 +1454,7 @@ async function saveFile() {
     file.mtimeMs = saved.mtimeMs;
     file.version = saved.version;
     file.size = saved.size;
+    file.content = sent;
     showToast(`已保存《${file.name}》`);
     if (state.activeFile !== file) return;
     state.originalContent = sent;
@@ -1312,6 +1631,7 @@ systemDark.addEventListener("change", applyTheme);
 elements.mobileBackButton.addEventListener("click", () => {
   saveReadingPosition();
   document.body.classList.remove("document-open");
+  prepareSpeechHighlight();
   state.revealTreePath = state.activeFile?.path;
   window.requestAnimationFrame(() => {
     elements.treeSearch.focus({ preventScroll: true });
@@ -1323,6 +1643,120 @@ elements.nextChapter.addEventListener("click", (event) => {
   event.preventDefault();
   if (!state.saving) void openFile(elements.nextChapter.dataset.path);
 });
+try {
+  const voice = localStorage.getItem(SPEECH_VOICE_KEY);
+  if ([...speech.voice.options].some((option) => option.value === voice)) speech.voice.value = voice;
+} catch {}
+
+try {
+  const position = JSON.parse(localStorage.getItem(SPEECH_POSITION_KEY));
+  if (Number.isFinite(position?.left) && Number.isFinite(position.top)) speech.position = position;
+} catch {}
+
+speech.grip.addEventListener("pointerdown", (event) => {
+  if (!event.isPrimary || event.button !== 0) return;
+  const { left, top } = speech.panel.getBoundingClientRect();
+  speech.drag = { id: event.pointerId, x: event.clientX - left, y: event.clientY - top };
+  speech.settings.open = false;
+  speech.grip.dataset.dragging = "";
+  speech.grip.setPointerCapture(event.pointerId);
+});
+speech.grip.addEventListener("pointermove", (event) => {
+  if (speech.drag?.id !== event.pointerId) return;
+  speech.position = placeSpeechPlayer({ left: event.clientX - speech.drag.x, top: event.clientY - speech.drag.y });
+});
+speech.grip.addEventListener("lostpointercapture", (event) => {
+  if (speech.drag?.id !== event.pointerId) return;
+  speech.drag = null;
+  delete speech.grip.dataset.dragging;
+  saveSpeechPosition(speech.position);
+});
+speech.grip.addEventListener("keydown", (event) => {
+  if (event.key === "Home") {
+    event.preventDefault();
+    saveSpeechPosition(null);
+    placeSpeechPlayer();
+    return;
+  }
+  const delta = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12] }[event.key];
+  if (!delta) return;
+  event.preventDefault();
+  const { left, top } = speech.panel.getBoundingClientRect();
+  saveSpeechPosition(placeSpeechPlayer({ left: left + delta[0], top: top + delta[1] }));
+});
+window.addEventListener("resize", () => {
+  placeSpeechPlayer();
+  positionSpeechHighlight();
+});
+elements.previewPane.addEventListener("scroll", () => positionSpeechHighlight());
+
+speech.button.addEventListener("click", () => {
+  const file = state.activeFile;
+  if (!file) return;
+  if (state.mode !== "preview" && !state.dirty) setMode("preview");
+  const same = speech.file?.path === file.path && speech.file.version === file.version;
+  if (same && (speech.url || speech.request)) {
+    if (speech.url && speech.audio.paused) void playSpeechAudio();
+    speech.play.focus();
+  } else {
+    void startSpeech(file);
+  }
+});
+speech.chapter.addEventListener("click", async () => {
+  const path = speech.file?.path;
+  if (!path) return;
+  if (state.activeFile?.path !== path || !document.body.classList.contains("document-open")) await openFile(path);
+  if (state.activeFile?.path === path && !state.dirty) setMode("preview");
+});
+speech.close.addEventListener("click", () => {
+  closeSpeech();
+  if (!speech.button.hidden && speech.button.getClientRects().length) speech.button.focus();
+});
+speech.play.addEventListener("click", () => {
+  if (speech.status.dataset.state === "error") void startSpeech(speech.file);
+  else if (speech.audio.paused) void playSpeechAudio();
+  else speech.audio.pause();
+});
+speech.voice.addEventListener("change", () => {
+  try { localStorage.setItem(SPEECH_VOICE_KEY, speech.voice.value); } catch {}
+  void startSpeech(speech.file, {
+    resumeAt: speech.audio.ended ? 0 : speech.audio.currentTime,
+    autoplay: !speech.url || !speech.audio.paused,
+  });
+});
+document.addEventListener("pointerdown", (event) => {
+  if (speech.settings.open && !speech.settings.contains(event.target)) speech.settings.open = false;
+});
+speech.settings.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || !speech.settings.open) return;
+  speech.settings.open = false;
+  speech.settings.querySelector("summary").focus();
+});
+
+speech.rate.addEventListener("change", () => {
+  speech.audio.playbackRate = Number(speech.rate.value);
+});
+speech.progress.addEventListener("input", () => {
+  if (Number.isFinite(speech.audio.duration)) {
+    speech.audio.currentTime = Number(speech.progress.value);
+    renderSpeechControls();
+    paintSpeechHighlight({ follow: true });
+  }
+});
+for (const event of ["loadedmetadata", "timeupdate", "play", "pause", "ended", "emptied"]) {
+  speech.audio.addEventListener(event, renderSpeechControls);
+}
+speech.audio.addEventListener("loadedmetadata", prepareSpeechHighlight);
+for (const event of ["playing", "pause", "ended", "timeupdate"]) {
+  speech.audio.addEventListener(event, () => paintSpeechHighlight());
+}
+speech.audio.addEventListener("seeked", () => paintSpeechHighlight({ follow: true }));
+speech.audio.addEventListener("error", () => {
+  if (!speech.url) return;
+  showSpeechStatus("无法读取音频，请重试。", "error");
+  renderSpeechControls();
+});
+
 elements.saveButton.addEventListener("click", saveFile);
 elements.deleteButton.addEventListener("click", deleteFile);
 

@@ -186,7 +186,7 @@ Running the exact same scan on the corresponding scene in chapter 21 returns **z
 
 ### Local workbench and cover generation
 
-Run `/story dashboard` (`$story dashboard` in Codex) to open the local web workbench for browsing deconstruction libraries and book directories, complete with search, Markdown preview, conflict-safe editing, and light/dark themes. It binds only to `127.0.0.1` and never uploads your manuscript.
+Run `/story dashboard` (`$story dashboard` in Codex) to open the local web workbench for browsing deconstruction libraries and book directories, complete with search, Markdown preview, conflict-safe editing, and light/dark themes. It binds to `127.0.0.1` by default. With [edge-tts](https://github.com/rany2/edge-tts) on your PATH, open a chapter and select **Read aloud** (朗读) for playback, seeking, speed, and voice controls. The draggable floating player keeps playing as you browse the workbench. The chapter preview highlights the text as it is read. Audio is cached locally by saved chapter version and voice. Only an uncached request sends the saved text to the Microsoft Edge online speech service.
 
 | Workbench | Cover from `/story-cover` |
 |---|---|
