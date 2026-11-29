@@ -62,7 +62,7 @@
       </header>
 
       <main class="desk">
-        <aside class="archive-panel" aria-labelledby="archiveTitle">
+        <aside id="archivePanel" class="archive-panel" aria-labelledby="archiveTitle">
           <h1 id="archiveTitle" class="sr-only">工作区文件</h1>
 
           <div class="archive-tabs" role="tablist" aria-label="工作区内容">
@@ -106,6 +106,10 @@
             <p>本地工作区 · 文稿不会上传</p>
           </footer>
         </aside>
+        <div id="paneDivider" class="pane-divider" role="separator" tabindex="0"
+          aria-label="调整目录宽度" aria-orientation="vertical" aria-controls="archivePanel"
+          aria-valuemin="0" aria-valuemax="100" aria-valuenow="30"
+          title="拖动调整目录宽度，也可使用左右方向键"></div>
 
         <section id="editorPanel" class="editor-panel" aria-labelledby="editorTitle">
           <div id="editorEmpty" class="editor-empty">

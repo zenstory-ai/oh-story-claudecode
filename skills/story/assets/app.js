@@ -1351,3 +1351,59 @@ window.addEventListener("beforeunload", (event) => {
 });
 
 loadWorkspace();
+
+window.addEventListener("load", () => {
+  const desk = document.querySelector(".desk");
+  const divider = document.querySelector("#paneDivider");
+  const panel = document.querySelector("#archivePanel");
+  const key = "oh-story.directory-width-ratio";
+  let ratio;
+  try { ratio = Number(localStorage.getItem(key)); } catch {}
+  if (ratio > 0 && ratio < 1) desk.style.setProperty("--directory-width", ratio * 100 + "%");
+
+  function updateValue() {
+    const width = desk.clientWidth;
+    if (width <= 0 || !divider.offsetWidth) return;
+    divider.setAttribute("aria-valuemin", Math.round(18000 / width));
+    divider.setAttribute("aria-valuemax", Math.round(100 * (width - 330) / width));
+    divider.setAttribute("aria-valuenow", Math.round(100 * panel.offsetWidth / width));
+  }
+
+  function resize(pixels) {
+    const width = desk.clientWidth;
+    ratio = Math.max(180, Math.min(width - 330, pixels)) / width;
+    desk.style.setProperty("--directory-width", ratio * 100 + "%");
+    updateValue();
+  }
+
+  function persist() {
+    try { localStorage.setItem(key, String(ratio)); } catch {}
+  }
+
+  let grabOffset = 0;
+  divider.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    grabOffset = event.clientX - divider.getBoundingClientRect().left;
+    divider.setPointerCapture(event.pointerId);
+    divider.dataset.dragging = "";
+  });
+  divider.addEventListener("pointermove", (event) => {
+    if (divider.hasPointerCapture(event.pointerId)) {
+      resize(event.clientX - desk.getBoundingClientRect().left - grabOffset);
+    }
+  });
+  divider.addEventListener("lostpointercapture", () => {
+    delete divider.dataset.dragging;
+    if (ratio > 0) persist();
+  });
+  divider.addEventListener("keydown", (event) => {
+    const step = event.shiftKey ? 64 : 16;
+    const widths = { ArrowLeft: panel.offsetWidth - step, ArrowRight: panel.offsetWidth + step,
+      Home: 180, End: desk.clientWidth - 330 };
+    if (!Object.hasOwn(widths, event.key)) return;
+    event.preventDefault();
+    resize(widths[event.key]);
+    persist();
+  });
+  new ResizeObserver(updateValue).observe(desk);
+});
