@@ -385,17 +385,23 @@ function revealCurrentRow() {
     state.revealTreePath = null;
     return;
   }
-  if (state.filter.trim()) return;
+  // 筛选中或文稿属于另一个标签页时先不定位，切回来再接着做。
+  if (state.filter.trim() || deduceViewForPath(path) !== state.activeView) return;
   // 首次加载和刷新都从第一页开始，只给通往当前文稿的目录补页。
   const containsPath = (node) => node.type === "directory" &&
     (node.path === "." || path.startsWith(`${node.path}/`));
   let parent = state.workspace?.[state.activeView].find(containsPath);
   while (parent?.loaded && !parent.loading && !parent.loadError) {
-    if (parent.children.some((child) => child.path === path)) return;
-    const child = parent.children.find(containsPath);
-    if (!child && parent.nextCursor) loadDirectory(parent, { append: true });
+    const child = parent.children.find((entry) => entry.path === path || containsPath(entry));
+    if (!child || child.path === path) {
+      // 已加载到这一行却不可见，或整个目录翻完也没有这份文稿：放弃定位。
+      if (child || !parent.nextCursor) state.revealTreePath = null;
+      else loadDirectory(parent, { append: true });
+      return;
+    }
     parent = child;
   }
+  if (!parent) state.revealTreePath = null;
 }
 
 function searchTruncationMessage() {
@@ -851,8 +857,14 @@ async function updateNextChapter() {
     return;
   }
   if (state.activeFile !== file || chapterDirectoryCache.get(directory) !== pending) return;
-  const next = chapters.find((chapter) => chapter.start > current.end);
-  if (!next) return;
+  const following = current.end + 1;
+  const next = chapters.find((chapter) => chapter.start <= following && chapter.end >= following) ||
+    chapters.find((chapter) => chapter.start > current.end);
+  if (!next) {
+    // 读到最后一章时不留缓存，下次打开能看到期间新写的章节。
+    chapterDirectoryCache.delete(directory);
+    return;
+  }
   const params = new URLSearchParams({ file: next.path, mode: state.mode });
   link.href = `?${params}`;
   link.dataset.path = next.path;
@@ -865,6 +877,9 @@ function expandParentDirs(filePath) {
   if (!filePath) return;
   const parts = filePath.split("/");
   let current = "";
+  // 工作区根本身是项目时，首层节点路径是 "."。
+  state.expandedDirs.add(".");
+  state.collapsedDirs.delete(".");
   for (let i = 0; i < parts.length - 1; i++) {
     current = current ? `${current}/${parts[i]}` : parts[i];
     state.expandedDirs.add(current);
@@ -884,7 +899,7 @@ function deduceViewForPath(filePath) {
   return state.activeView;
 }
 
-async function openFile(path, { force = false } = {}) {
+async function openFile(path, { force = false, selection } = {}) {
   if (state.loadingFile || state.deleting || (!force && !confirmDiscard())) return;
   state.loadingFile = true;
   syncActionAvailability();
@@ -894,11 +909,20 @@ async function openFile(path, { force = false } = {}) {
     const normalized = normalizeEol(file.content);
     file.eol = detectEol(file.content);
     file.content = normalized;
+    const sameFile = state.activeFile?.path === file.path;
+    const { selectionStart, selectionEnd } = selection || elements.editorInput;
     state.activeFile = file;
     void updateNextChapter();
     state.originalContent = normalized;
     elements.editorInput.value = normalized;
-    elements.editorInput.setSelectionRange(0, 0);
+    if (sameFile) {
+      elements.editorInput.setSelectionRange(selectionStart, selectionEnd);
+    } else {
+      elements.editorInput.setSelectionRange(0, 0);
+      // 两个阅读面板都要在下次显示时回到新文稿开头。
+      delete elements.editorInput.dataset.documentPath;
+      delete elements.previewPane.dataset.documentPath;
+    }
     elements.editorTitle.textContent = file.name;
     if (elements.encodingLabel) {
       elements.encodingLabel.textContent = formatEolLabel(file.eol);
@@ -1125,6 +1149,9 @@ async function saveFile() {
     }
     setDirty(true);
     if (error instanceof ApiError && error.status === 409) {
+      // 对话框关闭把焦点还给编辑区时，浏览器会把光标重置到开头，先记下来。
+      const { selectionStart, selectionEnd } = elements.editorInput;
+      conflictSelection = { selectionStart, selectionEnd };
       elements.conflictDialog.showModal();
     } else {
       showToast(error.message, "error");
@@ -1283,6 +1310,7 @@ elements.themeButton.addEventListener("click", () => {
 
 systemDark.addEventListener("change", applyTheme);
 elements.mobileBackButton.addEventListener("click", () => {
+  saveReadingPosition();
   document.body.classList.remove("document-open");
   state.revealTreePath = state.activeFile?.path;
   window.requestAnimationFrame(() => {
@@ -1324,9 +1352,10 @@ elements.modeButtons.forEach((button) => {
   button.addEventListener("click", () => setMode(button.dataset.mode));
 });
 
+let conflictSelection;
 elements.conflictDialog.addEventListener("close", () => {
   if (elements.conflictDialog.returnValue === "reload" && state.activeFile) {
-    openFile(state.activeFile.path, { force: true });
+    openFile(state.activeFile.path, { force: true, selection: conflictSelection });
   }
 });
 
@@ -1354,12 +1383,13 @@ loadWorkspace();
 
 window.addEventListener("load", () => {
   const desk = document.querySelector(".desk");
+  const shell = document.querySelector(".app-shell");
   const divider = document.querySelector("#paneDivider");
   const panel = document.querySelector("#archivePanel");
   const key = "oh-story.directory-width-ratio";
   let ratio;
   try { ratio = Number(localStorage.getItem(key)); } catch {}
-  if (ratio > 0 && ratio < 1) desk.style.setProperty("--directory-width", ratio * 100 + "%");
+  if (ratio > 0 && ratio < 1) shell.style.setProperty("--directory-width", ratio * 100 + "%");
 
   function updateValue() {
     const width = desk.clientWidth;
@@ -1372,7 +1402,7 @@ window.addEventListener("load", () => {
   function resize(pixels) {
     const width = desk.clientWidth;
     ratio = Math.max(180, Math.min(width - 330, pixels)) / width;
-    desk.style.setProperty("--directory-width", ratio * 100 + "%");
+    shell.style.setProperty("--directory-width", ratio * 100 + "%");
     updateValue();
   }
 

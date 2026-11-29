@@ -1,4 +1,4 @@
-import { rm, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 
@@ -210,4 +210,42 @@ test("@mobile 切换长文时预览、编辑和光标都回到新文稿开头", 
   await page.locator('[data-mode="edit"]').click();
   await expect(input).toBeFocused();
   expect(await input.evaluate((el) => [el.scrollTop, el.selectionStart])).toEqual([0, 0]);
+});
+
+test("@mobile 刷新后为当前文稿补载目录分页并滚到选中行", async ({ page, request }) => {
+  const { workspace, projects } = await (await request.get("/api/workspace")).json();
+  const volume = resolve(workspace.path, projects[0].path, "分页定位卷");
+  const target = `${projects[0].path}/分页定位卷/第00205章.md`;
+  try {
+    await mkdir(volume, { recursive: true });
+    await Promise.all(Array.from({ length: 205 }, (_, index) =>
+      writeFile(resolve(volume, `第${String(index + 1).padStart(5, "0")}章.md`), "凑数")));
+    await page.goto(documentUrl(target));
+    await expect(page.locator("#editorTitle")).toHaveText("第00205章.md");
+    await page.reload();
+    if (await page.locator("#mobileBackButton").isVisible()) await page.locator("#mobileBackButton").click();
+    await expect(page.locator(`.file-row[data-path='${target}'][data-active="true"]`)).toBeInViewport();
+  } finally {
+    await rm(volume, { recursive: true, force: true });
+  }
+});
+
+test("停在拆文库标签刷新后，切回写作项目仍定位到当前文稿", async ({ page, request }) => {
+  const { workspace, projects } = await (await request.get("/api/workspace")).json();
+  const volume = resolve(workspace.path, projects[0].path, "跨标签定位卷");
+  const target = `${projects[0].path}/跨标签定位卷/第00205章.md`;
+  try {
+    await mkdir(volume, { recursive: true });
+    await Promise.all(Array.from({ length: 205 }, (_, index) =>
+      writeFile(resolve(volume, `第${String(index + 1).padStart(5, "0")}章.md`), "凑数")));
+    await page.goto(documentUrl(target));
+    await expect(page.locator("#editorTitle")).toHaveText("第00205章.md");
+    await page.getByRole("tab", { name: /拆文库/ }).click();
+    await page.reload();
+    await expect(page.locator("#editorTitle")).toHaveText("第00205章.md");
+    await page.getByRole("tab", { name: /写作项目/ }).click();
+    await expect(page.locator(`.file-row[data-path='${target}'][data-active="true"]`)).toBeInViewport();
+  } finally {
+    await rm(volume, { recursive: true, force: true });
+  }
 });
