@@ -90,16 +90,16 @@ CDP 可打开实际页面提取正文，搜索摘要用于定位来源；下方�
 node -e "require('http').get('http://127.0.0.1:'+process.argv[1]+'/json/version',{timeout:3000},r=>console.log(r.statusCode===200?'CDP_AVAILABLE':'CDP_UNAVAILABLE')).on('timeout',function(){this.destroy()}).on('error',()=>console.log('CDP_UNAVAILABLE'))" {cdp_port}
 ```
 
-- `CDP_AVAILABLE` → 使用 CDP 主链路
-- `CDP_UNAVAILABLE` → 不自己启动或重启浏览器（会关掉作者正在用的 Chrome，须作者同意）；直接降级到 WebSearch/webReader
+- `CDP_AVAILABLE` → 优先用 CDP 搜索
+- `CDP_UNAVAILABLE` → 不自己启动或重启浏览器（会关掉作者正在用的 Chrome，须作者同意）；直接改用 WebSearch/webReader
 
-### 第二步：CDP 研究（主链路）
+### 第二步：CDP 搜索
 
-#### 2.1 构建搜索词
+#### 构建搜索词
 
 根据 `type` 和 `query` 构造 2-3 组搜索词：主关键词、关键词 + `详解/科普/入门`、关键词 + 权威限定词（如 `site:gov.cn`、`site:edu.cn` 或研究场景限定词）。
 
-#### 2.2 执行搜索
+#### 执行搜索
 
 ```bash
 # Google 搜索（默认）
@@ -107,9 +107,9 @@ agent-browser --cdp {cdp_port} eval "window.location.replace('https://www.google
 agent-browser --cdp {cdp_port} wait 5000
 ```
 
-> eval 表达式整体用引号包裹，查询参数用 `URLSearchParams` 组装，避免 `&` 被 shell 拆开。
+> eval 表达式整体用引号包裹，查询参数用 `URLSearchParams` 组装，避免 `&` 被 shell 拆开；长命令需要超时保护时用 Node `spawnSync(..., { timeout: 30000 })`，不依赖 macOS/Windows 缺失的 GNU `timeout`。
 
-#### 2.3 验证页面加载并获取搜索结果
+#### 验证页面加载并获取搜索结果
 
 ```bash
 # 获取 snapshot，检查搜索结果是否正常加载
@@ -120,7 +120,7 @@ agent-browser --cdp {cdp_port} snapshot 2>&1
 - Google 失败 → 切换 Bing：`eval "window.location.replace('https://www.bing.com/search?...')"` → wait 5000 → 重新 snapshot
 - Bing 也失败 → 降级到 WebSearch/webReader 兜底
 
-#### 2.4 从搜索结果中提取链接
+#### 从搜索结果中提取链接
 
 用 DOM 查询提取真实 URL，再导航到选定来源，避免猜测目标地址：
 
@@ -131,21 +131,21 @@ agent-browser --cdp {cdp_port} eval 'JSON.stringify(Array.from(document.querySel
 
 从返回的 JSON 列表中选择权威来源（学术、百科、官方、专业论坛），记录其 href。
 
-#### 2.5 导航到目标页面并提取正文
+#### 导航到目标页面并提取正文
 
 ```bash
 # 用提取到的真实 URL 导航（不要构造 URL；从搜索结果 DOM 中提取）
 agent-browser --cdp {cdp_port} eval "window.location.replace('{提取到的URL}')"
 agent-browser --cdp {cdp_port} wait 5000
 
-# 验证页面加载
-agent-browser --cdp {cdp_port} snapshot 2>&1 | head -20
+# 验证页面加载（跨平台读取前 20 行，不依赖 Unix head）
+node -e "const r=require('child_process').spawnSync('agent-browser',['--cdp',process.argv[1],'snapshot'],{encoding:'utf8',timeout:30000});console.log((r.stdout||r.stderr||'').split(/\r?\n/).slice(0,20).join('\n'))" {cdp_port}
 
 # 提取正文
 agent-browser --cdp {cdp_port} eval 'document.body.innerText.substring(0,8000)'
 ```
 
-#### 2.6 多源交叉
+#### 多源交叉
 
 至少访问 2 个独立来源（不同域名），对比关键信息：
 - 来源一致 → 高置信度
@@ -161,10 +161,10 @@ CDP 不可用且宿主实际提供 WebSearch/webReader 时使用；当前工具�
 2. 从搜索结果中选择权威来源
 3. webReader 读取完整页面内容
 4. 至少读取 2 个不同域名的页面
-5. 输出文件中标注 "工具路径：WebSearch 兜底"，置信度上限为 medium
+5. 返回 JSON 时把置信度上限记为 medium
 ```
 
-#### 全链路不可用时的降级
+#### 两条途径均不可用时
 
 如果 CDP 和 WebSearch 均不可用（如 WebSearch 配额耗尽、webReader 返回错误）：
 1. 返回 `status: "failed"`，在 `gaps` 中说明失败原因；浏览器调试端口没开时写 `cdp_unavailable`，由主会话征得作者同意后启动浏览器再派你，或主会话自己检索
@@ -198,7 +198,7 @@ CDP 不可用且宿主实际提供 WebSearch/webReader 时使用；当前工具�
 # {研究主题}
 
 ## 研究摘要
-{3-5 句话概括核心发现}
+{简明概括核心发现}
 
 ## 关键发现
 
@@ -216,12 +216,7 @@ CDP 不可用且宿主实际提供 WebSearch/webReader 时使用；当前工具�
 {哪些信息高置信、哪些存在争议、哪些需要进一步验证}
 
 ## 关键事实提炼
-{提炼 3-5 个最实用的写作素材点}
-
-## 工具路径
-- 搜索引擎：{google | bing | websearch}
-- CDP 使用：{是 | 否}
-- 独立来源数：{N}
+{提炼最实用的写作素材点}
 ```
 
 ---
@@ -235,7 +230,7 @@ CDP 不可用且宿主实际提供 WebSearch/webReader 时使用；当前工具�
 
 ## 被调用协议
 
-skill 通过 `Agent(subagent_type: "story-researcher")` 调用你。
+skill 通过 OpenCode 子代理 `story-researcher` 调用你。
 
 你收到的 prompt 会包含：
 - `query`：研究主题（如"明代锦衣卫组织架构"）

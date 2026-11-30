@@ -336,4 +336,50 @@ fs.readFileSync = function (file, ...args) {
     assert.equal(rSkip.status, 0, rSkip.output);
     assert.ok(rSkip.output.includes("未找到第 3 章小节"), rSkip.output);
   });
+
+  test("33. opening-hook quotes exempted without exempting unquoted narrative", () => {
+    const quoteLine = "这亲我不换了三百八十块存折今天当面点清";
+    const oQuoted = writeFile(
+      "章首引号.md",
+      `### 第 1 章：退亲\n- 章首钩子：“这亲我不换了，三百八十块存折今天当面点清！”\n`
+    );
+    const pQuoted = writeFile(
+      "章首引号正文.md",
+      `# 第1章 退亲\n\n“这亲我不换了，三百八十块存折今天当面点清！”\n她把红本拍在八仙桌上。\n`
+    );
+    const rQuoted = runDetector(["--outline", oQuoted, pQuoted]);
+    assert.equal(rQuoted.status, 0, rQuoted.output);
+    assert.ok(rQuoted.output.includes("登记原话的逐字落地"), rQuoted.output);
+
+    const oNarr = writeFile(
+      "章首叙述.md",
+      `### 第 1 章：退亲\n- 章首钩子：${COPIED}\n`
+    );
+    const pNarr = writeFile("章首叙述正文.md", `# 第1章 退亲\n\n${COPIED}。\n`);
+    const rNarr = runDetector(["--outline", oNarr, pNarr]);
+    assert.equal(rNarr.status, 1, rNarr.output);
+    assert.ok(rNarr.output.includes(COPIED), rNarr.output);
+  });
+
+  test("34. --json outputs structured results for both clean and copied chapters", () => {
+    const oJson = writeFile("json-outline.md", `### 第 1 章：夜查\n- 点1：${COPIED}。\n`);
+    const pClean = writeFile("json-clean.md", "# 第1章 夜查\n\n雨势渐小，他收起账册转身出了大门。\n");
+    const pHit = writeFile("json-hit.md", `# 第1章 夜查\n\n${COPIED}。\n`);
+
+    const rClean = runDetector(["--json", "--outline", oJson, pClean]);
+    assert.equal(rClean.status, 0, rClean.output);
+    const cleanData = JSON.parse(rClean.output);
+    assert.equal(cleanData.ok, true);
+    assert.equal(cleanData.status, 0);
+    assert.equal(cleanData.files.length, 1);
+    assert.equal(cleanData.files[0].hit_count, 0);
+
+    const rHit = runDetector(["--json", "--outline", oJson, pHit]);
+    assert.equal(rHit.status, 1, rHit.output);
+    const hitData = JSON.parse(rHit.output);
+    assert.equal(hitData.ok, false);
+    assert.equal(hitData.status, 1);
+    assert.equal(hitData.files[0].hit_count, 1);
+    assert.equal(hitData.files[0].hits[0].frag, COPIED);
+  });
 });
