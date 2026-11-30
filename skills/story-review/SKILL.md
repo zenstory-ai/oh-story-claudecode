@@ -138,7 +138,7 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
 
 ## 写作AI风险及雷点总结
 
-审稿结论裁决后，所有模式都读 [references/creative-pitfalls.md](references/creative-pitfalls.md)，按其中的入库判据维护书目录根的 `写作AI风险及雷点总结.md`。这份文件按「AI 味」「剧情雷点」两类沉淀以后写作要避开的问题，每条含问题样式与解决方案（暂缺写「待作者反馈」）；不把每条 finding 自动升为规则，也不并入作者记忆或事实追踪。审稿仍不改正文。
+审稿结论裁决后，所有模式都读 [references/creative-pitfalls.md](references/creative-pitfalls.md)，按其中的入库判据维护书目录根的 `写作AI风险及雷点总结.md`。这份文件按「AI 味」「剧情雷点」两类沉淀以后写作要避开的问题，每条含问题样式与解决方案（暂缺写「待作者反馈」）；两类合计超过 30 条时先合并或停用旧条目再写新条目，并在报告里提示清理结果。不把每条 finding 自动升为规则，也不并入作者记忆或事实追踪。审稿仍不改正文。
 
 ## 流程衔接
 
