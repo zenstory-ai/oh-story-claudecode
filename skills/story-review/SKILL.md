@@ -46,6 +46,7 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
 | 短篇卖点保护与覆盖 | `story-review/references/short-deslop.md` |
 | 词句信号索引 | `story-review/references/banned-words.md` |
 | 平台 rubric | `story-review/references/rubrics/{fanqie,qidian,female,zhihu,short-shuang}.md` |
+| 风险总结入库规则 | `story-review/references/creative-pitfalls.md` |
 | 标点 / AI 句式脚本 | `story-review/scripts/normalize-punctuation.js` · `story-review/scripts/check-ai-patterns.js` |
 
 ### 内置审查基准包（路径不可读时必用）
@@ -100,7 +101,7 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
    - `normalize-punctuation.js` 的 `ellipsis`、`em-dash`（仅报畸形/粘连破折号，标准 `——` 不报）、`double-hyphen`、`markdown-divider` 归 `format`；`check-ai-patterns.js` 的 `em-dash` 独立归 `prose` 密度复核（二者不再去重），默认 `--quote-mode keep`。
    - `check-ai-patterns.js` 的 `review_required` / `advisory` 作 `prose` 候选，按 `style_resolution` 与 `deslop-guide.md`（短篇叠 `short-deslop.md`）复核后定级。
    - `check-degeneration.js` 的 blocking（复读/截断/占位符/粗体残留/tier1 工程词）归 S1/S2 `prose`（建议重写该段），review_required（屏蔽拼音/作者元信息行）归 S2，advisory 归 S3。
-   - `story-review` 不改正文、设定或大纲（改稿转 `/story-deslop`）；仅 full/lean 追踪维护可动 `追踪/`，分批可写 **.story-review/state.md**。
+   - `story-review` 不改正文、设定或大纲（改稿转 `/story-deslop`）；仅 full/lean 追踪维护可动 `追踪/`，分批可写 **.story-review/state.md**；所有模式可按下方「写作AI风险及雷点总结」维护书目录根的文件，除此之外 solo 不写项目内容。
 
 ## 统一 Findings Schema
 
@@ -121,8 +122,12 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
 
 - **Phase 2（并行 Spawn）**：实际模式为 full/lean 时读 [references/agent-prompts.md](references/agent-prompts.md) 并行派发；不派缺失 Agent，每个 prompt 自包含路径、范围与 Schema。
 - **Phase 3（综合裁决）**：收齐结果按 `agent-prompts.md`「综合裁决」合并、去重、呈现分歧。
-- **Phase 4（输出报告）**：full/lean 用 `agent-prompts.md` 报告模板；降级或指定 solo 时读 [references/solo.md](references/solo.md) 执行并输出。
+- **Phase 4（输出报告）**：先按下方「写作AI风险及雷点总结」处理可复发问题，再报实际保存结果；full/lean 用 `agent-prompts.md` 报告模板，降级或指定 solo 时读 [references/solo.md](references/solo.md) 执行并输出。
 - **追踪文件维护**：有 `追踪/_tracking-state.json` 的长篇且实际模式为 full/lean 时，收尾读 [references/review-tracking.md](references/review-tracking.md) 修订追踪；solo 不改 `追踪/`。
+
+## 写作AI风险及雷点总结
+
+审稿结论裁决后，所有模式都读 [references/creative-pitfalls.md](references/creative-pitfalls.md)，按其中的入库判据维护书目录根的 `写作AI风险及雷点总结.md`。这份文件按「AI 味」「剧情雷点」两类沉淀以后写作要避开的问题，每条含问题样式与解决方案（暂缺写「待作者反馈」）；两类合计超过 30 条时先合并或停用旧条目再写新条目，并在报告里提示清理结果。不把每条 finding 自动升为规则，也不并入作者记忆或事实追踪。审稿仍不改正文。
 
 ## 流程衔接
 
