@@ -47,8 +47,13 @@
     },
     {
       "path": "skills/story-review/references/creative-pitfalls.md",
-      "budget": 1200,
-      "why": "审稿收尾才读取的写作AI风险及雷点总结入库规则；把可复发的题材雷点、审稿发现的 AI 味与可能存在的写作问题转成以后可复核的条目。"
+      "budget": 1450,
+      "why": "审稿收尾才读取的写作AI风险及雷点总结入库规则；两类（AI 味／剧情雷点）、问题样式与解决方案、待作者反馈与停用规则。"
+    },
+    {
+      "path": "skills/story-long-write/references/writer-risk-memory.md",
+      "budget": 700,
+      "why": "书目录有写作风险总结时，写正文或改稿前按需读；规定取用范围、派写手交接、与设定/大纲冲突的优先级。同步一份到短篇写作。"
     },
     {
       "path": "skills/story-review/references/batch-review.md",
@@ -837,10 +842,17 @@
             "skills/story-short-write/references/agent-calls.md"
           ],
           "budget": 7850
+        },
+        {
+          "label": "带写作风险总结",
+          "files": [
+            "skills/story-short-write/references/writer-risk-memory.md"
+          ],
+          "budget": 7500
         }
       ],
       "stacking": {
-        "budget": 13200,
+        "budget": 14000,
         "slots": [
           [
             "世情打脸",
@@ -861,10 +873,13 @@
           ],
           [
             "交给写手（写正文或去味）"
+          ],
+          [
+            "带写作风险总结"
           ]
         ]
       },
-      "why": "2026-11-22 重构：SKILL.md 自包含通用短篇笔法与 Phase 1–4 流程，搭配唯一命中流派包同会话连续完成，不再在 Phase 2→3 割裂上下文；最坏叠加约 12K，较旧版 33.3K 下降超 60%。"
+      "why": "2026-11-22 重构：SKILL.md 自包含通用短篇笔法与 Phase 1–4 流程，搭配唯一命中流派包同会话连续完成，不再在 Phase 2→3 割裂上下文；最坏叠加约 12K，较旧版 33.3K 下降超 60%。 2026-11-30 写作风险总结：书目录有总结时多读一份取用说明，计入叠加。"
     },
     {
       "label": "短篇管理作者习惯（主会话）",
@@ -990,10 +1005,17 @@
             "skills/story-long-write/references/tracking-protocol.md"
           ],
           "budget": 16300
+        },
+        {
+          "label": "带写作风险总结",
+          "files": [
+            "skills/story-long-write/references/writer-risk-memory.md"
+          ],
+          "budget": 13200
         }
       ],
       "stacking": {
-        "budget": 20600,
+        "budget": 21300,
         "slots": [
           [
             "对标召回"
@@ -1003,10 +1025,13 @@
           ],
           [
             "首章初始化或追踪报错"
+          ],
+          [
+            "带写作风险总结"
           ]
         ]
       },
-      "why": "2026-11-22 流程化重构：写一章/日更（自写与派写手）统一走 flow-drafting + 1 份流派包，最坏叠加约 20K。"
+      "why": "2026-11-22 流程化重构：写一章/日更（自写与派写手）统一走 flow-drafting + 1 份流派包，最坏叠加约 20K。 2026-11-30 写作风险总结：书目录有总结时多读一份取用说明（writer-risk-memory，约 0.6K），登记为条件分支并计入叠加。"
     },
     {
       "label": "长篇大修与回炉（主会话）",
@@ -1035,20 +1060,30 @@
             "skills/story-long-write/references/tracking-protocol.md"
           ],
           "budget": 17500
+        },
+        {
+          "label": "带写作风险总结",
+          "files": [
+            "skills/story-long-write/references/writer-risk-memory.md"
+          ],
+          "budget": 14400
         }
       ],
       "stacking": {
-        "budget": 20100,
+        "budget": 20800,
         "slots": [
           [
             "派写手改写"
           ],
           [
             "追踪报错"
+          ],
+          [
+            "带写作风险总结"
           ]
         ]
       },
-      "why": "2026-11-22 流程化重构：大修走 flow-revision + 正文笔法节 + 流派包。"
+      "why": "2026-11-22 流程化重构：大修走 flow-revision + 正文笔法节 + 流派包。 2026-11-30 写作风险总结：书目录有总结时多读一份取用说明，登记为条件分支并计入叠加。"
     },
     {
       "label": "长篇开书·定设定（story-architect 任务包）",
@@ -1242,7 +1277,7 @@
         {
           "label": "通用 rubric",
           "files": [],
-          "budget": 15550
+          "budget": 15850
         },
         {
           "label": "短篇平台 rubric + 卖点保护",
@@ -1250,14 +1285,14 @@
             "skills/story-review/references/rubrics/short-shuang.md",
             "skills/story-review/references/short-deslop.md"
           ],
-          "budget": 17050
+          "budget": 17450
         },
         {
           "label": "长篇收尾维护追踪",
           "files": [
             "skills/story-review/references/review-tracking.md"
           ],
-          "budget": 17550
+          "budget": 17950
         },
         {
           "label": "分批审查（平台 rubric＋追踪）",
@@ -1266,10 +1301,10 @@
             "skills/story-review/references/review-tracking.md",
             "skills/story-review/references/batch-review.md"
           ],
-          "budget": 19150
+          "budget": 19550
         }
       ],
-      "why": "2026-11-22 重构：review-tracking.md 自包含修订追踪规则，短篇接入 short-shuang.md 与 short-deslop.md。 2026-11-27 写作AI风险及雷点总结：收尾多读一份入库判据（creative-pitfalls.md），各分支显式加 1300 字。"
+      "why": "2026-11-22 重构：review-tracking.md 自包含修订追踪规则，短篇接入 short-shuang.md 与 short-deslop.md。 2026-11-27 写作AI风险及雷点总结：收尾多读一份入库判据（creative-pitfalls.md），各分支显式加 1600 字。"
     },
     {
       "label": "审稿 solo（主会话一人审）",
@@ -1286,7 +1321,7 @@
         {
           "label": "通用 rubric",
           "files": [],
-          "budget": 16850
+          "budget": 17150
         },
         {
           "label": "短篇平台 rubric + 卖点保护",
@@ -1294,7 +1329,7 @@
             "skills/story-review/references/rubrics/short-shuang.md",
             "skills/story-review/references/short-deslop.md"
           ],
-          "budget": 18300
+          "budget": 18650
         },
         {
           "label": "分批审查（短篇平台 + 卖点保护）",
@@ -1303,10 +1338,10 @@
             "skills/story-review/references/short-deslop.md",
             "skills/story-review/references/batch-review.md"
           ],
-          "budget": 19250
+          "budget": 19600
         }
       ],
-      "why": "2026-11-22 重构：三层方法收口为 deslop-guide.md，审稿 solo 降到约 17K。 2026-11-27 写作AI风险及雷点总结：收尾多读一份入库判据（creative-pitfalls.md），各分支显式加 1300 字。"
+      "why": "2026-11-22 重构：三层方法收口为 deslop-guide.md，审稿 solo 降到约 17K。 2026-11-27 写作AI风险及雷点总结：收尾多读一份入库判据（creative-pitfalls.md），各分支显式加 1600 字。"
     },
     {
       "label": "去AI味主会话",

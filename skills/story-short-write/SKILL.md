@@ -12,7 +12,7 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
 
 12 流派（位于 `references/genre-styles/`）：`references/genre-styles/追妻火葬场.md`、`references/genre-styles/总裁豪门.md`、`references/genre-styles/世情打脸.md`、`references/genre-styles/宅斗宫斗.md`、`references/genre-styles/年代重生打脸.md`、`references/genre-styles/脑洞设定流.md`、`references/genre-styles/复仇打脸.md`、`references/genre-styles/甜宠.md`、`references/genre-styles/男频都市反杀.md`、`references/genre-styles/双男主.md`、`references/genre-styles/悬疑.md`（含民俗怪谈）、`references/genre-styles/通用短篇.md`。
 
-3 份冷路径文件**仅命中时按需读**：有 `对标/`/`拆文库/`/参考书 → `references/benchmark-recall.md`；管理习惯 → `references/author-memory.md`（完成即停）；作者要求派助手 → `references/agent-calls.md`。
+冷路径文件**仅命中时按需读**：有 `对标/`/`拆文库/`/参考书 → `references/benchmark-recall.md`；管理习惯 → `references/author-memory.md`（完成即停）；作者要求派助手 → `references/agent-calls.md`；书目录根有 `写作AI风险及雷点总结.md` → `references/writer-risk-memory.md`（写正文或精修前读）。
 
 > 宿主派发：Claude `.claude/agents`（`subagent_type`）、OpenCode `.opencode/agents`（`subagent`）、Codex `.codex/agents` TOML（`agent_type`）、Antigravity `.agents/agents`（`invoke_subagent`）、ZCode 已启用插件注册的同名角色（`Agent`）；缺角色直接自写只说「这次我自己写」。`.story-deployed` 的 `agents_version` ≠ `agents_version: 46` 时照常派发，仅提示升 `/story-setup`（>46 先更仓）。有作者记忆写前跑 `node {skill 根}/scripts/author_memory_commit.js query --workspace {工作区} --book-root {项目目录} --kind prose_style --kind story_design [--genre {题材}] [--workflow 短篇]`（去味仅 `prose_style`），`lines` 作倾向，没装下的交稿原话告知。
 
