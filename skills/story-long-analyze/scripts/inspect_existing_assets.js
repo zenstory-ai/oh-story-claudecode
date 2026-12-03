@@ -692,15 +692,21 @@ function inspect(rootArg, expectedOverride) {
     const legacyCompleted = finalState === "completed" || finalState === "completed_with_errors";
     if (!primary.emotion_module) stageRepairs.push("stage3_emotion");
     if (!primary.rhythm) stageRepairs.push("stage3_rhythm");
-    if (!legacyCompleted && (!assets.characters || !assets.settings)) stageRepairs.push("stage4");
+    if ((!legacyCompleted || Boolean(managedStages.stage4)) && (!assets.characters || !assets.settings)) stageRepairs.push("stage4");
     if (!assets.report) stageRepairs.push("stage5");
     if (!assets.style) stageRepairs.push("stage6_style");
     for (const stage of ["stage3", "stage4", "stage5", "stage6"]) {
       const row = managedStages[stage];
-      if (row && row.status !== "completed" && !stageRepairs.includes(stage)) {
+      const hasRepair = () => stageRepairs.includes(stage) || stageRepairs.some((item) => item.startsWith(stage + "_"));
+      if (row && row.status !== "completed" && !hasRepair()) {
         stageRepairs.push(stage);
+      } else if (row && row.status === "completed" && row.output && !hasRepair()) {
+        const recordedOutputs = row.output.split(";").map((item) => item.trim()).filter(Boolean);
+        if (recordedOutputs.some((relPath) => !nonempty(path.join(root, relPath)))) {
+          stageRepairs.push(stage);
+        }
       } else if (managedStatePresent && !legacyCompleted && !row) {
-        if (!stageRepairs.includes(stage) && !stageRepairs.some((item) => item.startsWith(stage + "_"))) {
+        if (!hasRepair()) {
           stageRepairs.push(stage);
         }
       }

@@ -1770,8 +1770,10 @@ def test_corpus_driven_long_analyze_fixes() -> None:
         v_clean_payload = json.loads(v_clean.stdout)
         require(v_clean.returncode == 0 and v_clean_payload["ok"] is True and not v_clean_payload["errors"] and not v_clean_payload["warnings"],
                 f"合规长篇拆文契约校验应零错零警告通过：{v_clean.stdout}")
+        clean_snapshot = Path(temporary) / "clean_snapshot"
+        shutil.copytree(clean_long, clean_snapshot)
 
-        # 5-column TR row silently skipped by build_writer_prompt.js -> must emit TR warning
+        # 5-column TR row silently skipped by build_writer_prompt.js -> must emit TR error
         (clean_long / "剧情" / "节奏.md").write_text(
             "# 节奏\n\n| 循环ID | 章节范围 | 铺垫层 | 释放层 | 反应层 | 衔接层 |\n|---|---|---|---|---|---|\n"
             "| RH-001 | 第1-3章 | 栽赃施压 | 验尸翻盘 | 全场哗然 | 引出幕后 |\n\n"
@@ -1780,8 +1782,8 @@ def test_corpus_driven_long_analyze_fixes() -> None:
             encoding="utf-8",
         )
         v_tr_short = json.loads(run(long_validator, "--json", "--stage", "stage3", clean_long).stdout)
-        require(any("TR-xxx" in w for w in v_tr_short["warnings"]),
-                f"仅 5 列的 TR 行会被写作召回静默跳过，必须发出警告：{v_tr_short}")
+        require(v_tr_short["ok"] is False and any("TR-xxx 不足 7 列" in e for e in v_tr_short["errors"]),
+                f"仅 5 列的 TR 行会被写作召回静默跳过，必须报错：{v_tr_short}")
 
         # Break 单元一.md (remove | 项目 | table) + 角色关系.md (drop arrow) + 文风.md (empty fence) -> must catch all 3!
         (clean_long / "剧情" / "单元一.md").write_text("# 单元一\n- 概要：纯列表无键值表\n", encoding="utf-8")
@@ -1851,6 +1853,68 @@ def test_corpus_driven_long_analyze_fixes() -> None:
         d_inline = run(MANAGE, "digest", "--root", inline_book, "--part", "chapters", "--fields", "概要,关键事件")
         require(d_inline.returncode == 0 and "金锋村口选亲迎娶关晓柔" in d_inline.stdout,
                 f"单行 **关键事件**：... 不应被 digest 漏读为未提供：{d_inline.stdout}{d_inline.stderr}")
+
+        # 10) Per-row RH-/TR- column degradation and [待补充] stub placeholders must be caught even beside valid rows
+        bad_row_book = Path(temporary) / "bad_row_book"
+        shutil.copytree(clean_snapshot, bad_row_book)
+        rh_file = bad_row_book / "剧情" / "节奏.md"
+        rh_file.write_text(
+            rh_file.read_text(encoding="utf-8") + "\n| TR-002 | 第2章 | 缺列触动 | 局面 | 证据 |\n| RH-002 | 第2章 | 缺列节奏 | 证据 |\n",
+            encoding="utf-8",
+        )
+        style_file = bad_row_book / "文风.md"
+        style_file.write_text(style_file.read_text(encoding="utf-8") + "\n[待补充]\n", encoding="utf-8")
+        v_bad_rows = json.loads(run(long_validator, "--json", bad_row_book).stdout)
+        require(
+            v_bad_rows["ok"] is False
+            and any("RH-xxx 不足 6 列" in e for e in v_bad_rows["errors"])
+            and any("TR-xxx 不足 7 列" in e for e in v_bad_rows["errors"])
+            and any("模板占位符" in e for e in v_bad_rows["errors"]),
+            f"夹杂在合法行旁的缺列 RH-/TR- 行及 [待补充] 占位符必须报错：{v_bad_rows}",
+        )
+
+        # 11) Managed v2 completed run must detect deleted Stage 4 recorded outputs (e.g. relation chart) or deleted characters
+        managed_book = Path(temporary) / "managed_stage4_heal"
+        shutil.copytree(clean_snapshot, managed_book)
+        (managed_book / "chapter_index.csv").write_text(
+            "chapter,title,source_chapter,start_line,end_line,char_count,source_locator,source_sha256,status\n"
+            "1,第1章 测试,1,1,10,1000,原文/原文.txt:L1-L10,abc,ok\n",
+            encoding="utf-8",
+        )
+        (managed_book / "章节").mkdir(parents=True, exist_ok=True)
+        (managed_book / "章节" / "第1章_摘要.md").write_text("## 第1章 测试\n\n**概要**：测试。\n", encoding="utf-8")
+        (managed_book / "角色" / "主角.md").write_text("# 主角\n核心人物。\n", encoding="utf-8")
+        (managed_book / "设定" / "世界观").mkdir(parents=True, exist_ok=True)
+        (managed_book / "设定" / "世界观" / "背景.md").write_text("# 背景\n都市。\n", encoding="utf-8")
+        (managed_book / "人物关系图").mkdir(parents=True, exist_ok=True)
+        (managed_book / "人物关系图" / "人物关系图.md").write_text("# 图\n```mermaid\ngraph LR\nA-->B\n```\n", encoding="utf-8")
+        for stg, outs in [
+            ("stage3", ["剧情/情绪模块.md", "剧情/节奏.md"]),
+            ("stage4", ["角色/角色关系.md", "人物关系图/人物关系图.md", "设定/世界观/背景.md"]),
+            ("stage5", ["拆文报告.md"]),
+            ("stage6", ["文风.md"]),
+        ]:
+            cmd = [MANAGE, "mark-stage", "--root", managed_book, "--stage", stg]
+            for o in outs:
+                cmd.extend(["--output", o])
+            require(run(*cmd).returncode == 0, f"mark-stage {stg} failed")
+        ins_ok = json.loads(run(INSPECT, "--root", managed_book, "--compact").stdout)
+        require(ins_ok["recommended_path"] == "direct_use" and ins_ok["stage_repairs"] == [], f"完整托管库应 direct_use：{ins_ok}")
+        (managed_book / "人物关系图" / "人物关系图.md").unlink()
+        ins_chart_gone = json.loads(run(INSPECT, "--root", managed_book, "--compact").stdout)
+        require(
+            ins_chart_gone["recommended_path"] == "repair_stages" and "stage4" in ins_chart_gone["stage_repairs"],
+            f"托管库删除已记录的 Stage 4 关系图后必须路由 stage4 修复：{ins_chart_gone}",
+        )
+        (managed_book / "人物关系图" / "人物关系图.md").write_text("# 图\n```mermaid\ngraph LR\nA-->B\n```\n", encoding="utf-8")
+        ins_healed = json.loads(run(INSPECT, "--root", managed_book, "--compact").stdout)
+        require(ins_healed["recommended_path"] == "direct_use" and ins_healed["stage_repairs"] == [], f"补回关系图后应恢复 direct_use：{ins_healed}")
+        (managed_book / "角色" / "主角.md").unlink()
+        ins_char_gone = json.loads(run(INSPECT, "--root", managed_book, "--compact").stdout)
+        require(
+            ins_char_gone["recommended_path"] == "repair_stages" and "stage4" in ins_char_gone["stage_repairs"],
+            f"托管库删除全部角色档案后必须路由 stage4 修复：{ins_char_gone}",
+        )
 
 
 def test_short_analyze_scripts_and_validator() -> None:

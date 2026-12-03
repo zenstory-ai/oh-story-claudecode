@@ -63,9 +63,11 @@ function visibleChars(str) {
   return Array.from(String(str || "").replace(/\s+/g, "")).length;
 }
 
+const STUB_PLACEHOLDER_RE = /(?:^|[\s>])\[(?:待补充|待填写|待补全|待完善|TODO|TBD)\](?:[\s]|$)/m;
+
 function isPlaceholder(val) {
   const t = String(val || "").trim();
-  return !t || /^\{[^}]+\}$/.test(t);
+  return !t || /^\{[^}]+\}$/.test(t) || /^\[(?:待补充|待填写|待补全|待完善|TODO|TBD)\]$/.test(t);
 }
 
 function extractMarkdownSection(text, headingRe) {
@@ -221,16 +223,26 @@ function validateStage3(root, errors, warnings, checked) {
     checked.push("剧情/节奏.md");
     let rhCount = 0;
     let trCount = 0;
+    let badRhRows = 0;
+    let badTrRows = 0;
     for (const raw of rhText.split("\n")) {
       const trimmed = raw.trim();
-      if (/^\|\s*RH-\d+\s*\|([^|\n]+\|){5,}/.test(trimmed)) rhCount += 1;
-      if (/^\|\s*TR-\d+\s*\|([^|\n]+\|){6,}/.test(trimmed)) trCount += 1;
+      if (/^\|\s*RH-\d+\s*\|/.test(trimmed)) {
+        if (/^\|\s*RH-\d+\s*\|([^|\n]+\|){5,}/.test(trimmed)) rhCount += 1;
+        else badRhRows += 1;
+      }
+      if (/^\|\s*TR-\d+\s*\|/.test(trimmed)) {
+        if (/^\|\s*TR-\d+\s*\|([^|\n]+\|){6,}/.test(trimmed)) trCount += 1;
+        else badTrRows += 1;
+      }
     }
-    if (rhCount === 0 && trCount === 0) {
+    if (rhCount === 0 && trCount === 0 && badRhRows === 0 && badTrRows === 0) {
       errors.push("剧情/节奏.md 缺少标准表格行 RH-xxx（≥6列）或 TR-xxx（≥7列），下游节奏召回将静默为空");
     } else {
-      if (rhCount === 0) warnings.push("剧情/节奏.md 未检出 RH-xxx（≥6列）爽点循环表格行");
-      if (trCount === 0) warnings.push("剧情/节奏.md 未检出 TR-xxx（≥7列）情绪触动点表格行（build_writer_prompt.js 将静默跳过）");
+      if (badRhRows > 0) errors.push(`剧情/节奏.md 有 ${badRhRows} 行 RH-xxx 不足 6 列，将被下游节奏召回静默跳过`);
+      if (badTrRows > 0) errors.push(`剧情/节奏.md 有 ${badTrRows} 行 TR-xxx 不足 7 列，build_writer_prompt.js 将静默跳过`);
+      if (rhCount === 0 && badRhRows === 0) warnings.push("剧情/节奏.md 未检出 RH-xxx（≥6列）爽点循环表格行");
+      if (trCount === 0 && badTrRows === 0) warnings.push("剧情/节奏.md 未检出 TR-xxx（≥7列）情绪触动点表格行（build_writer_prompt.js 将静默跳过）");
     }
   }
 
@@ -376,7 +388,7 @@ function validateStage5(root, errors, warnings, checked) {
     if (missing.length) {
       errors.push(`拆文报告.md 缺少下游依赖小节：${missing.join("、")}`);
     }
-    if (/\{(?:靠什么让读者追下去|套路名|技巧名|总章数|题材)\}/.test(reportText)) {
+    if (/\{(?:靠什么让读者追下去|套路名|技巧名|总章数|题材)\}/.test(reportText) || STUB_PLACEHOLDER_RE.test(reportText)) {
       errors.push("拆文报告.md 仍残留未填写的模板占位符");
     }
   }
@@ -413,7 +425,7 @@ function validateStage6(root, errors, warnings, checked) {
         warnings.push("文风.md 原文切片标题建议标明「基调：…｜场景：…」以支持写前按场景精准匹配");
       }
     }
-    if (/\{(?:200–300\s*字连续原文|段长中位数|对白推拉方式)\}/.test(styleText)) {
+    if (/\{(?:200–300\s*字连续原文|段长中位数|对白推拉方式)\}/.test(styleText) || STUB_PLACEHOLDER_RE.test(styleText)) {
       errors.push("文风.md 仍残留未填写的模板占位符");
     }
   }
