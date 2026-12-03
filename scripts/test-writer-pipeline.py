@@ -2030,6 +2030,495 @@ console.log('V5_SLICE_UNIT_OK');
         prompt2, _ = res2.stdout.split('以下不进 prompt', 1)
         self.assertIn('【片段 C — 基调：轻松日常】', prompt2)
 
+    def test_architect_brief_injects_layered_benchmark_world_volume_outline(self):
+        # L1-L6 全链路规划侧注入：world(核心梗八二微创新+表里关系+金手指) / volume(总节奏+强关联剧情链+单元) / outline(黄金三章+单元链+EM/RH/TR+改编检查)
+        bench = '全链路对标样板'
+        sec_bench = '副标权谋样板'
+        (self.book / '设定' / '题材定位.md').write_text(
+            '# 题材定位\n'
+            '- 书名：测试新书\n'
+            '- 题材类型：传统玄幻仙侠\n'
+            '- 目标读者：男频\n'
+            '## 对标登记\n'
+            f'- 主对标书：{bench}\n'
+            '| 书名 | 题材类型 | 引用强度 | 用途 |\n'
+            '|---|---|---|---|\n'
+            f'| {bench} | 传统玄幻仙侠 | 主 | 核心结构与节奏主对标 |\n'
+            f'| {sec_bench} | 历史架空权谋 | 辅 | 借鉴宗门暗线博弈 |\n',
+            encoding='utf-8',
+        )
+        bdir = self.book / '对标' / bench
+        for sub in ('剧情', '角色', '设定/世界观', '章节'):
+            (bdir / sub).mkdir(parents=True, exist_ok=True)
+        (bdir / '拆文报告.md').write_text(
+            f'# 拆文报告：{bench}\n\n'
+            '## 核心发现\n1. 前三章用退婚赌约叠加宗门大比倒计时快速立住追读。\n\n'
+            '## 读者在追什么\n看废材以冷门剑诀破境并夺回掌门信物。\n\n'
+            '## 不建议模仿\n- 中段连排三场同类擂台战显腻。\n',
+            encoding='utf-8',
+        )
+        (bdir / '剧情' / '故事线.md').write_text(
+            '## 故事框架\n'
+            '| 项目 | 内容 |\n|---|---|\n'
+            '| 框架类型 | 升级流 |\n'
+            '| 核心梗母本 / 微创新切口 | 废材越级逆袭｜题材惯例（八成）：退婚压迫+大比翻盘｜微创新（两成）：以账本算力拆解剑招 |\n',
+            encoding='utf-8',
+        )
+        (bdir / '角色' / '角色关系.md').write_text(
+            '| 关系ID | 主体 → 客体 | 关系动作/类型 | 表面关系 | 真实关系 | 触发事件 | 双方得失 | 变化后状态 | 证据等级 | 证据 | 关系阵营 | 知情状态 |\n'
+            '|---|---|---|---|---|---|---|---|---|---|---|---|\n'
+            '| R01 | 主角 → 执事长老 | 师徒/控制 | 慈祥授业恩师 | 暗中抽血炼丹死敌 | 第5章验药 | 长老瞒天过海 | 主角暗察异常 | A | Ch5 | 死敌 | 单方知情信息差 |\n',
+            encoding='utf-8',
+        )
+        (bdir / '设定' / '世界观' / '金手指.md').write_text(
+            '# 金手指\n类型：推演残玉｜核心机制：消耗灵石推演招式破绽，每阶有日耗上限。\n',
+            encoding='utf-8',
+        )
+        (bdir / '剧情' / 'README.md').write_text(
+            '# 剧情目录索引\n\n'
+            '## 剧情链清单\n'
+            '| 链ID | 链名 | 包含单元（按序） | 关联强度 | 跨单元升级逻辑 |\n'
+            '|---|---|---|---|---|\n'
+            '| C1 | 宗门三连大比 | 退婚大比 → 秘境夺魁 → 长老审判 | 强关联不可拆 | 赌注由个人清白升至宗门掌权 |\n\n'
+            '## 剧情单元清单\n'
+            '| 剧情单元 | 类型 | 桥段标签 | 章节范围与体量 | 所属剧情链 | 情绪起伏 | 结局净影响 | 适配前提 |\n'
+            '|---|---|---|---|---|---|---|---|\n'
+            '| `退婚大比.md` | 复仇 | 打脸,越级反杀 | 第1-6章（约1.5万字） | C1 | 压抑→反杀 | 夺回信物并震慑执事 | 需公开见证场与前置筹码 |\n',
+            encoding='utf-8',
+        )
+        (bdir / '剧情' / '退婚大比.md').write_text(
+            '| 项目 | 内容 |\n|---|---|\n'
+            '| 概要 | 主角在公开宗门校场以冷门招式破局反杀 |\n'
+            '| 因果链 | 遭退婚羞辱 → 立三月赌约 → 校场一招反杀 → 夺回信物 |\n'
+            '| 情绪起伏 | 憋屈压抑 → 亮牌震慑 |\n'
+            '| 结局净影响 | 主角晋升内门，执事长老暗结死仇 |\n'
+            '| 适配前提 | 需前置章由主角亲手拿到破绽证据 |\n',
+            encoding='utf-8',
+        )
+        (bdir / '剧情' / '节奏.md').write_text(
+            '# 节奏索引\n\n'
+            '## 全书情绪节奏总览\n- 爽点频率：每3章小爽点，每10章大高潮\n\n'
+            '## 循环单元\n- 小循环（2-4章）：压迫立赌→反预期破局→权威重评\n\n'
+            '## 关键信息推进表\n'
+            '| 章节/范围 | 关键信息 | 扩写方式 | 读者与角色信息差 | 推进功能 | 节奏效果 | 关联剧情/模块 |\n'
+            '|---|---|---|---|---|---|---|\n'
+            '| 第2章 | 残玉显露执事改账破绽 | 对话试探+证据留痕 | 读者与主角已知，执事未知 | 蓄力埋钩 | 加速 | 退婚大比 / EM-001 |\n\n'
+            '## 爽点循环索引\n'
+            '| 循环ID | 章节范围 | 铺垫层 | 释放层 | 反应层 | 衔接层/新钩子 | 强度递进 |\n'
+            '|---|---|---|---|---|---|---|\n'
+            '| RH-001 | 第1-3章 | 当众压价退婚 | 校场越级破招 | 执事失态改口 | 触发秘境试炼 | 首轮爆 |\n\n'
+            '## 情绪触动点索引\n'
+            '| 触动点ID | 章节 | 触发事件 | 目标读者情绪 | 爆发点 | 余波/冷却 | 复现提示 |\n'
+            '|---|---|---|---|---|---|---|\n'
+            '| TR-001 | 第3章 | 当众拆穿假账 | 爽/打脸 | 甩出印泥对账单 | 宗主破例保人 | 留信息差压迫链 |\n',
+            encoding='utf-8',
+        )
+        (bdir / '剧情' / '情绪模块.md').write_text(
+            '# 情绪模块\n\n## 读者需求 / 情绪引擎\n| 读者需求 | 本书满足方式 | 证据 | 持续追读机制 | 可迁移边界 |\n|---|---|---|---|---|\n'
+            '| 替代复仇 | 公开校场拿实证反杀 | Ch3 | 引出幕后长老线 | 换世界观与道具 |\n\n'
+            '## 可复现模块卡\n\n'
+            '### EM-001 公开对赌反杀\n'
+            '- **读者想看什么**：低位者借规则漏洞反杀高位压迫\n'
+            '- **情绪链**：羞辱压迫 → 留证蓄力 → 公开亮牌 → 权威重评\n'
+            '- **戏剧单元**：公开场合借规则反制\n'
+            '- **可替换项**：\n'
+            '  - 身份替换为职场新人或边关小卒\n'
+            '  - 证物替换为合同或兵符\n'
+            '- **不可照搬**：原书宗门名与残玉设定\n'
+            '- **关联节奏**：RH-001 / TR-001\n',
+            encoding='utf-8',
+        )
+        (bdir / '章节' / '第1章_深度拆解.md').write_text(
+            '**开篇钩子**：类型冲突 | 校场退婚加赔款倒计时 | 效果：三段直入生死赌局\n'
+            '**爽点分析**：越级破招预热\n'
+            '**章尾钩子**：底牌残玉初显破绽\n'
+            '**可借鉴要素**：用具体账单数字替代空洞羞辱台词\n',
+            encoding='utf-8',
+        )
+        sdir = self.book / '对标' / sec_bench
+        (sdir / '剧情').mkdir(parents=True, exist_ok=True)
+        (sdir / '文风.md').write_text('# 副标文风\n绝不能泄漏副标文风正文。\n', encoding='utf-8')
+        (sdir / '剧情' / '情绪模块.md').write_text(
+            '### EM-010 朝堂借刀反制\n| 字段 | 内容 |\n|---|---|\n| 情绪链 | 示弱引敌→借刀反杀 |\n',
+            encoding='utf-8',
+        )
+
+        # 1) --task world 注入宏观核心梗(八二微创新) + 表里关系张力 + 金手指 + 避坑
+        r_world = subprocess.run(
+            [NODE, str(SCRIPTS / 'build_architect_brief.js'), '--project', str(self.book), '--task', 'world'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_world.returncode, 0, r_world.stderr)
+        world_body = Path(json.loads(r_world.stdout)['brief']).read_text(encoding='utf-8')
+        self.assertIn('核心梗母本 / 微创新切口', world_body)
+        self.assertIn('题材惯例（八成）', world_body)
+        self.assertIn('慈祥授业恩师', world_body)
+        self.assertIn('暗中抽血炼丹死敌', world_body)
+        self.assertIn('推演残玉', world_body)
+        self.assertNotIn('绝不能泄漏副标文风正文', world_body)
+
+        # 2) --task volume 注入总节奏 + 【强关联不可拆】剧情链 C1 + 适应性改编预检
+        r_vol = subprocess.run(
+            [NODE, str(SCRIPTS / 'build_architect_brief.js'), '--project', str(self.book), '--task', 'volume', '--volume', '1'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_vol.returncode, 0, r_vol.stderr)
+        vol_body = Path(json.loads(r_vol.stdout)['brief']).read_text(encoding='utf-8')
+        self.assertIn('【强关联不可拆】', vol_body)
+        self.assertIn('退婚大比 → 秘境夺魁 → 长老审判', vol_body)
+        self.assertIn('剧情链编排与适应性改编预检', vol_body)
+
+        # 3) --task outline --chapters 1-3 注入黄金三章 + 匹配单元与强关联链 + EM(含可替换项)/RH/TR/信息推进 + 副对标结构
+        (self.book / '大纲' / '卷纲_第一卷.md').write_text(
+            '# 第一卷 卷纲\n\n## 本卷剧情 <!-- 全卷 -->\n\n'
+            '### 第一段剧情：退婚大比反杀 <!-- L1-01 -->\n'
+            '- 章节范围：第1-3章\n'
+            '- 这段让读者图什么：遭退婚羞辱后借规则反杀夺回信物\n'
+            '- 这段怎么排：第1章立赌，第2章拿破绽，第3章公开打脸\n',
+            encoding='utf-8',
+        )
+        r_out = subprocess.run(
+            [NODE, str(SCRIPTS / 'build_architect_brief.js'), '--project', str(self.book), '--task', 'outline', '--chapters', '1-3'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_out.returncode, 0, r_out.stderr)
+        out_body = Path(json.loads(r_out.stdout)['brief']).read_text(encoding='utf-8')
+        self.assertIn('主对标黄金三章深度拆解参考', out_body)
+        self.assertIn('用具体账单数字替代空洞羞辱台词', out_body)
+        self.assertIn('所属【强关联不可拆】剧情链 C1', out_body)
+        self.assertIn('可替换：身份替换为职场新人或边关小卒', out_body)
+        self.assertIn('TR-001', out_body)
+        self.assertIn('信息推进参考', out_body)
+        self.assertIn('副对标「副标权谋样板」', out_body)
+        self.assertNotIn('绝不能泄漏副标文风正文', out_body)
+
+        # 4) --rules-only 严禁注入项目对标内容（保持 doc-budget 确定性）
+        r_rules = subprocess.run(
+            [NODE, str(SCRIPTS / 'build_architect_brief.js'), '--project', str(self.book), '--task', 'world', '--rules-only'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_rules.returncode, 0, r_rules.stderr)
+        rules_body = Path(json.loads(r_rules.stdout)['brief']).read_text(encoding='utf-8')
+        self.assertNotIn('核心梗母本 / 微创新切口', rules_body)
+
+    def test_writer_prompt_full_layer_benchmark_and_entity_state_recall(self):
+        # 验证正文组装脚本：L3/L6 对标全字段(多行EM可替换项/关联RH+TR/信息推进/对白模式/技法公式卡/黄金三章/副对标) + 实体与状态多路精准召回(含久别重逢+超8条到期伏笔+关系+设定)
+        bench = '全层正文对标'
+        (self.book / '设定' / '题材定位.md').write_text(
+            '# 题材定位\n- 书名：测试新书\n- 题材类型：传统玄幻仙侠\n- 目标读者：男频\n'
+            f'## 对标登记\n- 主对标书：{bench}\n',
+            encoding='utf-8',
+        )
+        bdir = self.book / '对标' / bench
+        for sub in ('剧情', '章节'):
+            (bdir / sub).mkdir(parents=True, exist_ok=True)
+        (bdir / '文风.md').write_text(
+            f'# {bench} 文风\n\n'
+            '## 对白推拉与打脸反应模式\n'
+            '- 对白推拉方式：反派先甩死规矩压场，主角只回一句数字铁证封死。\n'
+            '- 打脸与围观反应：先拍掌事变脸，再给长老低声重评。\n\n'
+            '## 高网感技法公式卡\n'
+            '| 场景标签 | 技法公式 | 短例/出处 | 适用边界 |\n|---|---|---|---|\n'
+            '| 对质打脸 | 留证静听→抛硬账单→对手自乱阵脚 | Ch3 | 公开场适用 |\n'
+            '| 日常换气 | 拌嘴算小账→带出下轮危机钩 | Ch6 | 缓冲章适用 |\n\n'
+            '## 原文锚点片段\n\n'
+            '### 片段 A — 基调：爽/打脸｜场景：公开对质\n'
+            '**示范点**：短对白甩铁证压场\n'
+            '```text\n他把账簿往石案上一拍，灰尘震起半寸：“差三百两，谁填？”\n```\n\n'
+            '### 片段 B — 基调：轻松｜场景：日常拌嘴\n'
+            '**示范点**：烟火气松弛对话\n'
+            '```text\n锅里炖着老鸭汤，师弟蹲在灶边数铜板。\n```\n',
+            encoding='utf-8',
+        )
+        (bdir / '剧情' / '情绪模块.md').write_text(
+            '### EM-001 公开账单反杀\n'
+            '- **读者想看什么**：用硬账单逼贪腐上司当众破防\n'
+            '- **情绪链**：被扣黑锅 → 甩原账 → 当众重评\n'
+            '- **戏剧单元**：账册对质翻盘\n'
+            '- **可替换项**：\n'
+            '  - 账册换成体检报告或契约\n'
+            '- **不可照搬**：原书角色名\n'
+            '- **关联节奏**：RH-002 / TR-002\n',
+            encoding='utf-8',
+        )
+        (bdir / '剧情' / '节奏.md').write_text(
+            '## 关键信息推进表\n'
+            '| 章节/范围 | 关键信息 | 扩写方式 | 读者与角色信息差 | 推进功能 | 节奏效果 | 关联剧情/模块 |\n'
+            '|---|---|---|---|---|---|---|\n'
+            '| 第2章 | 暗账印泥真伪 | 对质亮证 | 读者知印泥有假，对手不知 | 释放打脸 | 爆发 | EM-001 |\n\n'
+            '## 爽点循环索引\n'
+            '| 循环ID | 章节范围 | 铺垫层 | 释放层 | 反应层 | 衔接层/新钩子 | 强度递进 |\n'
+            '|---|---|---|---|---|---|---|\n'
+            '| RH-001 | 第1章 | 杂役受气 | 练气成功 | 同门侧目 | 进外门 | 弱 |\n'
+            '| RH-002 | 第2-3章 | 当众扣黑锅 | 亮假印泥账册 | 执事失态改口 | 牵出内门大长老 | 强 |\n\n'
+            '## 情绪触动点索引\n'
+            '| 触动点ID | 章节 | 触发事件 | 目标读者情绪 | 爆发点 | 余波/冷却 | 复现提示 |\n'
+            '|---|---|---|---|---|---|---|\n'
+            '| TR-001 | 第1章 | 挨鞭子 | 压抑 | 忍住不出声 | 暗记仇 | 留隐忍线 |\n'
+            '| TR-002 | 第3章 | 甩出假印泥账单 | 爽/打脸 | 执事手抖打翻茶盏 | 宗主封库查账 | 留新敌钩 |\n',
+            encoding='utf-8',
+        )
+        (bdir / '章节' / '第1章_深度拆解.md').write_text(
+            '**开篇钩子**：当众查账栽赃\n**可借鉴要素**：三句对白直接点明生死赌注\n',
+            encoding='utf-8',
+        )
+
+        # 构造本书实体与追踪状态（含活跃角色 + 久别重逢角色 + 10 条伏笔〔第 10 条超 8 条上限但临近到期〕+ 关系 + 设定）
+        (self.book / '设定' / '角色').mkdir(parents=True, exist_ok=True)
+        (self.book / '设定' / '世界观').mkdir(parents=True, exist_ok=True)
+        (self.book / '设定' / '角色' / '沈青河.md').write_text(
+            '姓名：沈青河\n性格与反差：外冷内狠、极度护短\n说话风格：短句直怼，爱拿数字算账\n',
+            encoding='utf-8',
+        )
+        (self.book / '设定' / '世界观' / '宗门律例.md').write_text(
+            '<!-- 很长的模板注释不应该吃掉摘要前100字截断窗' + '注释' * 40 + ' -->\n'
+            '# 宗门律例\n私吞库银超百两即废去修为逐出山门。\n',
+            encoding='utf-8',
+        )
+        (self.book / '设定' / '关系.md').write_text(
+            '# 角色关系图\n\n## 关系总览\n'
+            '| 角色 A | 角色 B | 关系类型 | 当前状态 | 变化节点 |\n|---|---|---|---|---|\n'
+            '| 沈青河 | 周管事 | 敌对 | 表面上下级，暗中互相拿把柄 | 第1章：查账交锋 |\n',
+            encoding='utf-8',
+        )
+        foreshadow = {}
+        for i in range(1, 10):
+            foreshadow[f'F00{i}'] = {
+                'id': f'F00{i}', 'summary': f'远期常规伏笔{i}', 'planted_chapter': 1,
+                'planned_resolution_chapter': 80 + i, 'status': '已埋', 'importance': '高', 'updated_chapter': 1,
+            }
+        foreshadow['F010'] = {
+            'id': 'F010', 'summary': '周管事私刻库房铜印的暗格钥匙藏在账房', 'planted_chapter': 1,
+            'planned_resolution_chapter': 3, 'status': '已埋', 'importance': '低', 'updated_chapter': 1,
+        }
+        # 严格合法 _tracking-state.json（characters 仅含 tracking_commit 规定的 8 字段；末次活跃章由 timeline + 逐章记录推导）
+        state = {
+            'schema_version': 4, 'book_title': '测试新书', 'last_committed_chapter': 9, 'imported_through_chapter': 0,
+            'state_revision': 9,
+            'context': {
+                'position': {'volume': '第一卷', 'volume_start_chapter': 1, 'story_time': '秋分次日辰时', 'scene': '账房'},
+                'long_term_constraints': [], 'active_character_names': ['沈青河'], 'continuity_risks': [],
+                'recent_chapters': [{'chapter': 9, 'summary': '沈青河暗查账房锁芯'}], 'next_chapter_commitments': [],
+            },
+            'characters': {
+                '沈青河': {
+                    'identity': '外门记账弟子', 'location': '账房', 'goal': '当众掀翻假账', 'state': '左臂轻伤但神智清醒',
+                    'abilities_resources': ['怀揣真账底本', '半枚传讯玉简'],
+                    'relationships': ['与周管事暗结死仇'],
+                    'knowledge': ['已知铜印刻痕缺角'],
+                    'open_threads': ['三日内须交库银复核'],
+                },
+                '周管事': {
+                    'identity': '外门库房管事', 'location': '偏殿', 'goal': '栽赃沈青河顶罪', 'state': '色厉内荏',
+                    'abilities_resources': ['私刻假铜印'],
+                    'relationships': ['受内门二长老暗中庇护'],
+                    'knowledge': ['以为真底本已被烧毁'],
+                    'open_threads': ['补平三百两亏空'],
+                },
+            },
+            'foreshadow': foreshadow,
+            'timeline': {
+                'E001': {
+                    'id': 'E001', 'story_time': '立秋初一', 'objective_fact': '周管事私刻铜印',
+                    'reader_knowledge': '账房铜印留有缺角', 'reveal_status': '已揭示', 'reveal_chapter': 2,
+                    'characters': ['周管事'], 'first_recorded_chapter': 2, 'updated_chapter': 2,
+                },
+            },
+            'wordcount_records': {},
+        }
+        (self.book / '追踪' / '逐章记录').mkdir(parents=True, exist_ok=True)
+        (self.book / '追踪' / '_tracking-state.json').write_text(json.dumps(state, ensure_ascii=False), encoding='utf-8')
+        (self.book / '追踪' / '逐章记录' / '第002章.md').write_text(
+            '# 第002章 · 暗账\n## 角色变化\n- 周管事｜核心｜暗改库房底账\n',
+            encoding='utf-8',
+        )
+        (self.book / '机密.md').write_text('# 越界测试\n绝不能被越界路径读取的书外秘密。\n', encoding='utf-8')
+        (self.book / '大纲' / '细纲_第001章.md').write_text(
+            '### 第 1 章：对账翻盘\n'
+            '- 所属剧情段：U1-1\n'
+            '- 目标情绪：憋屈→公开对质打脸爽\n'
+            '- 主角目标/关键选择：沈青河在账房拿真账底本按《宗门律例》当众反杀周管事\n'
+            '- 核心事件：沈青河公开对质甩硬账单拆穿假印泥（参考 `设定/角色/沈青河.md` 与 `设定/../机密.md`）\n',
+            encoding='utf-8',
+        )
+        res = self.run_builder(1)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        prompt_body, report_body = res.stdout.split('以下不进 prompt', 1)
+        # 对标全层命中验证
+        self.assertIn('可替换：账册换成体检报告或契约', prompt_body)
+        self.assertIn('RH-002', prompt_body)
+        self.assertIn('TR-002', prompt_body)
+        self.assertIn('信息推进参考', prompt_body)
+        self.assertIn('对白与反应：', prompt_body)
+        self.assertIn('技法卡：[对质打脸]', prompt_body)
+        self.assertIn('主对标「全层正文对标」黄金三章参考', prompt_body)
+        self.assertIn('他把账簿往石案上一拍', prompt_body)
+        # 实体与状态多路召回验证（含合法 schema 久别重逢推导 + 去 HTML 注释 + 防越界 + 防角色卡重复注入）
+        self.assertIn('——— 精准实体与状态召回', prompt_body)
+        self.assertIn('怀揣真账底本', prompt_body)
+        self.assertIn('已知铜印刻痕缺角', prompt_body)
+        self.assertIn('周管事【久别重逢·末次活跃第2章】', prompt_body)
+        self.assertIn('F010', prompt_body)
+        self.assertIn('临近到期', prompt_body)
+        self.assertIn('沈青河 ↔ 周管事', prompt_body)
+        self.assertIn('短句直怼，爱拿数字算账', prompt_body)
+        self.assertIn('设定/世界观/宗门律例.md', prompt_body)
+        self.assertIn('私吞库银超百两即废去修为逐出山门', prompt_body)
+        self.assertNotIn('很长的模板注释不应该吃掉', prompt_body)
+        self.assertNotIn('绝不能被越界路径读取的书外秘密', prompt_body)
+        self.assertNotIn('细纲引用 `设定/角色/沈青河.md`', prompt_body)
+        self.assertIn('精准实体与状态召回：已自动注入', report_body)
+
+    def test_short_benchmark_recall_and_batch_state_check_and_no_examples(self):
+        # 短篇全链路：recall_short_benchmark.js (plan / opening / mid / climax / 跨题材过滤 / state-check) + slice-genre-pack --no-examples
+        short_scripts = ROOT / 'skills/story-short-write/scripts'
+        short_dir = Path(self.tmp.name) / '短篇实战测试'
+        bench_dir = short_dir / '对标' / '前夫跪求复婚那天'
+        bench_dir.mkdir(parents=True, exist_ok=True)
+        (bench_dir / '_meta.json').write_text(json.dumps({
+            'version': '2.1', 'word_count': 10200, 'genre_detected': '追妻火葬场',
+            'structure_counts': {'beats': 5, 'hooks': 6, 'setup_clues': 2, 'character_archetypes': 2, 'reusable_structures': 2, 'reversal_type': '信息反转'},
+            'voice_metrics': {'median_para_chars': 21, 'single_sentence_para_rate': 0.82, 'dialogue_ratio': 0.34, 'first_dialogue_char': 95, 'hook_rate': 0.8, 'ending_type': '火葬场追悔'},
+        }, ensure_ascii=False), encoding='utf-8')
+        (bench_dir / '拆文报告.md').write_text(
+            '# 拆文报告\n\n### 故事核\n'
+            '**设定**：结婚三年替夫家还债反被当保姆。\n'
+            '**一句话**：签完离婚协议当天她亮出债权人身份。\n'
+            '**题材惯例（八成）**：隐忍付出→当众羞辱→冷静抽身→迟来追悔。\n'
+            '**微创新元素（两成）**：把婚内转债做成对赌期权清算。\n\n'
+            '### 结构划分\n| 段落 | 字数范围 | 占比 | 功能 | 对应节 |\n|---|---|---|---|---|\n'
+            '| 付费强卡点 | 3500-4200 | 38% | 亮出股权转让书停拍 | 第3节 |\n\n'
+            '### B. 爆点分析\n| 维度 | 分析 |\n|---|---|\n| 爆发点 | 宴会厅甩出债权凭证 |\n\n'
+            '### D. 钩子与付费断点\n付费断点：第3节末38%处签字落笔。\n\n'
+            '### A. 人物分析\n| 人物 | 定位 | 反差 |\n|---|---|---|\n| 许宁 | 主角 | 表面温顺实则握全盘账权 |\n\n'
+            '### 主结构\n最接近模式：偷听心死—决裂离场—火葬场追悔\n\n'
+            '### 源文短板\n第6节配角姓氏曾写错一次。\n\n'
+            '### 可复用结构\n1. **冷账单封门**：公开场按笔核对付出 — 不能照搬：原书人名与玉镯\n',
+            encoding='utf-8',
+        )
+        (bench_dir / '情节节点.md').write_text(
+            '### 开门见山导语\n'
+            'N1 **婆婆当众撕离婚协议**：位置导语，约120字 | 功能冲突 | 情绪憋屈低谷\n'
+            '这是一段很长的原文引用内容不应该进压缩骨架被整段照搬。' * 6 + '\n\n'
+            '### 付费强卡点\n'
+            'N2 **律师推门亮债权人函**：位置第3节，约3900字 | 功能转折 | 情绪反转蓄势\n',
+            encoding='utf-8',
+        )
+        (bench_dir / '写作手法.md').write_text(
+            '# 写作手法\n\n#### 原文语感切片\n\n'
+            '**切片 1｜开门见山导语**（位置：导语，约 160 字）\n'
+            '> 结婚纪念日当晚，他把白月光的孕检单拍在餐桌上。\n'
+            '- 节奏注：首句抛赌注，三行切入对质。\n\n'
+            '**切片 2｜对话交锋或反派压迫**（位置：第3节，约 170 字）\n'
+            '> “你吃我家的住我家的，凭什么分一半？”我把转账流水翻到最后一页。\n'
+            '- 节奏注：一问一答短句封死。\n\n'
+            '**切片 3｜高潮打脸或明账清算**（位置：第8节，约 180 字）\n'
+            '> 大雨里他跪在台阶下求我回头，我拉上车门只留一句“债清了”。\n'
+            '- 节奏注：具体动作收尾不灌鸡汤。\n\n'
+            '#### 核心手法拆解\n**手法总计**：6 项 | 核心手法 Top3：短对白封死 / 账单反击 / 动作冷收尾\n\n'
+            '#### 避坑提醒\n- 严禁中段配角姓氏前后漂移。\n',
+            encoding='utf-8',
+        )
+        (short_dir / '设定.md').write_text(
+            '## 短篇核心框架\n### 基本信息\n- 标题（暂定）：测试新短篇\n'
+            '### 人设速写\n- 林知微：清醒财务总监\n- 周牧野：偏心丈夫\n'
+            '### 参考的书\n| 书名 | 主要参考 / 顺带参考 | 同题材 / 不同题材 | 能学的写法 |\n|---|---|---|---|\n'
+            '| 前夫跪求复婚那天 | 主要参考 | 同题材 | 节奏与语感 |\n'
+            '## 构思要点\n- 题材：追妻火葬场\n',
+            encoding='utf-8',
+        )
+        (short_dir / '正文.md').write_text(
+            '###1.\n结婚第三年，周牧野要林知微签下300万担保协议。\n\n'
+            '###2.\n三天后律师函送到，林知微把300万银行流水拍在周牧野面前。\n',
+            encoding='utf-8',
+        )
+
+        # 1) --stage plan 抽取全层构思资产并剥离情节节点长引用
+        r_plan = subprocess.run(
+            [NODE, str(short_scripts / 'recall_short_benchmark.js'), '--stage', 'plan', '--project', str(short_dir), '--json'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_plan.returncode, 0, r_plan.stderr)
+        plan_data = json.loads(r_plan.stdout)
+        self.assertTrue(plan_data['found'])
+        self.assertTrue(plan_data['meta']['same_genre'])
+        self.assertIn('题材惯例（八成）', plan_data['sections']['story_core'])
+        self.assertIn('微创新元素（两成）', plan_data['sections']['story_core'])
+        self.assertIn('N1 婆婆当众撕离婚协议', plan_data['sections']['plot_nodes_skeleton'])
+        self.assertNotIn('不应该进压缩骨架被整段照搬', plan_data['sections']['plot_nodes_skeleton'])
+
+        # 2) opening / mid / climax 精准路由切片 1 / 2 / 3
+        for stage, expected_text in [
+            ('opening', '结婚纪念日当晚'),
+            ('mid', '你吃我家的住我家的'),
+            ('climax', '大雨里他跪在台阶下'),
+        ]:
+            r_st = subprocess.run(
+                [NODE, str(short_scripts / 'recall_short_benchmark.js'), '--stage', stage, '--project', str(short_dir), '--json'],
+                capture_output=True, encoding='utf-8',
+            )
+            self.assertEqual(r_st.returncode, 0, r_st.stderr)
+            d = json.loads(r_st.stdout)
+            self.assertTrue(d['use_benchmark_slice'])
+            self.assertIn(expected_text, d['slice']['text'])
+
+        # 3) 跨题材对标自动跳过原文语感切片，只留节奏提示与技法
+        (short_dir / '设定.md').write_text(
+            (short_dir / '设定.md').read_text(encoding='utf-8').replace('- 题材：追妻火葬场', '- 题材：悬疑'),
+            encoding='utf-8',
+        )
+        r_cross = subprocess.run(
+            [NODE, str(short_scripts / 'recall_short_benchmark.js'), '--stage', 'opening', '--project', str(short_dir), '--json'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_cross.returncode, 0, r_cross.stderr)
+        d_cross = json.loads(r_cross.stdout)
+        self.assertFalse(d_cross['same_genre'])
+        self.assertFalse(d_cross['use_benchmark_slice'])
+        self.assertIsNone(d_cross['slice'])
+        self.assertIn('首句抛赌注', d_cross['rhythm_hint'])
+
+        # 4) slice-genre-pack.js --stage write --no-examples 仅输出第 4 节正文技巧
+        r_noex = subprocess.run(
+            [NODE, str(short_scripts / 'slice-genre-pack.js'), '--stage', 'write', '--genre', '追妻火葬场', '--no-examples', '--json'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_noex.returncode, 0, r_noex.stderr)
+        noex = json.loads(r_noex.stdout)
+        self.assertTrue(noex['no_examples'])
+        self.assertIn('## 4. 正文技巧', noex['content'])
+        self.assertNotIn('## 5. 案例片段', noex['content'])
+
+        # 5) --stage state-check 产出分批人名/金额/时间锚点账本
+        r_sc = subprocess.run(
+            [NODE, str(short_scripts / 'recall_short_benchmark.js'), '--stage', 'state-check', '--project', str(short_dir), '--json'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_sc.returncode, 0, r_sc.stderr)
+        sc = json.loads(r_sc.stdout)
+        self.assertTrue(sc['has_body'])
+        self.assertEqual(sc['section_count'], 2)
+        self.assertIn('林知微(1)', sc['sections'][0]['declared_names'])
+        self.assertIn('300万', sc['sections'][0]['amounts'])
+        self.assertIn('三天后', sc['sections'][1]['times'])
+
+        # 6) 设定.md「参考的书」显式写 无/不用 时，绝不自动抓 对标/ 或 拆文库/ 强行注入
+        (short_dir / '设定.md').write_text(
+            '## 短篇核心框架\n### 基本信息\n- 标题（暂定）：测试新短篇\n'
+            '### 参考的书\n| 书名 | 主要参考 / 顺带参考 | 同题材 / 不同题材 | 能学的写法 |\n|---|---|---|---|\n'
+            '| 无 | — | — | — |\n'
+            '## 构思要点\n- 题材：追妻火葬场\n',
+            encoding='utf-8',
+        )
+        r_none = subprocess.run(
+            [NODE, str(short_scripts / 'recall_short_benchmark.js'), '--stage', 'plan', '--project', str(short_dir), '--json'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_none.returncode, 0, r_none.stderr)
+        d_none = json.loads(r_none.stdout)
+        self.assertFalse(d_none['found'])
+        self.assertTrue(d_none['disabled'])
+
 
 if __name__ == '__main__':
     unittest.main()

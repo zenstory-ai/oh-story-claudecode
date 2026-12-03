@@ -63,7 +63,7 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
 
 ### Phase 2：写 `设定.md` 与 `小节大纲.md`
 
-跑 `slice-genre-pack.js --stage plan --genre {题材}` 取 **1–3 节**（有对标读 `benchmark-recall.md`），白话定卖点、导语与付费点落盘；作者设定照用不抠刑侦，起名避开常见 AI 高频套名（如陆砚深/林晚/顾沉舟等，作者指定除外）。**导入的书**：`设定.md` 有「已写部分的写法」（旧称「本书续写基线」）时只补 `[待补充]`，不改已写节。
+跑 `slice-genre-pack.js --stage plan --genre {题材}` 取 **1–3 节**（有对标按 `benchmark-recall.md` 跑 `recall_short_benchmark.js --stage plan`），定卖点、导语与付费点落盘；起名避开常见 AI 套名（如陆砚深/林晚/顾沉舟等，作者指定除外）。**导入的书**：`设定.md` 有「已写部分的写法」（旧称「本书续写基线」）时只补 `[待补充]`，不改已写节。
 
 <!-- 机器按名读取：目标平台、目标字数、平台基调、一句话梗概、这篇靠什么撑住、这篇用的套路、文风约定、作者已定、构思要点（题材、反派五字段、反转类型、反转在、付费点）；小节大纲五列名与「原样出现的原话」。改名须同步检查脚本与导入模板。 -->
 
@@ -140,8 +140,8 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
 **导入的书**：读「已写部分的写法」，正文从第 N+1 节接着写，不改已写节。
 
 1. **锁参数**：作者字数范围优先（单数取 95%–105%，未给取 `设定.md` 与大纲节数）。写前跑 `check-delivery-contract.js --json --check-contract --min-chars {MIN} --max-chars {MAX} --sections {N} {短篇目录}`（exit 2 调参数）。
-2. **校准语感**：每批前跑 `slice-genre-pack.js --stage write --project {短篇目录}` 重读 **4–5 节**（或对标切片），找准短段口语节奏再下笔。
-3. **2–3 节/批写 `正文.md`**（续写重读导语与尾 400 字；**写完前 2 节、付费点及每批后跑 `check-delivery-contract.js --counts --json`**，盯住 `lines` 与 `avg_chars ≤26` 防硬并同行、付费累计 ≤`目标×0.44`，单节明显超重时现场瘦身，全篇略留收束余量）：导语（150–300 字）直续第 1 节（控好篇幅、禁复述）→ 第 2 节至付费点（32%–44%）阶梯加压 → 付费首拍即兑现 → 末段清算或首尾呼应。
+2. **校准语感**：每批前跑 `slice-genre-pack.js --stage write --project {短篇目录}` 读 **4–5 节**（同题材对标改跑 `recall_short_benchmark.js --stage opening|mid|climax` 配 `--no-examples`）校准节奏。
+3. **2–3 节/批写 `正文.md`**（续写重读导语与尾 400 字；**前 2 节、付费点及每批后跑 `check-delivery-contract.js --counts --json` 与 `recall_short_benchmark.js --stage state-check`**，盯 `avg_chars ≤26`、付费累计 ≤`目标×0.44` 及人名/金额/时间自洽）：导语直续第 1 节（禁复述）→ 第 2 节至付费点阶梯加压 → 付费首拍即兑现 → 末段清算或首尾呼应。
 4. **红线**：叙述/对话/心理禁 `第X章`/`上一章`/`本章`/`前文`/`后文`/`伏笔`/`细纲`/`读者`（仅标题与节标记可用）；欠字扩现场对话，超字压重复解释。
 
 ## 字数统计

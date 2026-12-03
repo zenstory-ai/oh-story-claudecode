@@ -7,7 +7,7 @@
 ## 主会话：出细纲步骤与汇报
 
 1. **只取本段卷纲**：跑 `{skill 根}` 脚本目录 `outline_view.js --unit {单元编号} {卷纲路径}`（先 `--toc`），不整读卷纲；按需定点读 `设定/` 与 `追踪/上下文.md`。
-2. **派发或自排**：已部署 `story-architect` 时跑 `build_architect_brief.js --project {书目录} --task outline --chapters {A-B}`（单批 ≤10 章，见子代理派发手册）；无子代理先给本批提案，作者确认后落盘。
+2. **派发或自排**：已部署 `story-architect` 时跑 `build_architect_brief.js --project {书目录} --task outline --chapters {A-B}`（单批 ≤10 章；有对标时自动注入黄金三章/匹配剧情单元、强关联链、EM/RH/TR 与改编冲突检查）；无子代理先给提案，作者确认后落盘。
 3. **收回验收**：每章写入后跑 `check-outline-contract.js --json --project {书目录} --chapter {N}`。exit 1（`hard_failures`：可读、字数目标、`目标情绪`/`主角目标/关键选择`实质内容）补齐重验（≤2 轮）；`soft_warnings` 按需修补。
 4. **中途补纲/扩纲**：只补点名范围，**已写正文细纲锁定不改**。新剧情段按 `flow-opening-plan.md` 往卷尾追加新卡，规划事件不进 `追踪/`。
 5. **向作者汇报**（开书/大纲/卷纲/细纲通用；只用故事话）：

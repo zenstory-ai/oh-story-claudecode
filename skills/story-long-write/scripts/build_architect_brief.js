@@ -11,7 +11,23 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { parse: parseVolume, sliceArc, stripRetired, unitChapterRange } = require('./outline_view.js');
-const { genreLine, matchGenreCards, sliceGenrePack } = require('./build_writer_prompt.js');
+const {
+  genreLine,
+  matchGenreCards,
+  sliceGenrePack,
+  findPrimaryBenchmarkDir,
+  findSecondaryBenchmarkDirs,
+  benchmarkRegistry,
+  extractMarkdownSection,
+  parseMarkdownTables,
+  cleanBulletLines,
+  trimCap,
+  scoreOverlap,
+  extractBenchmarkPlotRecall,
+  extractSecondaryBenchmarkHints,
+  extractGoldenChapterBenchmark,
+  readText,
+} = require('./build_writer_prompt.js');
 
 const SKILL_ROOT = path.resolve(__dirname, '..');
 const REFERENCES = path.join(SKILL_ROOT, 'references');
@@ -304,6 +320,286 @@ function pad3(n) {
   return String(n).padStart(3, '0');
 }
 
+function formatTableCompact(text, maxRows = 6, maxRowChars = 120) {
+  const out = [];
+  for (const { header, rows } of parseMarkdownTables(text)) {
+    if (!header.length || !rows.length) continue;
+    for (const r of rows) {
+      if (!r.length || !r[0] || /^\{.*\}$/.test(r[0])) continue;
+      const pairs = header
+        .map((h, i) => (r[i] && r[i] !== '—' && r[i] !== '无' ? `${h}：${r[i]}` : ''))
+        .filter(Boolean);
+      if (pairs.length) out.push(`- ${trimCap(pairs.join('｜'), maxRowChars)}`);
+      if (out.length >= maxRows) return out;
+    }
+  }
+  return out;
+}
+
+function parseBenchmarkPlotCatalog(benchDir) {
+  const readme = readText(path.join(benchDir, '剧情', 'README.md'));
+  if (!readme) return { chains: [], units: [] };
+  const chains = [];
+  const units = [];
+  const chainSec = extractMarkdownSection(readme, /^剧情链清单/);
+  if (chainSec) {
+    for (const { header, rows } of parseMarkdownTables(chainSec)) {
+      if (!header.length) continue;
+      for (const r of rows) {
+        if (r.length >= 4 && r[0] && !/^\{.*\}$/.test(r[0])) {
+          chains.push({
+            id: r[0],
+            name: r[1] || '',
+            members: r[2] || '',
+            strength: r[3] || '',
+            escalation: r[4] || '',
+          });
+        }
+      }
+    }
+  }
+  const unitSec = extractMarkdownSection(readme, /^剧情单元清单/);
+  if (unitSec) {
+    for (const { header, rows } of parseMarkdownTables(unitSec)) {
+      if (!header.length) continue;
+      for (const r of rows) {
+        if (r.length >= 2 && r[0] && !/^\{.*\}$/.test(r[0])) {
+          const fileName = r[0].replace(/`/g, '').trim();
+          units.push({
+            file: fileName,
+            type: r[1] || '',
+            tags: r[2] || '',
+            span: r[3] || '',
+            chain: r[4] || '',
+            arc: r[5] || '',
+            impact: r[6] || '',
+            prereq: r[7] || '',
+            raw: r.join(' '),
+          });
+        }
+      }
+    }
+  }
+  return { chains, units };
+}
+
+function summarizePlotUnitCard(benchDir, unitFile) {
+  if (!unitFile) return null;
+  const candidate = path.join(benchDir, '剧情', unitFile.endsWith('.md') ? unitFile : `${unitFile}.md`);
+  const text = readText(candidate);
+  if (!text) return null;
+  const fields = {};
+  for (const { header, rows } of parseMarkdownTables(text)) {
+    if (header.length >= 2 && /项目/.test(header[0])) {
+      for (const r of rows) {
+        if (r.length >= 2 && r[0] && r[1] && !/^\{.*\}$/.test(r[1])) {
+          fields[r[0].replace(/\*\*/g, '').trim()] = r[1].trim();
+        }
+      }
+    }
+  }
+  const bits = [
+    fields['概要'] ? `概要：${trimCap(fields['概要'], 90)}` : '',
+    fields['因果链'] ? `因果：${trimCap(fields['因果链'], 90)}` : '',
+    fields['情绪起伏'] ? `情绪：${fields['情绪起伏']}` : '',
+    fields['结局净影响'] || fields['结局影响'] ? `结局影响：${fields['结局净影响'] || fields['结局影响']}` : '',
+    fields['适配前提'] ? `适配前提：${fields['适配前提']}` : '',
+    fields['所属剧情链与依赖'] ? `链依赖：${fields['所属剧情链与依赖']}` : '',
+  ].filter(Boolean);
+  return bits.length ? trimCap(bits.join('｜'), 260) : null;
+}
+
+function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
+  if (!project) return null;
+  if (benchmarkRegistry(project) === 'none') return null;
+  const primary = findPrimaryBenchmarkDir(project);
+  if (!primary) return null;
+  const secondaries = findSecondaryBenchmarkDirs(project, 2);
+  const blocks = [];
+  const reportText = readText(path.join(primary.dir, '拆文报告.md')) || '';
+  const cleanOne = (l) => l.replace(/^[-*+\d.)、\s]+/, '').replace(/[；。;]+$/, '').trim();
+  const avoidLines = cleanBulletLines(extractMarkdownSection(reportText, /^不建议模仿/), 3).map(cleanOne).filter(Boolean);
+
+  if (task === 'world') {
+    const storylineText = readText(path.join(primary.dir, '剧情', '故事线.md')) || '';
+    const frameworkLines = formatTableCompact(extractMarkdownSection(storylineText, /^故事框架/), 6, 150);
+    if (frameworkLines.length) {
+      blocks.push(`### 宏观骨架与核心梗母本（剧情/故事线.md）\n${frameworkLines.join('\n')}`);
+    }
+    const coreFindings = cleanBulletLines(extractMarkdownSection(reportText, /^核心发现/), 3).map(cleanOne).filter(Boolean);
+    const readerWant = cleanBulletLines(extractMarkdownSection(reportText, /^读者在追什么/), 2).map(cleanOne).filter(Boolean);
+    if (coreFindings.length || readerWant.length) {
+      const lines = [
+        ...readerWant.map((x) => `- 读者在追：${trimCap(x, 120)}`),
+        ...coreFindings.map((x) => `- 核心发现：${trimCap(x, 110)}`),
+      ];
+      blocks.push(`### 留人引擎与核心发现（拆文报告.md）\n${lines.join('\n')}`);
+    }
+    // L4 表里关系张力结构抽象（去专名借鉴）
+    const relText = readText(path.join(primary.dir, '角色', '角色关系.md')) || '';
+    const relRows = [];
+    for (const { header, rows } of parseMarkdownTables(relText)) {
+      if (header.length >= 5 && /主体|关系/.test(header.join(''))) {
+        const surfIdx = header.findIndex((h) => /表面/.test(h));
+        const realIdx = header.findIndex((h) => /真实/.test(h));
+        const campIdx = header.findIndex((h) => /阵营/.test(h));
+        const knowIdx = header.findIndex((h) => /知情/.test(h));
+        for (const r of rows) {
+          if (r.length < 5 || /^\{.*\}$/.test(r[1] || '')) continue;
+          const surf = surfIdx >= 0 ? r[surfIdx] : r[3];
+          const real = realIdx >= 0 ? r[realIdx] : r[4];
+          if (!surf && !real) continue;
+          const extra = [
+            campIdx >= 0 && r[campIdx] ? `阵营：${r[campIdx]}` : '',
+            knowIdx >= 0 && r[knowIdx] ? `知情：${r[knowIdx]}` : '',
+          ].filter(Boolean).join('｜');
+          relRows.push({
+            diff: surf !== real ? 1 : 0,
+            line: `- [${r[2] || '关系'}] 表面：${surf} → 真实：${real}${extra ? `（${extra}）` : ''}`,
+          });
+        }
+      }
+    }
+    if (relRows.length) {
+      relRows.sort((a, b) => b.diff - a.diff);
+      blocks.push(
+        `### 隐性关系张力结构参考（角色/角色关系.md；只学表里反差，严禁照搬人名身份）\n${relRows
+          .slice(0, 4)
+          .map((x) => trimCap(x.line, 110))
+          .join('\n')}`
+      );
+    }
+    const cheatText = readText(path.join(primary.dir, '设定', '世界观', '金手指.md')) || '';
+    if (cheatText && !/无明显金手指/.test(cheatText)) {
+      const flat = cheatText.replace(/^#+\s*/gm, '').replace(/\s+/g, ' ').trim();
+      blocks.push(`### 金手指机制参照（只学反馈节奏与成长阀，彻底换设定）\n- ${trimCap(flat, 200)}`);
+    }
+    if (avoidLines.length) {
+      blocks.push(`### 不建议模仿\n- ${trimCap(avoidLines.join('；'), 200)}`);
+    }
+    if (secondaries.length) {
+      blocks.push(
+        `### 副对标参考方向（不读副对标文风）\n${secondaries
+          .map((s) => `- 「${s.name}」（${s.strength}）：${s.usage || '局部结构参考'}`)
+          .join('\n')}`
+      );
+    }
+    blocks.push(
+      '### 核心梗微创新指令\n- 保留同题材八成情绪基本盘与读者期待，两成微创新切口、全部人设/专名/金手指形态与桥段必须重造。'
+    );
+  } else if (task === 'volume') {
+    const rhythmText = readText(path.join(primary.dir, '剧情', '节奏.md')) || '';
+    const overview = cleanBulletLines(extractMarkdownSection(rhythmText, /^全书情绪节奏总览/), 4).map(cleanOne).filter(Boolean);
+    const loops = cleanBulletLines(extractMarkdownSection(rhythmText, /^循环单元/), 4).map(cleanOne).filter(Boolean);
+    const burst = cleanBulletLines(extractMarkdownSection(rhythmText, /^爆发节奏总结/), 2).map(cleanOne).filter(Boolean);
+    if (overview.length || loops.length || burst.length) {
+      const lines = [...overview, ...loops, ...burst].map((x) => `- ${trimCap(x, 120)}`);
+      blocks.push(`### 总节奏与循环周期（剧情/节奏.md）\n${lines.join('\n')}`);
+    }
+    const { chains, units } = parseBenchmarkPlotCatalog(primary.dir);
+    if (chains.length) {
+      const chainLines = chains.slice(0, 5).map((c) => {
+        const strong = /强关联|不可拆/.test(c.strength) ? '【强关联不可拆】' : `[${c.strength || '可单取'}]`;
+        return `- ${c.id} ${c.name} ${strong}：${c.members}${c.escalation ? `（升级：${trimCap(c.escalation, 70)}）` : ''}`;
+      });
+      blocks.push(`### 中观剧情链清单（剧情/README.md）\n${chainLines.join('\n')}`);
+    }
+    if (units.length) {
+      const unitLines = units.slice(0, 8).map((u) => {
+        const meta = [u.type, u.tags, u.span, u.chain ? `链:${u.chain}` : '', u.impact ? `影响:${u.impact}` : '']
+          .filter(Boolean)
+          .join('｜');
+        return `- ${u.file.replace(/\.md$/, '')}（${trimCap(meta, 95)}）`;
+      });
+      blocks.push(`### 剧情单元总览（剧情/README.md）\n${unitLines.join('\n')}`);
+    }
+    const emText = readText(path.join(primary.dir, '剧情', '情绪模块.md')) || '';
+    const emHeaders = [...emText.matchAll(/^###\s+(EM-\d+[^\n]*)$/gm)].map((m) => m[1].trim()).slice(0, 6);
+    const engineRows = formatTableCompact(extractMarkdownSection(emText, /^读者需求/), 3, 110);
+    if (engineRows.length || emHeaders.length) {
+      const lines = [...engineRows];
+      if (emHeaders.length) lines.push(`- 可复用模块卡：${emHeaders.join('；')}`);
+      blocks.push(`### 读者需求与情绪模块索引（剧情/情绪模块.md）\n${lines.join('\n')}`);
+    }
+    if (avoidLines.length) {
+      blocks.push(`### 不建议模仿\n- ${trimCap(avoidLines.join('；'), 200)}`);
+    }
+    blocks.push(
+      '### 剧情链编排与适应性改编预检\n' +
+        '- ① 标【强关联不可拆】的剧情链须整链按序排入，不得拆散导致因果断链；\n' +
+        '- ② 核对结局净影响与本卷刻度（禁提前烧光后期宿敌/真相/上限）；\n' +
+        '- ③ 核对角色配置与场景前提冲突，彻底换素材、换对手、换道具后落地本卷剧情段。'
+    );
+  } else {
+    // task === 'outline'
+    const first = chapters ? chapters[0] : 1;
+    const last = chapters ? chapters[1] : first;
+    if (first <= 3) {
+      const goldenLines = [];
+      for (let ch = first; ch <= Math.min(3, last); ch += 1) {
+        const g = extractGoldenChapterBenchmark(primary.dir, ch);
+        if (g && g.chapter === ch) {
+          goldenLines.push(`第${ch}章参照：\n${g.text}`);
+        }
+      }
+      if (!goldenLines.length) {
+        const g1 = extractGoldenChapterBenchmark(primary.dir, 1);
+        if (g1) goldenLines.push(`开篇参照（第${g1.chapter}章）：\n${g1.text}`);
+      }
+      if (goldenLines.length) {
+        blocks.push(`### 主对标黄金三章深度拆解参考（只学入局与钩子机制，禁抄桥段）\n${trimCap(goldenLines.join('\n'), 750)}`);
+      }
+    }
+    const queryHint = unitTexts.join('\n');
+    const { chains, units } = parseBenchmarkPlotCatalog(primary.dir);
+    if (units.length) {
+      const rankedUnits = units
+        .map((u, idx) => ({ u, score: scoreOverlap(u.raw, queryHint), idx }))
+        .sort((a, b) => (b.score - a.score) || (a.idx - b.idx));
+      const picked = rankedUnits.slice(0, 2).map((x) => x.u);
+      const unitBlocks = [];
+      const surfacedChains = new Set();
+      for (const u of picked) {
+        const detail = summarizePlotUnitCard(primary.dir, u.file);
+        const line = `- 单元「${u.file.replace(/\.md$/, '')}」(${u.type}${u.tags ? `·${u.tags}` : ''})：${detail || trimCap(u.raw, 140)}`;
+        unitBlocks.push(line);
+        if (u.chain) {
+          const matchedChain = chains.find((c) => u.chain.includes(c.id) || (c.name && u.chain.includes(c.name)));
+          if (matchedChain && /强关联|不可拆/.test(matchedChain.strength) && !surfacedChains.has(matchedChain.id)) {
+            surfacedChains.add(matchedChain.id);
+            unitBlocks.push(
+              `  ↳ 所属【强关联不可拆】剧情链 ${matchedChain.id}「${matchedChain.name}」：顺序 ${matchedChain.members}（${trimCap(matchedChain.escalation, 90)}）`
+            );
+          }
+        }
+      }
+      if (unitBlocks.length) {
+        blocks.push(`### 本批匹配对标剧情单元与链依赖\n${unitBlocks.join('\n')}`);
+      }
+    }
+    const plotRecall = extractBenchmarkPlotRecall(primary.dir, first, queryHint);
+    if (plotRecall) {
+      blocks.push(`### 本批匹配情绪模块与节奏参考\n${plotRecall.text}`);
+    }
+    const secHints = extractSecondaryBenchmarkHints(project, first, queryHint);
+    if (secHints) {
+      blocks.push(`### 副对标局部功能位\n${secHints}`);
+    }
+    if (avoidLines.length) {
+      blocks.push(`### 不建议模仿\n- ${trimCap(avoidLines.join('；'), 180)}`);
+    }
+    blocks.push(
+      '### 适应性改编检查\n- 借鉴上述模块前必查：① 影响程度是否匹配当前章位；② 出场角色/阵营是否与本书设定冲突；③ 场景与道具是否彻底替换，严禁照抄原书专名与事件顺序。'
+    );
+  }
+
+  if (!blocks.length) return null;
+  return {
+    name: primary.name,
+    text: trimCap(blocks.join('\n\n'), 2200),
+  };
+}
+
 function build(task, volume, chapters, project = null, rulesOnly = false) {
   const outside = '写作技法只读本包，外加包末「按条件可读」里条件满足的项。';
   const matchedPack = matchPrimaryGenreStyle(project);
@@ -356,10 +652,25 @@ function build(task, volume, chapters, project = null, rulesOnly = false) {
       ['flow-outline.md（细纲与排纲笔记模板）', section(outlineDoc, '细纲与排纲笔记白话模板')],
       ['flow-opening-plan.md（主角卡、配角卡模板）', templates('flow-opening-plan.md', '主角卡', '配角卡')],
     ];
+    const unitTexts = [];
     if (!rulesOnly) {
       for (const [name, text] of unitClosures(project, first, last)) {
         parts.push([`卷纲取段：${name}`, text]);
+        unitTexts.push(text);
       }
+    }
+    if (!rulesOnly) {
+      const benchDigest = buildBenchmarkPlanningDigest(project, 'outline', chapters, unitTexts);
+      if (benchDigest) {
+        parts.push([`主对标「${benchDigest.name}」细纲分层召回`, benchDigest.text]);
+      }
+    }
+  }
+  if (!rulesOnly && task !== 'outline') {
+    const benchDigest = buildBenchmarkPlanningDigest(project, task, chapters, []);
+    if (benchDigest) {
+      const labelMap = { world: '宏观核心梗与关系张力召回', volume: '卷级节奏与剧情链召回' };
+      parts.push([`主对标「${benchDigest.name}」${labelMap[task] || '拆文召回'}`, benchDigest.text]);
     }
   }
   if (matchedPack) {
