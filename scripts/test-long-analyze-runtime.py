@@ -2096,6 +2096,75 @@ def test_short_analyze_scripts_and_validator() -> None:
         require(v_bad.returncode == 1 and bad_payload["ok"] is False and len(bad_payload["errors"]) >= 2,
                 f"非法 _meta.json 必须拦阻：{v_bad.stdout}")
 
+        # 5) Short 4-encoding/newline parity + non-1 numeric sequence (8..12) + 楔子/番外 + zero-heading + BOM+CRLF validator
+        enc_short_src = (
+            "1.\n“你真以为我不知道？”我把账本摔在桌上。\n\n"
+            "2.\n婆婆脸色发白，连连后退两步。\n\n"
+            "3.\n我翻开最后一页公证书，转身离开。\n"
+        )
+        short_base = None
+        for vname, raw_b in [
+            ("utf8_lf", enc_short_src.encode("utf-8")),
+            ("utf8_bom_crlf", b"\xef\xbb\xbf" + enc_short_src.replace("\n", "\r\n").encode("utf-8")),
+            ("gb18030_crlf", enc_short_src.replace("\n", "\r\n").encode("gb18030")),
+            ("utf8_cr", enc_short_src.replace("\n", "\r").encode("utf-8")),
+        ]:
+            sf = area / f"short_{vname}.txt"
+            sf.write_bytes(raw_b)
+            res = run(measure, "--json", sf)
+            require(res.returncode == 0, f"短篇 {vname} 度量失败：{res.stdout}{res.stderr}")
+            cur = json.loads(res.stdout)
+            cur.pop("file", None)
+            cur.pop("path", None)
+            if short_base is None:
+                short_base = cur
+            else:
+                require(cur == short_base, f"短篇 {vname} 度量必须与 UTF-8 LF 完全一致：{cur} vs {short_base}")
+
+        partial_num = area / "partial_8_12.txt"
+        partial_num.write_text(
+            "###第二章\n\n8\n第八节正文内容。\n\n9\n第九节正文内容。\n\n10\n第十节正文内容。\n\n11\n第十一节正文内容。\n\n12\n第十二节正文内容。\n",
+            encoding="utf-8",
+        )
+        m_pnum = json.loads(run(measure, "--json", partial_num).stdout)
+        require(m_pnum["section_count"] == 5 and m_pnum["section_style"] == "bare-numeric",
+                f"非 1 起步连续节号 8..12 必须完整切分：{m_pnum}")
+
+        special_sec = area / "xiezi_fanwai.txt"
+        special_sec.write_text(
+            "楔子\n十年前的大雨夜。\n\n1.\n第一节正文。\n\n2.\n第二节正文。\n\n3.\n第三节正文。\n\n番外：男主视角\n其实他早知道真相。\n",
+            encoding="utf-8",
+        )
+        m_sp = json.loads(run(measure, "--json", special_sec).stdout)
+        require(m_sp["section_count"] == 5, f"首尾 楔子/番外 必须独立成节：{m_sp}")
+
+        zero_h = area / "zero_heading.txt"
+        zero_h.write_text("无节号第一段正文。\n\n无节号第二段正文。\n\n无节号第三段正文。\n", encoding="utf-8")
+        m_zh = json.loads(run(measure, "--json", zero_h).stdout)
+        require(m_zh["section_count"] == 0 and m_zh["section_style"] == "none" and m_zh["paragraphs"]["count"] == 3,
+                f"无节号纯空行短篇应稳定返回 section_count=0 与准确段数：{m_zh}")
+
+        bom_dir = area / "valid_short_bom"
+        (bom_dir / "原文").mkdir(parents=True)
+        (bom_dir / "原文" / "原文.txt").write_bytes(b"\xef\xbb\xbf" + "1.\r\n正文。\r\n".encode("utf-8"))
+        for fname, txt in [
+            ("拆文报告.md", "### 故事核\n一句话\n### 结构划分\n表\n### 五维评估\n表\n### 可复用结构\n1. 手法\n"),
+            ("情节节点.md", "N1 **开局**：位置第1节\nN2 **卡点**：位置第2节\nN3 **清算**：位置第3节\n"),
+            ("写作手法.md", orig_craft),
+        ]:
+            (bom_dir / fname).write_bytes(b"\xef\xbb\xbf" + txt.replace("\n", "\r\n").encode("utf-8"))
+        valid_meta_json = json.dumps({
+            "version": "2.1", "word_count": 9500, "genre_detected": "世情打脸",
+            "created_at": "2026-12-03T00:00:00Z", "stages_completed": [2, 3, 4, 5, 6],
+            "last_stage_in_progress": None,
+            "structure_counts": {"beats": 5, "hooks": 6, "setup_clues": 2, "character_archetypes": 2, "reusable_structures": 2, "reversal_type": "身份反转"},
+            "voice_metrics": {"median_para_chars": 20, "single_sentence_para_rate": 0.85, "dialogue_ratio": 0.35, "first_dialogue_char": 80, "hook_rate": 0.75, "ending_type": "明账清算"},
+        }, ensure_ascii=False).replace("\n", "\r\n")
+        (bom_dir / "_meta.json").write_bytes(b"\xef\xbb\xbf" + valid_meta_json.encode("utf-8"))
+        v_bom = run(validator, "--json", bom_dir)
+        require(v_bom.returncode == 0 and json.loads(v_bom.stdout)["ok"] is True,
+                f"UTF-8 BOM+CRLF 短篇产物目录应通过 validate-short-output.js：{v_bom.stdout}{v_bom.stderr}")
+
 
 if __name__ == "__main__":
     raise SystemExit(main())

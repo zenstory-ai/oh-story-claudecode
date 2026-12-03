@@ -23,6 +23,7 @@ const PLAIN_CHAPTER_RE = /^第[一二三四五六七八九十百千万两〇零0
 const CN_NUMERIC_RE = /^([一二三四五六七八九十百]+)[、.．](?:\s*.{0,30})?$/
 const DOT_NUMERIC_RE = /^(\d{1,2})[.、]$/
 const BARE_NUMERIC_RE = /^(\d{1,2})$/
+const SPECIAL_SECTION_RE = /^(?:#{1,4}\s*)?(?:番外|楔子|序章|引子|尾声|后记)(?:[\s\u3000：:、·—-][^。！？]{0,24})?$/
 const LEAD_SEP_RE = /^(?:(?:…\s*){2,}|(?:\.\s*){3,}|(?:·\s*){3,}|[—\-]{2,}|0?1\.?)$/
 const INLINE_LEAD_END_RE = /(?:…{2,}|\.{3,}|·{3,})$/
 const DIVIDER_LINE_RE = /^(?:[—\-]{2,}|(?:…\s*){2,}|(?:\.\s*){3,}|(?:·\s*){3,}|[*_=~]{3,})$/
@@ -100,9 +101,13 @@ function normalizeText(raw) {
 
 function isSequentialNumeric(candidates) {
   if (candidates.length < 2) return false
-  let prev = 0
+  if (candidates.length === 2) {
+    return candidates[0].num <= 2 && candidates[1].num === candidates[0].num + 1
+  }
+  let prev = candidates[0].num
   let hits = 0
-  for (const item of candidates) {
+  for (let i = 1; i < candidates.length; i++) {
+    const item = candidates[i]
     if (item.num === prev + 1) {
       hits++
       prev = item.num
@@ -110,7 +115,7 @@ function isSequentialNumeric(candidates) {
       prev = item.num
     }
   }
-  return hits >= Math.max(1, Math.floor(candidates.length * 0.6))
+  return hits >= Math.max(2, Math.floor((candidates.length - 1) * 0.6))
 }
 
 function detectSections(cleanLines) {
@@ -122,6 +127,7 @@ function detectSections(cleanLines) {
     'cn-numeric': [],
     'dot-numeric': [],
     'bare-numeric': [],
+    'special-section': [],
   }
 
   cleanLines.forEach((raw, index) => {
@@ -137,6 +143,8 @@ function detectSections(cleanLines) {
       groups['plain-chapter'].push({ line: index + 1, marker: s, style: 'plain-chapter' })
     } else if (CN_NUMERIC_RE.test(s)) {
       groups['cn-numeric'].push({ line: index + 1, marker: s, style: 'cn-numeric' })
+    } else if (SPECIAL_SECTION_RE.test(s)) {
+      groups['special-section'].push({ line: index + 1, marker: s, style: 'special-section' })
     } else {
       const dm = s.match(DOT_NUMERIC_RE)
       if (dm) {
@@ -215,8 +223,12 @@ function detectSections(cleanLines) {
     style = cleanInnerNumeric[0].style
     // Mixed Ch1 heading (e.g. `第一章` followed by `2`, `3`, ..., `9`)
     const leadingCh1 = groups['plain-chapter'][0] || groups['chapter-heading'][0]
-    if (leadingCh1 && primary[0].num === 2 && leadingCh1.line < primary[0].line) {
-      primary.unshift(leadingCh1)
+    if (leadingCh1 && leadingCh1.line < primary[0].line) {
+      if (primary[0].num === 2) {
+        primary.unshift(leadingCh1)
+      } else {
+        outerMarkers = [leadingCh1]
+      }
     }
   } else if (groups['chapter-heading'].length === 1) {
     primary = groups['chapter-heading']
@@ -250,6 +262,16 @@ function detectSections(cleanLines) {
         detectedPaywallAfterSection = lastBefore
         detectedPaywallLine = splitLine
       }
+    }
+  }
+
+  // Attach leading prologue (楔子/序章/引子) and trailing extra (番外/尾声/后记) headings
+  if (primary.length >= 2 && groups['special-section'].length > 0) {
+    const firstLine = primary[0].line
+    const lastLine = primary[primary.length - 1].line
+    const extras = groups['special-section'].filter((sp) => sp.line < firstLine || sp.line > lastLine)
+    if (extras.length > 0) {
+      primary = [...primary, ...extras].sort((a, b) => a.line - b.line)
     }
   }
 
