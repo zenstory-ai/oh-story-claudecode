@@ -1813,6 +1813,45 @@ def test_corpus_driven_long_analyze_fixes() -> None:
         require(sq_ps["first_dialogue_pos"] is not None and sq_ps["first_dialogue_pos"] > 15,
                 f"句中引号词“活神仙”不应误判为首句对话字位：{sq_ps}")
 
+        # 8) Dense multi-faction 24-node / 32-edge relation table with `演变后状态`, `↔`, and bracket/angle escaping
+        dense_book = Path(temporary) / "dense_politics"
+        (dense_book / "角色").mkdir(parents=True)
+        dense_rows = [
+            "| 关系ID | 主体 → 客体 | 关系类型 | 关系阵营 | 知情状态 | 表面/真实状态 | 触发事件 | 演变后状态 |",
+            "|---|---|---|---|---|---|---|---|",
+            "| R01 | 金锋 ↔ 关晓柔 | 夫妻 | 主角阵营 | 双向透明 | 表面送亲婚约/真实生死相托 | 村口选亲立书 | 患难与共的[核心]配偶 |",
+            "| R02 | 金锋 → 谢光 | 死敌 | 乡土敌对 | 公开对立 | 表面同村/真实结怨 | 选亲互怼 | <不死不休>的乡土首敌 |",
+        ]
+        for idx in range(3, 25):
+            dense_rows.append(
+                f"| R{idx:02d} | 金锋 → 角色{idx} | 博弈 | 阵营{(idx % 4) + 1} | 单方知情 | 试探 | 第{idx}章冲突 | 结盟态{idx} |"
+            )
+        for idx in range(3, 13):
+            dense_rows.append(
+                f"| R{idx + 30} | 角色{idx} → 角色{idx + 1} | 制衡 | 阵营{(idx % 4) + 1} | 互不知底 | 暗斗 | 利益分配 | 暗中倾轧{idx} |"
+            )
+        (dense_book / "角色" / "角色关系.md").write_text("\n".join(dense_rows) + "\n", encoding="utf-8")
+        dense_chart = json.loads(run(CHART, "--root", dense_book).stdout)
+        require(dense_chart["ok"] is True and dense_chart["nodes"] == 25 and dense_chart["unique_edges"] == 35 and dense_chart["skipped_rows"] == 0,
+                f"25角色35边高密群像关系图必须零丢行完整解析：{dense_chart}")
+        dense_md = (dense_book / "人物关系图" / "人物关系图.md").read_text(encoding="utf-8")
+        require("患难与共的（核心）配偶" in dense_md and "‹不死不休›的乡土首敌" in dense_md,
+                f"演变后状态应进入关系图且方括号/尖括号须转义防破 Mermaid：{dense_md[:800]}")
+        v_dense = json.loads(run(long_validator, "--json", "--stage", "stage4", dense_book).stdout)
+        require(v_dense["ok"] is True and not v_dense["errors"] and not v_dense["warnings"],
+                f"含 ↔ 双向边与 L4 列的 24 角色关系表应通过 Stage 4 校验：{v_dense}")
+
+        # 9) digest --fields 关键事件 supports both multiline and inline single-line format
+        inline_book = Path(temporary) / "inline_event_book"
+        (inline_book / "章节").mkdir(parents=True)
+        (inline_book / "章节" / "第1章_摘要.md").write_text(
+            "## 第1章 测试\n\n**概要**：单行概要。\n\n**关键事件**：金锋村口选亲迎娶关晓柔。\n",
+            encoding="utf-8",
+        )
+        d_inline = run(MANAGE, "digest", "--root", inline_book, "--part", "chapters", "--fields", "概要,关键事件")
+        require(d_inline.returncode == 0 and "金锋村口选亲迎娶关晓柔" in d_inline.stdout,
+                f"单行 **关键事件**：... 不应被 digest 漏读为未提供：{d_inline.stdout}{d_inline.stderr}")
+
 
 def test_short_analyze_scripts_and_validator() -> None:
     short_scripts = ROOT / "skills" / "story-short-analyze" / "scripts"

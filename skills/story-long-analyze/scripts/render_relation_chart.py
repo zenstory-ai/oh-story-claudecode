@@ -143,9 +143,10 @@ def parse_relations(text: str) -> Tuple[List[Dict[str, str]], int]:
         fields = {
             "id": pick(row, "关系ID", "ID"),
             "label": pick(row, "关系动作", "类型", "表面关系") or exact(row, ("关系",)),
-            "state": pick(row, "变化后状态", "真实关系", "表面关系"),
+            "state": pick(row, "变化后状态", "演变后状态", "当前状态", "真实关系", "表面/真实状态", "表面关系"),
             "trigger": pick(row, "触发事件", "触发"),
-            "evolution": pick(row, "演变轨迹", "演变"),
+            "evolution": pick(row, "演变轨迹", "关系演变"),
+            "faction": pick(row, "关系阵营", "阵营"),
         }
         for index, arrow in enumerate(arrows):
             ends = [(names[index], names[index + 1])]
@@ -158,7 +159,16 @@ def parse_relations(text: str) -> Tuple[List[Dict[str, str]], int]:
 
 def mermaid_text(value: str, placeholder: str) -> str:
     value = re.sub(r"[`*]|%{2,}", "", value)
-    value = value.replace('"', "'").replace("|", "/").replace("\n", " ").strip()
+    value = (
+        value.replace('"', "'")
+        .replace("|", "/")
+        .replace("[", "（")
+        .replace("]", "）")
+        .replace("<", "‹")
+        .replace(">", "›")
+        .replace("\n", " ")
+        .strip()
+    )
     return value or placeholder
 
 
@@ -337,12 +347,32 @@ def draw_png(relations: List[Dict[str, str]], font_path: str, root: Path) -> Lis
             degree[name] = degree.get(name, 0) + 1
     # The most connected character (usually the protagonist) sits in the middle.
     names = sorted(degree, key=lambda name: -degree[name])
-    ring = names[1:] if len(names) > 2 else names
-    positions = {name: (math.cos(2 * math.pi * index / len(ring)), math.sin(2 * math.pi * index / len(ring)))
-                 for index, name in enumerate(ring)}
-    if len(names) > 2:
+    positions = {}  # type: Dict[str, Tuple[float, float]]
+    if len(names) > 14:
+        # Concentric layout prevents node box collisions on dense 15-40+ character webs.
         positions[names[0]] = (0.0, 0.0)
-    size = min(14, 8 + 0.3 * len(names))
+        inner_count = min(8, max(5, len(names) // 3))
+        inner_ring = names[1:1 + inner_count]
+        outer_ring = names[1 + inner_count:]
+        for index, name in enumerate(inner_ring):
+            angle = 2 * math.pi * index / len(inner_ring)
+            positions[name] = (0.78 * math.cos(angle), 0.78 * math.sin(angle))
+        for index, name in enumerate(outer_ring):
+            angle = 2 * math.pi * index / len(outer_ring) + (math.pi / len(outer_ring))
+            positions[name] = (1.42 * math.cos(angle), 1.42 * math.sin(angle))
+        axis_limit = 1.8
+        node_font_size = 10 if len(names) > 22 else 11
+        edge_font_size = 7.5 if len(core) > 25 else 8.5
+    else:
+        ring = names[1:] if len(names) > 2 else names
+        positions = {name: (math.cos(2 * math.pi * index / len(ring)), math.sin(2 * math.pi * index / len(ring)))
+                     for index, name in enumerate(ring)}
+        if len(names) > 2:
+            positions[names[0]] = (0.0, 0.0)
+        axis_limit = 1.4
+        node_font_size = 13
+        edge_font_size = 9
+    size = min(18, 8 + 0.35 * len(names))
     figure, axis = plt.subplots(figsize=(size, size))
     axis.set_axis_off()
     bend = 0.18  # curve both directions of a pair apart so their labels do not overlap
@@ -354,14 +384,14 @@ def draw_png(relations: List[Dict[str, str]], font_path: str, root: Path) -> Lis
         label_x = (x1 + x2) / 2 + bend * (y2 - y1) / 2
         label_y = (y1 + y2) / 2 - bend * (x2 - x1) / 2
         axis.text(label_x, label_y, short_label(relation["state"] or relation["label"] or "关系"),
-                  fontproperties=font, fontsize=9, ha="center", va="center", color="#333333",
+                  fontproperties=font, fontsize=edge_font_size, ha="center", va="center", color="#333333",
                   bbox={"boxstyle": "round", "fc": "white", "ec": "none", "alpha": 0.8})
     for name, (x, y) in positions.items():
-        axis.text(x, y, png_text(name, "未命名"), fontproperties=font, fontsize=13, ha="center", va="center",
+        axis.text(x, y, png_text(name, "未命名"), fontproperties=font, fontsize=node_font_size, ha="center", va="center",
                   bbox={"boxstyle": "round,pad=0.5", "fc": "#e8eef7", "ec": "#4a6fa5"})
     axis.set_aspect("equal")
-    axis.set_xlim(-1.4, 1.4)
-    axis.set_ylim(-1.4, 1.4)
+    axis.set_xlim(-axis_limit, axis_limit)
+    axis.set_ylim(-axis_limit, axis_limit)
     figure.savefig(str(root / CORE_PNG), dpi=150, bbox_inches="tight")
     plt.close(figure)
     written.append(CORE_PNG.as_posix())
@@ -426,9 +456,12 @@ def render(root: Path, want_png: bool) -> Dict[str, object]:
                 if png_written:
                     atomic_write(root / CHART_MD,
                                  render_markdown(root.name, relations, "图片版见同目录的 PNG。").encode("utf-8"))
+    core = latest_by_pair(relations)
+    unique_nodes = {name for rel in relations for name in (rel["source"], rel["target"])}
     return {
         "ok": True, "markdown": CHART_MD.as_posix(), "png": png_written,
-        "relations": len(relations), "skipped_rows": skipped,
+        "relations": len(relations), "unique_edges": len(core), "nodes": len(unique_nodes),
+        "skipped_rows": skipped,
         "author_message": "".join(messages) or None,
     }
 

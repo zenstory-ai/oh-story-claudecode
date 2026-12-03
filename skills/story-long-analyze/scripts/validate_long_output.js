@@ -322,27 +322,43 @@ function validateStage4(root, errors, warnings, checked) {
     if (!tables.length) {
       errors.push("角色/角色关系.md 缺少 ≥5 列标准关系表（含 主体/关系 表头），关系图与下游张力召回将失效");
     } else {
-      const tbl = tables[0];
-      const pairIdx = tbl.header.findIndex((h) => /主体/.test(h));
-      const colIdx = pairIdx >= 0 ? pairIdx : 1;
+      const ARROW_RE = /(?:↔|<->|⇔|<=>|→|->|-->|⇒|=>|—>|－>)/;
       let validEdges = 0;
       let badPairRows = 0;
-      for (const r of tbl.rows) {
-        const pair = (r[colIdx] || "").trim();
-        if (isPlaceholder(pair)) continue;
-        if (/(?:→|->|-->)/.test(pair)) {
-          validEdges += 1;
-        } else {
-          badPairRows += 1;
+      let hasFaction = false;
+      let hasKnowledge = false;
+      for (const tbl of tables) {
+        const hdrJoined = tbl.header.join("|");
+        if (/阵营/.test(hdrJoined)) hasFaction = true;
+        if (/知情/.test(hdrJoined)) hasKnowledge = true;
+        const pairIdx = tbl.header.findIndex((h) => (/主体/.test(h) && /客体/.test(h)) || h === "关系方向");
+        const srcIdx = tbl.header.findIndex((h) => /^(?:主体|角色A|人物A|A|甲)$/.test(h));
+        const tgtIdx = tbl.header.findIndex((h) => /^(?:客体|角色B|人物B|B|乙)$/.test(h));
+        const colIdx = pairIdx >= 0 ? pairIdx : tbl.header.findIndex((h) => /主体/.test(h));
+        for (const r of tbl.rows) {
+          if (pairIdx >= 0 || (colIdx >= 0 && !(srcIdx >= 0 && tgtIdx >= 0))) {
+            const pair = (r[colIdx >= 0 ? colIdx : 1] || "").trim();
+            if (isPlaceholder(pair)) continue;
+            if (ARROW_RE.test(pair)) {
+              validEdges += 1;
+            } else {
+              badPairRows += 1;
+            }
+          } else if (srcIdx >= 0 && tgtIdx >= 0) {
+            const src = (r[srcIdx] || "").trim();
+            const tgt = (r[tgtIdx] || "").trim();
+            if (isPlaceholder(src) && isPlaceholder(tgt)) continue;
+            if (!isPlaceholder(src) && !isPlaceholder(tgt)) validEdges += 1;
+            else badPairRows += 1;
+          }
         }
       }
       if (validEdges === 0) {
-        errors.push("角色/角色关系.md 未检出含 `→` 方向箭头的有效关系行，render_relation_chart.py 将生成空图");
+        errors.push("角色/角色关系.md 未检出含 `→`/`↔` 方向箭头的有效关系行，render_relation_chart.py 将生成空图");
       } else if (badPairRows > 0) {
-        errors.push(`角色/角色关系.md 有 ${badPairRows} 行「主体 → 客体」缺少箭头（→ / ->），将被关系图脚本静默丢弃`);
+        errors.push(`角色/角色关系.md 有 ${badPairRows} 行「主体 → 客体」缺少箭头（→ / ↔ / ->），将被关系图脚本静默丢弃`);
       }
-      const hdrJoined = tbl.header.join("|");
-      if (!/阵营/.test(hdrJoined) || !/知情/.test(hdrJoined)) {
+      if (!hasFaction || !hasKnowledge) {
         warnings.push("角色/角色关系.md 未包含 L4 推荐列「关系阵营」「知情状态」");
       }
     }

@@ -1456,9 +1456,10 @@ function digestCaches(root) {
 
 function summaryField(text, name) {
   if (name === "关键事件") {
-    const match = /^\*\*关键事件\*\*\s*[：:]\s*\n([\s\S]*?)(?=^\*\*|(?![\s\S]))/m.exec(text);
+    const match = /^\*\*关键事件\*\*\s*[：:]\s*(?:\n([\s\S]*?)(?=^\*\*|(?![\s\S]))|(\S.*)$)/m.exec(text);
     if (!match) return "";
-    return match[1].split("\n").map((line) => line.trim()).filter(Boolean).join(" ");
+    const raw = match[1] !== undefined ? match[1] : match[2];
+    return raw.split("\n").map((line) => line.trim()).filter(Boolean).join(" ");
   }
   const re = new RegExp(`^\\*\\*${escapeRegExp(name)}\\*\\*\\s*[：:]\\s*(\\S.*)$`, "m");
   const match = re.exec(text);
