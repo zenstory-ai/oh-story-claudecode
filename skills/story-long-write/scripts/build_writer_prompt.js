@@ -592,10 +592,9 @@ function genreChannelTier(cardBasename, affinity, isStrictBl = false) {
 
 const UMBRELLA_ALIASES = new Set(['幻想言情', '现代言情', '古代言情']);
 
-function matchGenreCards(project) {
-  const profileText = stripHtmlComments(readText(path.join(project, '设定', '题材定位.md')));
-  const raw = genreLine(project).toLowerCase();
-  const affinity = detectChannelAffinity(profileText, raw);
+function matchGenreCardsFromText(rawText, contextText = '') {
+  const raw = String(rawText || '').toLowerCase().trim();
+  const affinity = detectChannelAffinity(contextText || rawText || '', raw);
   const hasBgCue = affinity === 'female' || affinity === 'male' || BG_CHANNEL_CUE_RE.test(raw);
   const fallback = isFile(FALLBACK_CARD) ? [[FALLBACK_CARD, 'low']] : [];
   if (!raw || !isDir(GENRE_CARD_DIR)) return fallback;
@@ -666,6 +665,91 @@ function matchGenreCards(project) {
     filtered = [filtered[0], ...filtered.slice(1).filter((h) => !FEMALE_GENRE_CARDS.has(path.basename(h.card)))];
   }
   return filtered.length ? filtered.slice(0, 2).map((h) => [h.card, h.level]) : fallback;
+}
+
+function matchGenreCards(project) {
+  const profileText = stripHtmlComments(readText(path.join(project, '设定', '题材定位.md')));
+  return matchGenreCardsFromText(genreLine(project), profileText);
+}
+
+const CROSS_GENRE_CUE_RE = /不同题材|异题材|跨题材|不借[^，。；|\n]*文风|不读[^，。；|\n]*文风|仅借结构/;
+
+function isPrimaryBenchmarkCrossGenre(project, primaryBench, matchedCards = null) {
+  if (!project || !primaryBench) return { cross: false, reason: '' };
+  const profileText = stripHtmlComments(readText(path.join(project, '设定', '题材定位.md'))) || '';
+  const explicitLine = /^[ \t>]*(?:[-*+][ \t]*)?\**主对标书\**[ \t]*[：:][ \t]*(.*)$/m.exec(profileText);
+  if (explicitLine && CROSS_GENRE_CUE_RE.test(explicitLine[1])) {
+    return { cross: true, reason: '主对标书标明跨题材/不借文风' };
+  }
+
+  let rowGenreText = '';
+  const secMatch = /^##[ \t]*对标登记[^\n]*\n([\s\S]*?)(?=^##[ \t]|$(?![\r\n]))/m.exec(profileText);
+  if (secMatch) {
+    let genreCol = -1;
+    let sawHeader = false;
+    for (const line of secMatch[1].split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith('|')) continue;
+      const cells = trimmed.replace(/^\|+|\|+$/g, '').split('|').map((c) => c.trim());
+      if (!cells.length || !cells[0] || /^[-:\s]+$/.test(cells[0])) continue;
+      if (!sawHeader && (cells[0] === '书名' || cells.some((c) => /强度|题材/.test(c)))) {
+        sawHeader = true;
+        genreCol = cells.findIndex((c) => /题材/.test(c));
+        continue;
+      }
+      if (cells[0] === '书名' || cells[0].startsWith('{')) continue;
+      const cands = benchmarkNameCandidates(cells[0]);
+      if (cands.includes(primaryBench.name)) {
+        const joined = cells.join(' ');
+        if (CROSS_GENRE_CUE_RE.test(joined)) {
+          return { cross: true, reason: '对标登记标明跨题材/不借文风' };
+        }
+        if (/同题材/.test(joined)) {
+          return { cross: false, reason: '' };
+        }
+        if (genreCol >= 0 && cells[genreCol] && !/^\{.*\}$/.test(cells[genreCol])) {
+          rowGenreText = cells[genreCol];
+        }
+        break;
+      }
+    }
+  }
+
+  const projCards = matchedCards || matchGenreCards(project);
+  const fallbackBase = path.basename(FALLBACK_CARD);
+  const projPrimary = projCards.length ? path.basename(projCards[0][0]) : null;
+  if (!projPrimary || projPrimary === fallbackBase) {
+    return { cross: false, reason: '' };
+  }
+
+  let benchReportText = '';
+  if (primaryBench.dir) {
+    benchReportText =
+      readText(path.join(primaryBench.dir, '拆文报告.md')) ||
+      readText(path.join(primaryBench.dir, '快速预览.md')) ||
+      '';
+  }
+  const reportGenreMatch =
+    /^[ \t]*[-*+]?[ \t]*\*{0,2}题材(?:与视角|类型)?\*{0,2}[ \t]*[：:][ \t]*(.+)$/m.exec(benchReportText) ||
+    /^[ \t]*\|[ \t]*\*{0,2}题材(?:与视角|类型)?\*{0,2}[ \t]*\|[ \t]*([^|\n]+)/m.exec(benchReportText);
+  const benchGenreRaw = rowGenreText || (reportGenreMatch ? reportGenreMatch[1].trim() : '');
+  if (!benchGenreRaw || /^\{.*\}$/.test(benchGenreRaw)) {
+    return { cross: false, reason: '' };
+  }
+
+  const benchCards = matchGenreCardsFromText(benchGenreRaw, benchReportText);
+  const benchConcrete = benchCards.map(([c]) => path.basename(c)).filter((b) => b && b !== fallbackBase);
+  if (!benchConcrete.length) {
+    return { cross: false, reason: '' };
+  }
+  const projSet = new Set(projCards.map(([c]) => path.basename(c)));
+  if (!benchConcrete.some((b) => projSet.has(b))) {
+    return {
+      cross: true,
+      reason: `主对标题材（${path.basename(benchConcrete[0], '.md')}）与本书流派（${path.basename(projPrimary, '.md')}）不同`,
+    };
+  }
+  return { cross: false, reason: '' };
 }
 
 function benchmarkSearchRoots(project) {
@@ -943,7 +1027,8 @@ function extractBenchmarkGuardrails(benchDir, styleText, outlineToneHint = '') {
   const parts = [];
   let avoidBlock = extractMarkdownSection(styleText, /^不建议模仿/);
   if (!avoidBlock && benchDir) {
-    const reportText = readText(path.join(benchDir, '拆文报告.md'));
+    const reportText =
+      readText(path.join(benchDir, '拆文报告.md')) || readText(path.join(benchDir, '快速预览.md'));
     avoidBlock = extractMarkdownSection(reportText, /^不建议模仿/);
   }
   const cleanOne = (l) => l.replace(/^[-*+\d.)、\s]+/, '').replace(/\*\*/g, '').replace(/[；。;]+$/, '').trim();
@@ -2017,6 +2102,10 @@ function build(project, chapter, report, options = {}) {
       ? path.basename(matchedCards[0][0], '.md')
       : null;
   const noBenchmark = registry === 'none' || (registry === 'missing' && !hasBooks);
+  const primaryBench = !noBenchmark ? findPrimaryBenchmarkDir(project) : null;
+  const primaryCrossGenre = primaryBench
+    ? isPrimaryBenchmarkCrossGenre(project, primaryBench, matchedCards)
+    : { cross: false, reason: '' };
   if (customStyle) {
     parts.push(`文风：读 ${styleFile} 全文（本书文风；表达与通用写法冲突时按它写，不覆盖细纲事实与信息边界）`);
     report.push('文风：本书有 设定/文风.md，已给路径');
@@ -2027,6 +2116,11 @@ function build(project, chapter, report, options = {}) {
       parts.push('文风：本书没有 设定/文风.md，也不对标——按作者这次的要求和通用写法写');
     }
     report.push(`文风：无文风文件、无对标${registry === 'none' ? '（作者登记了不对标）' : ''}`);
+  } else if (primaryCrossGenre.cross) {
+    parts.push(
+      `文风：本书没有 设定/文风.md，主对标「${primaryBench.name}」为异题材（${primaryCrossGenre.reason}），不读主对标文风——按作者本轮要求与本书流派包（${primaryGenreName || '通用长篇'}）语感写`
+    );
+    report.push(`文风：无文风文件，主对标「${primaryBench.name}」异题材已隔离文风，改由本书流派包兜底`);
   } else {
     parts.push(`——— 文风 ———\n${SLOT_MARK} 本书没有 设定/文风.md：按 benchmark-recall.md 取主对标文风，填路径与要点`);
     report.push('文风：无文风文件、有对标——主对标文风归主会话填');
@@ -2098,7 +2192,6 @@ function build(project, chapter, report, options = {}) {
     why.push('custom_style=false');
   }
 
-  const primaryBench = !noBenchmark ? findPrimaryBenchmarkDir(project) : null;
   const outlineToneHint = [
     targetEmotion || '',
     extractAny(outlineText, ['核心事件']) || '',
@@ -2203,7 +2296,7 @@ function build(project, chapter, report, options = {}) {
   let benchGuardrailsName = null;
   const bench = !noBenchmark ? findBenchmarkStyleFile(project) : null;
   if (primaryBench) {
-    const bStyleRaw = bench ? readText(bench.file) : '';
+    const bStyleRaw = bench && !primaryCrossGenre.cross ? readText(bench.file) : '';
     const guardrails = extractBenchmarkGuardrails(primaryBench.dir, bStyleRaw, outlineToneHint);
     if (guardrails) {
       benchGuardrailsText = guardrails;
@@ -2212,14 +2305,14 @@ function build(project, chapter, report, options = {}) {
   }
   if (customStyle) {
     const ownSlices = extractProseSlices(readText(styleFile), chapter, 2, sliceGenreHint, {
-      allowUnheadedFence: !bench,
+      allowUnheadedFence: !bench || primaryCrossGenre.cross,
     });
     if (ownSlices) {
       proseSliceText = ownSlices;
       proseSliceSource = `本书文风（${styleFile}）原文锚点`;
     }
   }
-  if (!proseSliceText && bench) {
+  if (!proseSliceText && bench && !primaryCrossGenre.cross) {
     const benchSlices = extractProseSlices(readText(bench.file), chapter, 2, sliceGenreHint, {
       toneHint: outlineToneHint,
     });
@@ -2227,6 +2320,10 @@ function build(project, chapter, report, options = {}) {
       proseSliceText = benchSlices;
       proseSliceSource = `主对标「${bench.name}」文风原文锚点（${bench.file}）`;
     }
+  } else if (bench && primaryCrossGenre.cross) {
+    report.push(
+      `主对标文风隔离：主对标「${bench.name}」异题材（${primaryCrossGenre.reason}），已跳过对标文风切片与对白模版，语感改由本书文风/主流派包兜底`
+    );
   }
   if (!proseSliceText && matchedCards.length) {
     const primaryCard = matchedCards[0][0];
@@ -2531,6 +2628,8 @@ module.exports = {
   build,
   genreLine,
   matchGenreCards,
+  matchGenreCardsFromText,
+  isPrimaryBenchmarkCrossGenre,
   queryAuthorMemory,
   sliceGenrePack,
   extractGenreProseTechniques,

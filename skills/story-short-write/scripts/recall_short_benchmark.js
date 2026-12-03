@@ -192,13 +192,13 @@ function locateBenchmarkDir(projectDir, explicitBenchmark) {
   if (explicitBenchmark) {
     const asPath = path.resolve(explicitBenchmark);
     if (isDir(asPath)) {
-      return { primary: { dir: asPath, name: path.basename(asPath), note: '' }, secondaries: [] };
+      return { primary: { dir: asPath, name: path.basename(asPath), sameTag: '', note: '' }, secondaries: [] };
     }
     const cleanName = explicitBenchmark.replace(/^《+|》+$/g, '').trim();
     for (const root of searchRoots(projectDir)) {
       const cand = path.join(root, cleanName);
       if (isDir(cand)) {
-        return { primary: { dir: cand, name: cleanName, note: '' }, secondaries: [] };
+        return { primary: { dir: cand, name: cleanName, sameTag: '', note: '' }, secondaries: [] };
       }
     }
     return { primary: null, secondaries: [], error: `找不到指定对标目录或书名：${explicitBenchmark}` };
@@ -223,7 +223,7 @@ function locateBenchmarkDir(projectDir, explicitBenchmark) {
   let primary = null;
   if (regPrimary) {
     const dir = resolveByName(regPrimary.name);
-    if (dir) primary = { dir, name: regPrimary.name, note: regPrimary.note };
+    if (dir) primary = { dir, name: regPrimary.name, sameTag: regPrimary.sameTag || '', note: regPrimary.note || '' };
   }
   if (!primary) {
     // 自动发现 对标/ 或 拆文库/ 下第一个合法短篇拆文目录（排除本书）
@@ -233,7 +233,7 @@ function locateBenchmarkDir(projectDir, explicitBenchmark) {
         if (mine.has(entry) || entry.startsWith('.') || entry.startsWith('_')) continue;
         const cand = path.join(root, entry);
         if (isDir(cand) && isFile(path.join(cand, '_meta.json'))) {
-          primary = { dir: cand, name: entry, note: '' };
+          primary = { dir: cand, name: entry, sameTag: '', note: '' };
           break;
         }
       }
@@ -245,7 +245,7 @@ function locateBenchmarkDir(projectDir, explicitBenchmark) {
   for (const sec of regSecondaries.slice(0, 2)) {
     const dir = resolveByName(sec.name);
     if (dir && (!primary || dir !== primary.dir)) {
-      secondaries.push({ dir, name: sec.name, note: sec.note });
+      secondaries.push({ dir, name: sec.name, sameTag: sec.sameTag || '', note: sec.note || '' });
     }
   }
   return { primary, secondaries };
@@ -357,6 +357,12 @@ function parseMeta(benchDir) {
   }
 }
 
+function isExplicitCrossGenre(primary) {
+  if (!primary) return false;
+  const combined = `${primary.sameTag || ''} ${primary.note || ''}`;
+  return /不同题材|异题材|跨题材|不借[^，。；]*文风|不读[^，。；]*文风/.test(combined);
+}
+
 function buildPlanPayload(primary, secondaries, projectGenrePack) {
   const meta = parseMeta(primary.dir);
   const report = readUtf8(path.join(primary.dir, '拆文报告.md')) || '';
@@ -365,14 +371,17 @@ function buildPlanPayload(primary, secondaries, projectGenrePack) {
 
   const genreDetected = (meta && meta.genre_detected) || '';
   const mappedPack = mapGenreDetected(genreDetected);
-  const sameGenre = Boolean(projectGenrePack && mappedPack === projectGenrePack);
+  const explicitCross = isExplicitCrossGenre(primary);
+  const sameGenre = explicitCross
+    ? false
+    : Boolean(projectGenrePack && genreDetected && mappedPack === projectGenrePack);
 
   const metaSummary = meta
     ? {
         word_count: meta.word_count ?? null,
         genre_detected: genreDetected || null,
         mapped_genre_pack: mappedPack,
-        same_genre: projectGenrePack ? sameGenre : null,
+        same_genre: explicitCross ? false : (projectGenrePack ? sameGenre : null),
         reversal_type: meta.structure_counts ? meta.structure_counts.reversal_type || null : null,
         structure_counts: meta.structure_counts || null,
         voice_metrics: meta.voice_metrics || null,
@@ -381,7 +390,7 @@ function buildPlanPayload(primary, secondaries, projectGenrePack) {
         word_count: null,
         genre_detected: null,
         mapped_genre_pack: null,
-        same_genre: null,
+        same_genre: explicitCross ? false : null,
         reversal_type: null,
         structure_counts: null,
         voice_metrics: null,
@@ -401,8 +410,8 @@ function buildPlanPayload(primary, secondaries, projectGenrePack) {
     ]
       .filter(Boolean)
       .join('\n'),
-    reversal: compactLines(extractSection(report, /^A\.\s*反转分析|^反转分析|^情感曲线与反转/), 8, 280),
-    characters: compactLines(extractSection(report, /^A\.\s*人物分析|^人物分析/), 10, 360),
+    reversal: compactLines(extractSection(report, /^(?:A\.\s*)?(?:反转分析|反转机制|情感曲线与反转)/), 8, 280),
+    characters: compactLines(extractSection(report, /^(?:A\.\s*)?人物(?:分析|分类|与首尾)/), 10, 360),
     main_structure: compactLines(extractSection(report, /^主结构/), 6, 260),
     reusable_structures: compactLines(extractSection(report, /^可复用结构/), 5, 320),
     pitfalls: [
@@ -440,7 +449,10 @@ function buildDraftPayload(primary, stage, projectGenrePack) {
 
   const genreDetected = (meta && meta.genre_detected) || '';
   const mappedPack = mapGenreDetected(genreDetected);
-  const sameGenre = !projectGenrePack || !genreDetected || mappedPack === projectGenrePack;
+  const explicitCross = isExplicitCrossGenre(primary);
+  const sameGenre = explicitCross
+    ? false
+    : (!projectGenrePack || !genreDetected || mappedPack === projectGenrePack);
 
   const slices = parseVoiceSlices(craft);
   const wantedIdx = STAGE_SLICE_INDEX[stage] || 1;
@@ -488,18 +500,19 @@ function buildStateCheck(projectDir) {
   const declaredChars = [];
   const charSec = extractSection(settings, /^人设速写/);
   if (charSec) {
+    const charStopRe =
+      /^(?:关系|主角|反派|配角|围观|帮凶|关键道具|关键物证|核心物件|核心道具|核心信物|关键信物|核心器物|题材|视角|卖点|主题|主线|节奏|情绪|平台|字数|篇幅|金手指)$/;
     for (const line of charSec.split('\n')) {
-      const m = /^[-*+]\s*([^：:\n（(]{2,8})(?:[（(][^）)]*[）)])?[：:]/.exec(line.trim());
+      const m = /^[-*+]\s*([^：:\n（(]{2,14})(?:[（(][^）)]*[）)])?[：:]/.exec(line.trim());
       if (m) {
-        const name = m[1].replace(/\*\*/g, '').trim();
-        if (
-          name &&
-          !/^(?:关系|主角|反派|配角|围观|帮凶|关键道具|关键物证|核心物件|核心道具|核心信物|关键信物|核心器物|题材|视角|卖点|主题|主线|节奏|情绪|平台|字数|篇幅|金手指)$/.test(
-            name
-          ) &&
-          !declaredChars.includes(name)
-        ) {
-          declaredChars.push(name);
+        const rawName = m[1].replace(/\*\*/g, '').trim();
+        const parts = /[、与和及/]/.test(rawName)
+          ? rawName.split(/[、与和及/]+/).map((s) => s.trim()).filter((s) => s.length >= 2 && s.length <= 6)
+          : [rawName];
+        for (const name of parts) {
+          if (name && name.length <= 8 && !charStopRe.test(name) && !declaredChars.includes(name)) {
+            declaredChars.push(name);
+          }
         }
       }
     }
@@ -522,7 +535,7 @@ function buildStateCheck(projectDir) {
   if (cur.lines.some((l) => l.trim())) sections.push(cur);
 
   const moneyRe =
-    /\d+(?:\.\d+)?\s*(?:[万亿千百]?\s*(?:元|块|两|文|贯)|万|亿|亩|平米|平方米|平|%)|百分之[一二三四五六七八九十百零\d]+|[一二两三四五六七八九十百零]+(?:[千百十][一二两三四五六七八九十百零]*)*[万亿](?:[零〇]?[一二两三四五六七八九十百千零〇]+)*(?:元|块|两|贯)?|[一二两三四五六七八九]+千(?:[零〇]?[一二两三四五六七八九]+[百十]?[一二两三四五六七八九]?)*(?![一二两三四五六七八九十百零]*[万亿])(?:元|块|两|贯)?|(?:[一二两三四五六七八九十百千零]+[百十][一二两三四五六七八九十零]*|[三四五六七八九十]+)(?:元|块|两|贯)|(?:一|二|两)(?:元|两银|两金)/g;
+    /\d+(?:\.\d+)?\s*(?:[万亿千百]?\s*(?:元|块|两|文|贯)|万|亿|亩|平米|平方米|平|%)|百分之[一二三四五六七八九十百零\d]+|(?<!第)[一二两三四五六七八九十百零]+(?:[千百十][一二两三四五六七八九十百零]*)*[万亿](?:[零〇]?[一二两三四五六七八九十百千零〇]+)*(?:元|块|两|贯)?(?!条|章|节|页|行|号|步|米|公里|层|级)|(?<!第)[一二两三四五六七八九]+千(?:[零〇]?[一二两三四五六七八九]+[百十]?[一二两三四五六七八九]?)*(?![一二两三四五六七八九十百零]*[万亿])(?:元|块|两|贯)?(?!条|章|节|页|行|号|步|米|公里|层|级)|(?:[一二两三四五六七八九十百千零]+[百十][一二两三四五六七八九十零]*|[三四五六七八九十]+)(?:元|块|两|贯)|(?:一|二|两)(?:元|两银|两金)/g;
   const timeRe =
     /(?:\d+月\d+日|\d+点(?:\d+分)?|(?:正|冬|腊|十[一二]?|[一二三四五六七八九])月(?:[初十廿卅][一二三四五六七八九十]?|[一二三四五六七八九十]{1,2}[日号夜]?)|第?[一二三四五六七八九十百\d]+(?:天|日|周年|周(?![老夫太先小女阿叔伯姑姨总哥姐弟妹氏某家宅府])|个月|年|晚|夜)[前后]?|半(?:个月|年)[前后]?|次日|隔天|前世|今生)/g;
   const objectRe =

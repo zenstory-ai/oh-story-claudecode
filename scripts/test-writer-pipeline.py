@@ -2794,6 +2794,263 @@ console.log('V5_SLICE_UNIT_OK');
         self.assertFalse(d_none['found'])
         self.assertTrue(d_none['disabled'])
 
+    def test_round5_boundary_cross_genre_partial_and_legacy(self):
+        # 1) 长篇跨题材主对标：悬疑灵异主对标严禁污染都市高武异能的语感切片，但保留 EM/RH 结构与不建议模仿
+        cross_bench = self.book / '对标' / '异题材悬疑书'
+        (cross_bench / '剧情').mkdir(parents=True)
+        (cross_bench / '拆文报告.md').write_text(
+            '# 拆文报告：异题材悬疑书\n\n## 基本信息\n题材：悬疑灵异 / 民俗诡谲\n\n'
+            '## 核心发现\n- 单元剥洋葱层层揭底。\n\n'
+            '## 不建议模仿\n- 严禁前期信息差压太久不给回应。\n',
+            encoding='utf-8',
+        )
+        (cross_bench / '剧情' / '情绪模块.md').write_text(
+            '# 情绪模块\n\n### EM-001 密室反杀\n'
+            '| 字段 | 内容 |\n|---|---|\n'
+            '| 读者想看什么 | 绝境找破绽反客为主 |\n'
+            '| 情绪链 | 紧绷→压迫→反杀 |\n'
+            '| 戏剧单元 | 查出破绽→当场拆穿 |\n'
+            '| 不可照搬 | 纸人、老棺、纸钱 |\n',
+            encoding='utf-8',
+        )
+        (cross_bench / '文风.md').write_text(
+            '# 文风\n文风可用：是\n\n### 片段 A — 基调：阴冷压迫｜场景：入夜开棺\n'
+            '```text\n冷棺盖缝里渗出黑纸灰，白蜡烛火苗猛地往里一缩，门外纸人敲了三下木门。\n```\n',
+            encoding='utf-8',
+        )
+        (self.book / '设定' / '题材定位.md').write_text(
+            '# 题材定位\n- 题材类型：都市高武异能\n- 目标读者：男频\n\n'
+            '## 对标登记\n'
+            '| 书名 | 题材类型 | 强度 | 用途 |\n|---|---|---|---|\n'
+            '| 异题材悬疑书 | 悬疑灵异 | 主对标（不同题材） | 仅借悬念反杀结构，不借民俗文风 |\n',
+            encoding='utf-8',
+        )
+        r_cross_w = self.run_builder(1)
+        self.assertEqual(r_cross_w.returncode, 0, r_cross_w.stderr)
+        self.assertNotIn('冷棺盖缝里渗出黑纸灰', r_cross_w.stdout)
+        self.assertIn('主对标文风隔离', r_cross_w.stdout)
+        self.assertIn('流派包「都市高武异能」内置原文切片', r_cross_w.stdout)
+        self.assertIn('EM-001', r_cross_w.stdout)
+        self.assertIn('严禁前期信息差压太久不给回应', r_cross_w.stdout)
+        self.assertNotIn('按 benchmark-recall.md 取主对标文风', r_cross_w.stdout)
+
+        # 不写显式「不同题材」时，按 拆文报告.md 的题材字段同样自动识别为异题材并隔离文风
+        (self.book / '设定' / '题材定位.md').write_text(
+            '# 题材定位\n- 题材类型：都市高武异能\n- 目标读者：男频\n- 主对标书：异题材悬疑书\n',
+            encoding='utf-8',
+        )
+        r_cross_auto = self.run_builder(1)
+        self.assertEqual(r_cross_auto.returncode, 0, r_cross_auto.stderr)
+        self.assertNotIn('冷棺盖缝里渗出黑纸灰', r_cross_auto.stdout)
+        self.assertIn('主对标文风隔离', r_cross_auto.stdout)
+        self.assertIn('流派包「都市高武异能」内置原文切片', r_cross_auto.stdout)
+
+        r_cross_arch = subprocess.run(
+            [NODE, str(SCRIPTS / 'build_architect_brief.js'), '--project', str(self.book), '--task', 'world'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_cross_arch.returncode, 0, r_cross_arch.stderr)
+        cross_brief = Path(json.loads(r_cross_arch.stdout)['brief']).read_text(encoding='utf-8')
+        self.assertIn('跨题材对标隔离提醒', cross_brief)
+
+        # 2) 长篇 Stage-1-only 半成品拆文（仅 快速预览.md + 第1章_深度拆解.md，无 拆文报告.md/剧情/文风）
+        partial_bench = self.book / '对标' / '仅前三章半成品'
+        (partial_bench / '章节').mkdir(parents=True)
+        (partial_bench / '快速预览.md').write_text(
+            '# 快速预览：仅前三章半成品\n\n## 基本信息\n题材：都市高武异能\n\n'
+            '## 开篇判断\n- 第1章500字亮觉醒数值面板并给出生死倒计时。\n\n'
+            '## 早期可借鉴点\n- 首章双压迫叠加直接拉满生存危机。\n\n'
+            '## 不建议模仿\n- 勿在第一章塞过多世界观百科名词。\n',
+            encoding='utf-8',
+        )
+        (partial_bench / '章节' / '第1章_深度拆解.md').write_text(
+            '# 第1章 深度拆解\n\n## 核心拆解\n- **开篇钩子**：考场觉醒测试倒计时30秒。\n'
+            '- **可借鉴要素**：用公开报数替代旁白说明。\n',
+            encoding='utf-8',
+        )
+        (self.book / '设定' / '题材定位.md').write_text(
+            '# 题材定位\n- 题材类型：都市高武异能\n- 目标读者：男频\n- 主对标书：仅前三章半成品\n',
+            encoding='utf-8',
+        )
+        r_pw = subprocess.run(
+            [NODE, str(SCRIPTS / 'build_architect_brief.js'), '--project', str(self.book), '--task', 'world'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_pw.returncode, 0, r_pw.stderr)
+        pw_text = Path(json.loads(r_pw.stdout)['brief']).read_text(encoding='utf-8')
+        self.assertIn('快速预览.md', pw_text)
+        self.assertIn('第1章500字亮觉醒数值面板', pw_text)
+        self.assertIn('勿在第一章塞过多世界观百科名词', pw_text)
+
+        # volume 阶段在半成品无 剧情/ 时不输出空壳「剧情链编排与适应性改编预检」模板（但有 avoidLines 时保留避坑）
+        (partial_bench / '快速预览.md').write_text(
+            '# 快速预览：仅前三章半成品\n\n## 基本信息\n题材：都市高武异能\n\n'
+            '## 开篇判断\n- 第1章500字亮觉醒数值面板。\n',
+            encoding='utf-8',
+        )
+        r_pv = subprocess.run(
+            [NODE, str(SCRIPTS / 'build_architect_brief.js'), '--project', str(self.book), '--task', 'volume', '--volume', '1'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_pv.returncode, 0, r_pv.stderr)
+        pv_text = Path(json.loads(r_pv.stdout)['brief']).read_text(encoding='utf-8')
+        self.assertNotIn('剧情链编排与适应性改编预检', pv_text)
+
+        # outline 与 writer 仍正常消费 第1章_深度拆解.md 与 快速预览.md 不建议模仿
+        (partial_bench / '快速预览.md').write_text(
+            '# 快速预览：仅前三章半成品\n\n## 基本信息\n题材：都市高武异能\n\n'
+            '## 不建议模仿\n- 勿在第一章塞过多世界观百科名词。\n',
+            encoding='utf-8',
+        )
+        r_p_writer = self.run_builder(1)
+        self.assertEqual(r_p_writer.returncode, 0, r_p_writer.stderr)
+        self.assertIn('黄金三章参考', r_p_writer.stdout)
+        self.assertIn('勿在第一章塞过多世界观百科名词', r_p_writer.stdout)
+
+        # 3) Legacy v0.12 长篇拆文（无剧情链清单、4列旧关系表、旧「可借鉴技巧」无公式卡）不崩溃且稳定消费
+        legacy_long = self.book / '对标' / '旧版长篇书'
+        (legacy_long / '剧情').mkdir(parents=True)
+        (legacy_long / '角色').mkdir(parents=True)
+        (legacy_long / '拆文报告.md').write_text(
+            '# 拆文报告：旧版长篇书\n\n## 基本信息\n题材：都市高武异能\n\n## 核心发现\n- 爽点闭环紧凑。\n',
+            encoding='utf-8',
+        )
+        (legacy_long / '角色' / '角色关系.md').write_text(
+            '| 主体 | 客体 | 关系 | 备注 |\n|---|---|---|---|\n| 陆川 | 教官 | 师徒 | 前期严苛 |\n',
+            encoding='utf-8',
+        )
+        (legacy_long / '文风.md').write_text(
+            '# 文风\n文风可用：是\n\n## 可借鉴技巧\n- 短句抢拍，对话直给不拖泥带水。\n\n'
+            '### 片段 1\n```text\n测试仪绿灯骤亮，全场喧哗一下被掐断，陆川收回手只留了一句“下一项”。\n```\n',
+            encoding='utf-8',
+        )
+        (self.book / '设定' / '题材定位.md').write_text(
+            '# 题材定位\n- 题材类型：都市高武异能\n- 目标读者：男频\n- 主对标书：旧版长篇书\n',
+            encoding='utf-8',
+        )
+        r_leg = self.run_builder(1)
+        self.assertEqual(r_leg.returncode, 0, r_leg.stderr)
+        self.assertIn('短句抢拍', r_leg.stdout)
+        self.assertIn('测试仪绿灯骤亮', r_leg.stdout)
+
+        # 4) Legacy v0.12 短篇拆文（无 _meta.json），设定.md 标明「不同题材」时仍强制隔离原文切片
+        short_scripts = ROOT / 'skills/story-short-write/scripts'
+        leg_short = Path(self.tmp.name) / 'legacy_short_cross'
+        leg_bench = leg_short / '对标' / '旧版短篇参考'
+        leg_bench.mkdir(parents=True)
+        (leg_bench / '拆文报告.md').write_text(
+            '# 拆文报告\n\n### 故事核\n旧版拆文无 meta 仅靠文字结构。\n',
+            encoding='utf-8',
+        )
+        (leg_bench / '写作手法.md').write_text(
+            '# 写作手法\n\n#### 原文语感切片\n\n'
+            '**切片 1｜开门见山导语**（位置：导语）\n'
+            '> 半夜灵堂白烛忽灭，老宅门环无风自响。\n'
+            '- 节奏注：首句抛异象制造悬念。\n\n'
+            '#### 核心手法拆解\n**手法总计**：3 项 | 核心手法 Top3：留白反转 / 短句钩子 / 细节回收\n',
+            encoding='utf-8',
+        )
+        (leg_short / '设定.md').write_text(
+            '## 短篇核心框架\n### 基本信息\n- 标题（暂定）：旧版异题材测试\n'
+            '### 参考的书\n| 书名 | 主要参考 / 顺带参考 | 同题材 / 不同题材 | 能学的写法 |\n|---|---|---|---|\n'
+            '| 旧版短篇参考 | 主要参考 | 不同题材 | 只借结构不借文风 |\n'
+            '## 构思要点\n- 题材：复仇打脸\n',
+            encoding='utf-8',
+        )
+        r_ls_plan = subprocess.run(
+            [NODE, str(short_scripts / 'recall_short_benchmark.js'), '--stage', 'plan', '--project', str(leg_short), '--json'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_ls_plan.returncode, 0, r_ls_plan.stderr)
+        self.assertFalse(json.loads(r_ls_plan.stdout)['meta']['same_genre'])
+        r_ls_open = subprocess.run(
+            [NODE, str(short_scripts / 'recall_short_benchmark.js'), '--stage', 'opening', '--project', str(leg_short), '--json'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_ls_open.returncode, 0, r_ls_open.stderr)
+        ls_open = json.loads(r_ls_open.stdout)
+        self.assertFalse(ls_open['same_genre'])
+        self.assertFalse(ls_open['use_benchmark_slice'])
+        self.assertIsNone(ls_open['slice'])
+        self.assertIn('首句抛异象制造悬念', ls_open['rhythm_hint'])
+
+        # 5) 复合题材同题材不误判隔离（表格 题材与视角 + 角色关系表 typeIdx/campIdx 去重）
+        combo_bench = self.book / '对标' / '复合系统书'
+        (combo_bench / '角色').mkdir(parents=True)
+        (combo_bench / '拆文报告.md').write_text(
+            '# 拆文报告\n\n## 基本信息\n| 项目 | 内容 |\n|---|---|\n'
+            '| 题材与视角 | 第三人称都市校园 · 微步自律系统 · 双女主微甜 |\n\n'
+            '## 核心发现\n- 克制微步成长。\n',
+            encoding='utf-8',
+        )
+        (combo_bench / '角色' / '角色关系.md').write_text(
+            '| 关系ID | 主体 → 客体 | 关系阵营 | 关系类型 | 表面/真实状态 | 隐性动机与知情状态 |\n'
+            '|---|---|---|---|---|---|\n'
+            '| REL-1 | 人物甲 → 人物乙 | 同桌阵营 | 感情线 | 表面：冷淡；真实：暗中认可 | 信息差：乙不知甲偷笑 |\n',
+            encoding='utf-8',
+        )
+        (combo_bench / '文风.md').write_text(
+            '# 文风\n文风可用：是\n\n### 片段 A — 基调：轻喜｜场景：日常互动\n'
+            '```text\n他把两块钱硬币推上柜台，转身拎起书包就往操场跑，身后同桌指尖轻轻顿了半拍。\n```\n',
+            encoding='utf-8',
+        )
+        (self.book / '设定' / '题材定位.md').write_text(
+            '# 题材定位\n- 题材类型：都市脑洞 / 都市系统\n- 目标读者：男频\n\n'
+            '## 对标登记\n| 书名 | 题材类型 | 强度 | 用途 |\n|---|---|---|---|\n'
+            '| 复合系统书 | 都市校园 / 微步自律系统 | 主对标（同题材） | 借微步数值节奏 |\n',
+            encoding='utf-8',
+        )
+        r_combo_w = self.run_builder(1)
+        self.assertEqual(r_combo_w.returncode, 0, r_combo_w.stderr)
+        self.assertNotIn('主对标文风隔离', r_combo_w.stdout)
+        self.assertIn('他把两块钱硬币推上柜台', r_combo_w.stdout)
+        r_combo_arch = subprocess.run(
+            [NODE, str(SCRIPTS / 'build_architect_brief.js'), '--project', str(self.book), '--task', 'world'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_combo_arch.returncode, 0, r_combo_arch.stderr)
+        cb_txt = Path(json.loads(r_combo_arch.stdout)['brief']).read_text(encoding='utf-8')
+        self.assertNotIn('跨题材对标隔离提醒', cb_txt)
+        self.assertIn('[感情线] 表面：冷淡 → 真实：暗中认可（阵营：同桌阵营', cb_txt)
+
+        # 6) 短篇拆文别名小节（反转机制/人物分类）+ 合行反派拆分 + 法条数字不误抓为金额
+        (leg_bench / '拆文报告.md').write_text(
+            '# 拆文报告\n\n### 故事核\n旧案反转。\n\n'
+            '### 反转机制与铺垫线索\n- 三层剥洋葱物证翻盘。\n\n'
+            '### 人物分类、表里关系与知情信息差\n- 赵秋兰：表面慈母实则调包遗嘱。\n',
+            encoding='utf-8',
+        )
+        (leg_short / '设定.md').write_text(
+            '## 短篇核心框架\n### 基本信息\n- 标题（暂定）：合行与法条测试\n'
+            '### 人设速写\n- 程颂：主角\n- 赵秋兰与叶宁（反派）：合谋调包者\n'
+            '### 参考的书\n| 书名 | 主要参考 / 顺带参考 | 同题材 / 不同题材 | 能学的写法 |\n|---|---|---|---|\n'
+            '| 旧版短篇参考 | 主要参考 | 不同题材 | 借反转结构 |\n'
+            '## 构思要点\n- 题材：复仇打脸\n',
+            encoding='utf-8',
+        )
+        (leg_short / '正文.md').write_text(
+            '1.\n程颂念出民法典第一千一百二十五条，赵秋兰和叶宁瞬间变色，账上三百万元流水全曝光。\n',
+            encoding='utf-8',
+        )
+        r_ls_p2 = subprocess.run(
+            [NODE, str(short_scripts / 'recall_short_benchmark.js'), '--stage', 'plan', '--project', str(leg_short), '--json'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_ls_p2.returncode, 0, r_ls_p2.stderr)
+        p2 = json.loads(r_ls_p2.stdout)
+        self.assertIn('三层剥洋葱', p2['sections']['reversal'])
+        self.assertIn('赵秋兰', p2['sections']['characters'])
+        r_ls_sc = subprocess.run(
+            [NODE, str(short_scripts / 'recall_short_benchmark.js'), '--stage', 'state-check', '--project', str(leg_short), '--json'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_ls_sc.returncode, 0, r_ls_sc.stderr)
+        sc2 = json.loads(r_ls_sc.stdout)
+        self.assertIn('赵秋兰(1)', sc2['sections'][0]['declared_names'])
+        self.assertIn('叶宁(1)', sc2['sections'][0]['declared_names'])
+        self.assertIn('三百万元', sc2['sections'][0]['amounts'])
+        self.assertFalse(any('一千一百二十五' in a for a in sc2['sections'][0]['amounts']), sc2['sections'][0]['amounts'])
+
 
 if __name__ == '__main__':
     unittest.main()

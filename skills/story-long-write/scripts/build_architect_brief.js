@@ -14,6 +14,7 @@ const { parse: parseVolume, sliceArc, stripRetired, unitChapterRange } = require
 const {
   genreLine,
   matchGenreCards,
+  isPrimaryBenchmarkCrossGenre,
   sliceGenrePack,
   findPrimaryBenchmarkDir,
   findSecondaryBenchmarkDirs,
@@ -466,9 +467,13 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
   const primary = findPrimaryBenchmarkDir(project);
   if (!primary) return null;
   const secondaries = findSecondaryBenchmarkDirs(project, 2);
+  const crossInfo = isPrimaryBenchmarkCrossGenre(project, primary);
   const blocks = [];
   const pinnedTailBlocks = [];
-  const reportText = readText(path.join(primary.dir, '拆文报告.md')) || '';
+  const fullReportText = readText(path.join(primary.dir, '拆文报告.md')) || '';
+  const previewReportText = readText(path.join(primary.dir, '快速预览.md')) || '';
+  const reportText = fullReportText || previewReportText;
+  const reportSourceLabel = fullReportText ? '拆文报告.md' : '快速预览.md';
   const cleanOne = (l) => l.replace(/^[-*+\d.)、\s]+/, '').replace(/\*\*/g, '').replace(/[；。;]+$/, '').trim();
   const avoidLines = cleanBulletLines(extractMarkdownSection(reportText, /^不建议模仿/), 3).map(cleanOne).filter(Boolean);
 
@@ -480,14 +485,24 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
     if (frameworkLines.length) {
       blocks.push(`### 宏观骨架与核心梗母本（剧情/故事线.md）\n${frameworkLines.join('\n')}`);
     }
-    const coreFindings = cleanBulletLines(extractMarkdownSection(reportText, /^核心发现/), 3).map(cleanOne).filter(Boolean);
-    const readerWant = cleanBulletLines(extractMarkdownSection(reportText, /^读者在追什么/), 2).map(cleanOne).filter(Boolean);
+    const coreFindings = cleanBulletLines(
+      extractMarkdownSection(reportText, /^(?:核心发现|早期可借鉴点)/),
+      3
+    )
+      .map(cleanOne)
+      .filter(Boolean);
+    const readerWant = cleanBulletLines(
+      extractMarkdownSection(reportText, /^(?:读者在追什么|开篇判断)/),
+      2
+    )
+      .map(cleanOne)
+      .filter(Boolean);
     if (coreFindings.length || readerWant.length) {
       const lines = [
-        ...readerWant.map((x) => `- 读者在追：${trimCap(x, 120)}`),
-        ...coreFindings.map((x) => `- 核心发现：${trimCap(x, 110)}`),
+        ...readerWant.map((x) => `- ${fullReportText ? '读者在追' : '开篇判断'}：${trimCap(x, 120)}`),
+        ...coreFindings.map((x) => `- ${fullReportText ? '核心发现' : '早期可借鉴'}：${trimCap(x, 110)}`),
       ];
-      blocks.push(`### 留人引擎与核心发现（拆文报告.md）\n${lines.join('\n')}`);
+      blocks.push(`### 留人引擎与核心发现（${reportSourceLabel}）\n${lines.join('\n')}`);
     }
     // L4 表里关系张力结构抽象（去专名借鉴）
     const relText = readText(path.join(primary.dir, '角色', '角色关系.md')) || '';
@@ -496,6 +511,7 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
       if (header.length >= 5 && /主体|关系/.test(header.join(''))) {
         const surfIdx = header.findIndex((h) => /表面/.test(h));
         const realIdx = header.findIndex((h) => /真实/.test(h));
+        const typeIdx = header.findIndex((h) => /类型|动作/.test(h));
         const campIdx = header.findIndex((h) => /阵营/.test(h));
         const knowIdx = header.findIndex((h) => /知情/.test(h));
         for (const r of rows) {
@@ -503,24 +519,25 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
           let surf = surfIdx >= 0 ? (r[surfIdx] || '').trim() : (r[3] || '').trim();
           let real = realIdx >= 0 ? (r[realIdx] || '').trim() : (r[4] || '').trim();
           if (!surf && !real) continue;
+          const relTag = (typeIdx >= 0 ? r[typeIdx] : campIdx === 2 ? '关系' : r[2]) || '关系';
           const extra = [
-            campIdx >= 0 && r[campIdx] ? `阵营：${r[campIdx]}` : '',
+            campIdx >= 0 && r[campIdx] && r[campIdx] !== relTag ? `阵营：${r[campIdx]}` : '',
             knowIdx >= 0 && r[knowIdx] ? `知情：${r[knowIdx]}` : '',
           ].filter(Boolean).join('｜');
           if (surfIdx >= 0 && surfIdx === realIdx) {
             const combined = surf;
-            const splitMatch = /^(?:表面[：:]?\s*)?(.+?)(?:\s*[\/｜|]\s*|\s+)真实[：:]?\s*(.+)$/.exec(combined);
+            const splitMatch = /^(?:表面[：:]?\s*)?(.+?)(?:\s*[\/｜|；;]\s*|\s+)真实[：:]?\s*(.+)$/.exec(combined);
             if (splitMatch) {
               surf = splitMatch[1].trim();
               real = splitMatch[2].trim();
               relRows.push({
                 diff: surf !== real ? 1 : 0,
-                line: `- [${r[2] || '关系'}] 表面：${surf} → 真实：${real}${extra ? `（${extra}）` : ''}`,
+                line: `- [${relTag}] 表面：${surf} → 真实：${real}${extra ? `（${extra}）` : ''}`,
               });
             } else {
               relRows.push({
                 diff: /表面|真实/.test(combined) ? 1 : 0,
-                line: `- [${r[2] || '关系'}] ${combined}${extra ? `（${extra}）` : ''}`,
+                line: `- [${relTag}] ${combined}${extra ? `（${extra}）` : ''}`,
               });
             }
           } else {
@@ -528,7 +545,7 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
             real = real.replace(/^真实[：:]?\s*/, '');
             relRows.push({
               diff: surf !== real ? 1 : 0,
-              line: `- [${r[2] || '关系'}] 表面：${surf} → 真实：${real}${extra ? `（${extra}）` : ''}`,
+              line: `- [${relTag}] 表面：${surf} → 真实：${real}${extra ? `（${extra}）` : ''}`,
             });
           }
         }
@@ -563,9 +580,11 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
           .join('\n')}`
       );
     }
-    pinnedTailBlocks.push(
-      '### 核心梗微创新指令\n- 保留同题材八成情绪基本盘与读者期待，两成微创新切口、全部人设/专名/金手指形态与桥段必须重造。'
-    );
+    if (blocks.length || avoidLines.length || secondaries.length) {
+      pinnedTailBlocks.push(
+        '### 核心梗微创新指令\n- 保留同题材八成情绪基本盘与读者期待，两成微创新切口、全部人设/专名/金手指形态与桥段必须重造。'
+      );
+    }
   } else if (task === 'volume') {
     const rhythmText = readText(path.join(primary.dir, '剧情', '节奏.md')) || '';
     const overview = cleanBulletLines(extractMarkdownSection(rhythmText, /^全书情绪节奏总览/), 4).map(cleanOne).filter(Boolean);
@@ -610,12 +629,14 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
     if (avoidLines.length) {
       pinnedTailBlocks.push(`### 不建议模仿\n- ${trimCap(avoidLines.join('；'), 200)}`);
     }
-    pinnedTailBlocks.push(
-      '### 剧情链编排与适应性改编预检\n' +
-        '- ① 标【强关联不可拆】的剧情链须整链按序排入，不得拆散导致因果断链；\n' +
-        '- ② 核对结局净影响与本卷刻度（禁提前烧光后期宿敌/真相/上限）；\n' +
-        '- ③ 核对角色配置与场景前提冲突，彻底换素材、换对手、换道具后落地本卷剧情段。'
-    );
+    if (blocks.length || avoidLines.length || secondaries.length) {
+      pinnedTailBlocks.push(
+        '### 剧情链编排与适应性改编预检\n' +
+          '- ① 标【强关联不可拆】的剧情链须整链按序排入，不得拆散导致因果断链；\n' +
+          '- ② 核对结局净影响与本卷刻度（禁提前烧光后期宿敌/真相/上限）；\n' +
+          '- ③ 核对角色配置与场景前提冲突，彻底换素材、换对手、换道具后落地本卷剧情段。'
+      );
+    }
   } else {
     // task === 'outline'
     const first = chapters ? chapters[0] : 1;
@@ -674,12 +695,19 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
     if (avoidLines.length) {
       pinnedTailBlocks.push(`### 不建议模仿\n- ${trimCap(avoidLines.join('；'), 180)}`);
     }
-    pinnedTailBlocks.push(
-      '### 适应性改编检查\n- 借鉴上述模块前必查：① 影响程度是否匹配当前章位；② 出场角色/阵营是否与本书设定冲突；③ 场景与道具是否彻底替换，严禁照抄原书专名与事件顺序。'
-    );
+    if (blocks.length || avoidLines.length || secondaries.length || secHints) {
+      pinnedTailBlocks.push(
+        '### 适应性改编检查\n- 借鉴上述模块前必查：① 影响程度是否匹配当前章位；② 出场角色/阵营是否与本书设定冲突；③ 场景与道具是否彻底替换，严禁照抄原书专名与事件顺序。'
+      );
+    }
   }
 
   if (!blocks.length && !pinnedTailBlocks.length) return null;
+  if (crossInfo.cross) {
+    pinnedTailBlocks.unshift(
+      `### 跨题材对标隔离提醒\n- 主对标「${primary.name}」与本书异题材（${crossInfo.reason}）：只借鉴结构、节奏与反转骨架，绝不借鉴其文风、语感切片与世界观专名，正文语感由本书流派包兜底。`
+    );
+  }
   const tailText = pinnedTailBlocks.join('\n\n');
   const maxTotal = 2500;
   const primaryBudget = tailText ? Math.max(900, maxTotal - tailText.length - 2) : maxTotal;
