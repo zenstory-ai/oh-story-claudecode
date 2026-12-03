@@ -511,7 +511,7 @@ function buildStateCheck(projectDir) {
   if (cur.lines.some((l) => l.trim())) sections.push(cur);
 
   const moneyRe =
-    /\d+(?:\.\d+)?\s*(?:[万亿千百]?\s*(?:元|块|两|文|贯)|万|亿|亩|平米|平方米|平|%)|百分之[一二三四五六七八九十百零\d]+|[一二两三四五六七八九十百千万亿零]+(?:万|亿)(?:元|块|两|贯)?|(?:[一二两三四五六七八九十百千零]+[百十][一二两三四五六七八九十零]*|[二两三四五六七八九十]+)(?:元|块|两|贯)|一(?:元|两银|两金)/g;
+    /\d+(?:\.\d+)?\s*(?:[万亿千百]?\s*(?:元|块|两|文|贯)|万|亿|亩|平米|平方米|平|%)|百分之[一二三四五六七八九十百零\d]+|(?:[一二两三四五六七八九十百零]+[万亿]|[一二两三四五六七八九十百]+[千万亿]+)(?:元|块|两|贯)?|(?:[一二两三四五六七八九十百千零]+[百十][一二两三四五六七八九十零]*|[三四五六七八九十]+)(?:元|块|两|贯)|(?:一|二|两)(?:元|两银|两金)/g;
   const timeRe =
     /(?:\d+月\d+日|\d+点(?:\d+分)?|第?[一二三四五六七八九十百\d]+(?:天|日|周年|周|个月|年|晚|夜)[前后]?|半(?:个月|年)[前后]?|次日|隔天|前世|今生)/g;
   const objectRe =
@@ -525,6 +525,17 @@ function buildStateCheck(projectDir) {
         ''
       )
       .trim();
+
+  // 提取 设定.md 中显式声明的关键道具/关键物证（跨题材兼容悬疑微物证与自定义道具）
+  const declaredProps = [];
+  for (const m of settings.matchAll(/^[-*+]?\s*\*{0,2}(?:关键道具|关键物证|核心物件|核心道具)\*{0,2}[：:]\s*(.+)$/gm)) {
+    for (const rawItem of m[1].split(/[、,，/｜|；;]+/)) {
+      const item = rawItem.replace(/[（(][^）)]*[）)]/g, '').replace(/[`「」『』“”"']/g, '').trim();
+      if (item.length >= 2 && item.length <= 10 && !declaredProps.includes(item)) {
+        declaredProps.push(item);
+      }
+    }
+  }
 
   const propOccurrences = new Map();
   const sectionLedgers = sections.map((sec, secIdx) => {
@@ -541,19 +552,26 @@ function buildStateCheck(projectDir) {
 
     // 追踪关键道具/证物在本节的持有与处置动作（跨节防瞬移/吃书）
     const secProps = new Map();
+    const recordProp = (norm, line, idx, len) => {
+      const winStart = Math.max(0, idx - 8);
+      const winEnd = Math.min(line.length, idx + len + 8);
+      const actM = actionTagRe.exec(line.slice(winStart, winEnd));
+      const tag = actM ? actM[1] : '提及';
+      if (!secProps.has(norm) || (secProps.get(norm) === '提及' && tag !== '提及')) {
+        secProps.set(norm, tag);
+      }
+    };
     for (const rawLine of sec.lines) {
       const line = rawLine.trim();
       if (!line) continue;
+      for (const dp of declaredProps) {
+        const pos = line.indexOf(dp);
+        if (pos >= 0) recordProp(dp, line, pos, dp.length);
+      }
       for (const m of line.matchAll(objectRe)) {
         const norm = stripObjLead(m[0]);
         if (norm.length < 2 || /^(?:手机|合同|协议)$/.test(norm)) continue;
-        const winStart = Math.max(0, m.index - 8);
-        const winEnd = Math.min(line.length, m.index + m[0].length + 8);
-        const actM = actionTagRe.exec(line.slice(winStart, winEnd));
-        const tag = actM ? actM[1] : '提及';
-        if (!secProps.has(norm) || (secProps.get(norm) === '提及' && tag !== '提及')) {
-          secProps.set(norm, tag);
-        }
+        recordProp(norm, line, m.index, m[0].length);
       }
     }
     for (const [prop, tag] of secProps.entries()) {

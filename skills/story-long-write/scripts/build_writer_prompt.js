@@ -1193,16 +1193,27 @@ function extractGoldenChapterBenchmark(benchDir, chapter) {
     }
   }
   if (!deepText) return null;
-  const grab = (label) => {
-    const m = new RegExp(`\\*{2}${escapeRegExp(label)}\\*{2}[^：:\\n]*[：:]\\s*([^\\n]+)`).exec(deepText);
-    return m && !/^\{.*\}$/.test(m[1].trim()) ? m[1].trim() : '';
+  const grabAny = (labels) => {
+    for (const label of labels) {
+      const m = new RegExp(`\\*{2}${escapeRegExp(label)}\\*{2}[^：:\\n]*[：:]\\s*([^\\n]+)`).exec(deepText);
+      if (m && !/^\{.*\}$/.test(m[1].trim())) return m[1].trim();
+    }
+    return '';
   };
-  const items = [
-    ['开篇钩子', grab('开篇钩子')],
-    ['爽点分析', grab('爽点分析')],
-    ['章尾钩子', grab('章尾钩子')],
-    ['可借鉴要素', grab('可借鉴要素')],
+  let items = [
+    ['开篇钩子', grabAny(['开篇钩子', '开篇切口', '开篇'])],
+    ['爽点/推进', grabAny(['爽点分析', '爽点与推进', '虐压三连拍', '核心爽点', '冲突与节奏'])],
+    ['章尾钩子', grabAny(['章尾钩子', '章末钩子', '结尾钩子'])],
+    ['可借鉴/伏笔', grabAny(['可借鉴要素', '信息与伏笔', '可借鉴点'])],
   ].filter(([, v]) => v);
+  if (items.length < 2) {
+    items = [];
+    for (const m of deepText.matchAll(/^[-*+]\s*\*{2}([^*\n]{2,14})\*{2}[：:]\s*([^\n]+)$/gm)) {
+      const val = m[2].trim();
+      if (val && !/^\{.*\}$/.test(val)) items.push([m[1].trim(), val]);
+      if (items.length >= 4) break;
+    }
+  }
   if (!items.length) return null;
   const body = items.map(([k, v]) => `- ${k}：${trimCap(v, 90)}`).join('\n');
   return { chapter: usedChapter, text: trimCap(body, 320) };
@@ -1489,7 +1500,9 @@ function deriveCharacterLastActiveChapter(project, state, name, snap) {
 }
 
 function recallEntityStateContext(project, chapter, outlineText, unitBlock) {
-  const haystack = `${outlineText || ''}\n${unitBlock || ''}`;
+  const outlineOnly = String(outlineText || '');
+  const unitOnly = String(unitBlock || '');
+  const haystack = `${outlineOnly}\n${unitOnly}`;
   const stateFile = path.join(project, '追踪', '_tracking-state.json');
   let state = null;
   if (isFile(stateFile)) {
@@ -1506,9 +1519,8 @@ function recallEntityStateContext(project, chapter, outlineText, unitBlock) {
 
   const sections = [];
   const stats = { characters: 0, returning: 0, foreshadow: 0, relations: 0, settings: 0 };
-  const inSceneNames = new Set();
 
-  // 1. 识别本章在场/提及角色（结合追踪快照 + 设定/角色/*.md）
+  // 1. 识别本章在场/提及角色（严格区分本章细纲命中 vs 卷纲兜底，避免未出场旧角色挤掉本章首秀/主力角色）
   const roleDir = path.join(project, '设定', '角色');
   const staticRoleFiles = new Map();
   if (isDir(roleDir)) {
@@ -1528,17 +1540,56 @@ function recallEntityStateContext(project, chapter, outlineText, unitBlock) {
   );
   const lastCommitted = state && Number.isInteger(state.last_committed_chapter) ? state.last_committed_chapter : 0;
 
-  for (const name of new Set([...Object.keys(trackedChars), ...staticRoleFiles.keys()])) {
-    if (name.length >= 2 && haystack.includes(name)) {
-      inSceneNames.add(name);
+  const countOccurrences = (text, needle) => {
+    if (!text || !needle) return 0;
+    let count = 0;
+    let pos = 0;
+    while (true) {
+      const idx = text.indexOf(needle, pos);
+      if (idx < 0) break;
+      count += 1;
+      pos = idx + needle.length;
     }
-  }
+    return count;
+  };
+  const sceneCastBlock = outlineOnly
+    .split(/\r?\n/)
+    .filter((ln) => /(?:出场顺序|第一场|第二场|第三场|分场|关系与信息差)/.test(ln))
+    .join('\n');
 
-  // 1a. 在场核心角色完整快照（补回 上下文.md 截掉的 能力资源/关键关系/已知信息/未结事项 + 久别重逢提醒）
+  const rankedCandidates = [];
+  for (const name of new Set([...Object.keys(trackedChars), ...staticRoleFiles.keys()])) {
+    if (name.length < 2) continue;
+    const outlineHits = countOccurrences(outlineOnly, name);
+    const unitHits = countOccurrences(unitOnly, name);
+    if (outlineHits === 0 && unitHits === 0) continue;
+    const inCast = sceneCastBlock.includes(name) ? 1 : 0;
+    const isTracked = Object.prototype.hasOwnProperty.call(trackedChars, name);
+    const isDebut = outlineHits > 0 && !isTracked && staticRoleFiles.has(name);
+    const score =
+      outlineHits > 0
+        ? 100 + inCast * 30 + Math.min(outlineHits, 10) * 5 + (activeNames.has(name) ? 1 : 0)
+        : 10 + Math.min(unitHits, 5);
+    rankedCandidates.push({ name, outlineHits, unitHits, inCast, isTracked, isDebut, score });
+  }
+  rankedCandidates.sort((a, b) => b.score - a.score || b.outlineHits - a.outlineHits || a.name.localeCompare(b.name, 'zh'));
+
+  const outlineSceneNames = new Set(rankedCandidates.filter((c) => c.outlineHits > 0).map((c) => c.name));
+  const inSceneNames = outlineSceneNames.size > 0
+    ? outlineSceneNames
+    : new Set(rankedCandidates.map((c) => c.name));
+
+  // 1a. 在场核心角色完整快照（优先本章细纲命中角色；仅当细纲命中 tracked 不足 2 人时才用卷纲兜底）
   const charLines = [];
-  const inSceneTracked = [...inSceneNames]
-    .filter((name) => Object.prototype.hasOwnProperty.call(trackedChars, name))
-    .slice(0, 4);
+  const trackedInOutline = rankedCandidates.filter((c) => c.isTracked && c.outlineHits > 0);
+  const trackedFallback = rankedCandidates.filter((c) => c.isTracked && c.outlineHits === 0);
+  const inSceneTracked = (
+    trackedInOutline.length >= 2
+      ? trackedInOutline
+      : [...trackedInOutline, ...trackedFallback]
+  )
+    .slice(0, 4)
+    .map((c) => c.name);
   for (const name of inSceneTracked) {
     const snap = trackedChars[name];
     if (!snap || typeof snap !== 'object') continue;
@@ -1616,21 +1667,44 @@ function recallEntityStateContext(project, chapter, outlineText, unitBlock) {
               });
             }
           }
+        } else if (header.length >= 3 && /关系方|主体/.test(header[0])) {
+          for (const r of rows) {
+            if (r.length < 3 || !r[0] || /^\{.*\}$/.test(r[0])) continue;
+            const hits = [...inSceneNames].filter((n) => r[0].includes(n)).length;
+            if (hits > 0) {
+              relHits.push({
+                score: hits * 2,
+                line: `- ${r[0]}：${r.slice(1, 4).filter(Boolean).join('｜')}`,
+              });
+            }
+          }
         }
       }
       relHits.sort((a, b) => b.score - a.score);
       if (relHits.length) {
-        const picked = relHits.slice(0, 4).map((x) => trimCap(x.line, 110));
+        const dualHits = relHits.filter((x) => x.score >= 4);
+        const chosen = (dualHits.length ? dualHits : relHits).slice(0, 3);
+        const picked = chosen.map((x) => trimCap(x.line, 110));
         stats.relations = picked.length;
         sections.push(`在场角色关系（设定/关系.md）：\n${picked.join('\n')}`);
       }
     }
   }
 
-  // 4. 静态人设口风 + 细纲显式/文件名命中设定
+  // 4. 静态人设口风 + 细纲显式/文件名命中设定（首秀无快照角色卡单独置顶，绝不被旧角色或预算截断）
+  const debutLines = [];
   const settingLines = [];
   const coveredRoleFiles = new Set();
-  for (const name of [...inSceneNames].slice(0, 4)) {
+  const debutCands = rankedCandidates.filter((c) => c.isDebut);
+  const outlineRoleCands = rankedCandidates.filter((c) => !c.isDebut && c.outlineHits > 0 && staticRoleFiles.has(c.name));
+  const fallbackRoleCands = rankedCandidates.filter((c) => !c.isDebut && c.outlineHits === 0 && staticRoleFiles.has(c.name));
+  const roleCardOrder = (
+    debutCands.length + outlineRoleCands.length > 0
+      ? [...debutCands, ...outlineRoleCands]
+      : fallbackRoleCands
+  ).slice(0, 5);
+  for (const cand of roleCardOrder) {
+    const name = cand.name;
     const fp = staticRoleFiles.get(name);
     if (!fp) continue;
     const raw = stripHtmlComments(readText(fp) || '');
@@ -1639,13 +1713,22 @@ function recallEntityStateContext(project, chapter, outlineText, unitBlock) {
       const m = re.exec(raw);
       return m && !/^\{.*\}$/.test(m[1].trim()) ? m[1].trim() : '';
     };
+    const identity = cand.isDebut ? (pick(/身份[：:]\s*(.+)$/m) || pick(/身份标签[：:]\s*(.+)$/m)) : '';
     const voice = pick(/说话风格[：:]\s*(.+)$/m) || pick(/高辨识标签与说话口气[：:]\s*(.+)$/m);
-    const trait = pick(/性格与反差[：:]\s*(.+)$/m) || pick(/角色定位[：:]\s*(.+)$/m);
-    const bits = [trait, voice ? `口风：${voice}` : ''].filter(Boolean);
+    const trait = pick(/性格与反差[：:]\s*(.+)$/m) || pick(/性格底色[：:]\s*(.+)$/m) || pick(/角色定位[：:]\s*(.+)$/m);
+    const bits = [identity ? `身份：${identity}` : '', trait, voice ? `口风：${voice}` : ''].filter(Boolean);
     if (bits.length) {
-      settingLines.push(`- 角色卡「${name}」：${trimCap(bits.join('｜'), 110)}`);
+      if (cand.isDebut) {
+        debutLines.push(`- ${name}【本章首秀】：${trimCap(bits.join('｜'), 140)}`);
+      } else {
+        settingLines.push(`- 角色卡「${name}」：${trimCap(bits.join('｜'), 110)}`);
+      }
       coveredRoleFiles.add(realOrResolve(fp));
     }
+  }
+  if (debutLines.length) {
+    stats.settings += debutLines.length;
+    sections.splice(charLines.length ? 1 : 0, 0, `本章首秀角色卡（尚无追踪快照）：\n${debutLines.join('\n')}`);
   }
   const settingsRoot = realOrResolve(path.join(project, '设定'));
   const settingsPrefix = `${settingsRoot}${path.sep}`;
@@ -1682,12 +1765,12 @@ function recallEntityStateContext(project, chapter, outlineText, unitBlock) {
   }
   if (settingLines.length) {
     const pickedSettings = settingLines.slice(0, 6);
-    stats.settings = pickedSettings.length;
+    stats.settings += pickedSettings.length;
     sections.push(`自动命中角色口风与设定摘要：\n${pickedSettings.join('\n')}`);
   }
 
   if (!sections.length) return null;
-  return { text: trimCap(sections.join('\n'), 1500), stats };
+  return { text: trimCap(sections.join('\n'), 1800), stats };
 }
 
 function authorDecided(project) {

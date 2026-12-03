@@ -2369,6 +2369,82 @@ console.log('V5_SLICE_UNIT_OK');
         self.assertNotIn('细纲引用 `设定/角色/沈青河.md`', prompt_body)
         self.assertIn('精准实体与状态召回：已自动注入', report_body)
 
+        # 回归：卷纲提及 4 名未在本章出场的已追踪旧角色时，绝不可挤掉本章细纲真正出场的角色与首秀无快照角色卡
+        for old_name in ('旧配角甲', '旧配角乙', '旧配角丙', '旧配角丁'):
+            state['characters'][old_name] = {
+                'identity': f'{old_name}身份', 'location': '外院', 'goal': '观望', 'state': '待命',
+                'abilities_resources': [], 'relationships': [], 'knowledge': [], 'open_threads': [],
+            }
+        (self.book / '追踪' / '_tracking-state.json').write_text(json.dumps(state, ensure_ascii=False), encoding='utf-8')
+        (self.book / '设定' / '角色' / '柳掌柜.md').write_text(
+            '# 柳掌柜\n- 身份：老街典当行大掌柜\n- 性格底色：精明圆滑却讲老规矩\n- 说话风格：爱掂算盘珠子慢条斯理开口\n',
+            encoding='utf-8',
+        )
+        (self.book / '大纲' / '卷纲_第一卷.md').write_text(
+            '# 第一卷 卷纲\n\n## 本卷剧情\n\n### 第一段剧情：暗账风波 <!-- U1-1 -->\n'
+            '- 章节范围：第1-3章\n'
+            '- 这段怎么排：旧配角甲、旧配角乙、旧配角丙、旧配角丁在前两章围观，第3章沈青河找柳掌柜核印。\n',
+            encoding='utf-8',
+        )
+        (self.book / '大纲' / '细纲_第001章.md').write_text(
+            '### 第 1 章：典当核印\n'
+            '- 所属剧情段：U1-1\n'
+            '- 目标情绪：审慎→揭底爽\n'
+            '- 主角目标/关键选择：沈青河夜访柳掌柜核验周管事假印\n'
+            '- 出场顺序：沈青河、柳掌柜、周管事\n',
+            encoding='utf-8',
+        )
+        res_prio = self.run_builder(1)
+        self.assertEqual(res_prio.returncode, 0, res_prio.stderr)
+        prio_body = res_prio.stdout.split('以下不进 prompt', 1)[0]
+        self.assertIn('本章首秀角色卡（尚无追踪快照）', prio_body)
+        self.assertIn('柳掌柜【本章首秀】', prio_body)
+        self.assertIn('爱掂算盘珠子慢条斯理开口', prio_body)
+        self.assertIn('- 沈青河：', prio_body)
+        self.assertIn('- 周管事【久别重逢', prio_body)
+        self.assertNotIn('- 旧配角甲：', prio_body)
+        self.assertNotIn('- 旧配角丁：', prio_body)
+
+        # 回归：对标 剧情/故事线.md 使用「## 宏观骨架」、剧情/README.md 使用 Markdown 链接单元、
+        #       黄金三章拆解使用「开篇切口/章末钩子」别名时，architect 与 writer 同样全层命中
+        (self.book / '对标' / bench / '剧情' / '故事线.md').write_text(
+            '# 故事线\n\n## 宏观骨架\n| 项目 | 内容 |\n|---|---|\n'
+            '| 核心梗母本 / 微创新切口 | 账房暗战｜八成古言宅斗＋两成现代审计验印 |\n',
+            encoding='utf-8',
+        )
+        (self.book / '对标' / bench / '剧情' / 'README.md').write_text(
+            '# 剧情目录索引\n\n## 剧情链清单\n| 链ID | 链名 | 包含单元（按序） | 关联强度 | 跨单元升级逻辑 |\n|---|---|---|---|---|\n'
+            '| CH-01 | 验印翻盘链 | 典当验印 | 强关联不可拆 | 私下验印升级公堂清账 |\n\n'
+            '## 剧情单元清单\n| 剧情单元 | 类型 | 桥段标签 | 章节范围与体量 | 所属剧情链 | 情绪起伏 | 结局净影响 | 适配前提 |\n'
+            '|---|---|---|---|---|---|---|---|\n'
+            '| [典当验印](典当验印.md) | 权谋 | 对质,验印 | 第1-3章 | CH-01 | 压抑→大爽 | 收回印信 | 典当行证人 |\n',
+            encoding='utf-8',
+        )
+        (self.book / '对标' / bench / '剧情' / '典当验印.md').write_text(
+            '# 典当验印\n- **概要**：沈青河夜访典当行拆穿假铜印。\n- **结局净影响**：周管事当众伏法。\n',
+            encoding='utf-8',
+        )
+        (self.book / '对标' / bench / '章节' / '第1章_深度拆解.md').write_text(
+            '# 第1章深度拆解\n- **开篇切口**：冷对白直切退婚逼契死局。\n- **章末钩子**：暗夜交出半张官盐暗契。\n',
+            encoding='utf-8',
+        )
+        r_macro = subprocess.run(
+            [NODE, str(SCRIPTS / 'build_architect_brief.js'), '--project', str(self.book), '--task', 'world'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_macro.returncode, 0, r_macro.stderr)
+        macro_text = Path(json.loads(r_macro.stdout)['brief']).read_text(encoding='utf-8')
+        self.assertIn('宏观骨架与核心梗母本', macro_text)
+        self.assertIn('两成现代审计验印', macro_text)
+        r_out_alias = subprocess.run(
+            [NODE, str(SCRIPTS / 'build_architect_brief.js'), '--project', str(self.book), '--task', 'outline', '--chapters', '1-3'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_out_alias.returncode, 0, r_out_alias.stderr)
+        out_alias_text = Path(json.loads(r_out_alias.stdout)['brief']).read_text(encoding='utf-8')
+        self.assertIn('冷对白直切退婚逼契死局', out_alias_text)
+        self.assertIn('沈青河夜访典当行拆穿假铜印', out_alias_text)
+
     def test_short_benchmark_recall_and_batch_state_check_and_no_examples(self):
         # 短篇全链路：recall_short_benchmark.js (plan / opening / mid / climax / 跨题材过滤 / state-check) + slice-genre-pack --no-examples
         short_scripts = ROOT / 'skills/story-short-write/scripts'
@@ -2421,6 +2497,7 @@ console.log('V5_SLICE_UNIT_OK');
         )
         (short_dir / '设定.md').write_text(
             '## 短篇核心框架\n### 基本信息\n- 标题（暂定）：测试新短篇\n'
+            '- 关键物证：温水碗、门禁卡\n'
             '### 人设速写\n- 林知微：清醒财务总监\n- 周牧野：偏心丈夫\n'
             '### 参考的书\n| 书名 | 主要参考 / 顺带参考 | 同题材 / 不同题材 | 能学的写法 |\n|---|---|---|---|\n'
             '| 前夫跪求复婚那天 | 主要参考 | 同题材 | 节奏与语感 |\n'
@@ -2428,8 +2505,8 @@ console.log('V5_SLICE_UNIT_OK');
             encoding='utf-8',
         )
         (short_dir / '正文.md').write_text(
-            '###1.\n结婚七周年当天，他一贯温和地要林知微签下三百二十万和百分之四十股权担保，她把青玉佩装进帆布袋，手里还捏着一块木料。\n\n'
-            '###2.\n三天后律师函送到，林知微把300万银行流水拍在周牧野面前，他却捧着那枚青玉佩求饶。\n',
+            '###1.\n结婚七周年当天，他一贯温和地劝林知微千万别闹，要她签下三百二十万和百分之四十股权担保，她把青玉佩和温水碗装进帆布袋，手里还捏着一块木料与二两茶叶。\n\n'
+            '###2.\n三天后律师函送到，林知微把300万银行流水拍在周牧野面前，他却捧着那枚青玉佩和温水碗求饶。\n',
             encoding='utf-8',
         )
 
@@ -2503,10 +2580,13 @@ console.log('V5_SLICE_UNIT_OK');
         self.assertIn('百分之四十', sc['sections'][0]['amounts'])
         self.assertNotIn('一贯', sc['sections'][0]['amounts'])
         self.assertNotIn('一块', sc['sections'][0]['amounts'])
+        self.assertNotIn('千万', sc['sections'][0]['amounts'])
+        self.assertNotIn('二两', sc['sections'][0]['amounts'])
         self.assertIn('七周年', sc['sections'][0]['times'])
         self.assertIn('300万', sc['sections'][1]['amounts'])
         self.assertIn('三天后', sc['sections'][1]['times'])
         self.assertTrue(any(p['item'] == '青玉佩' and '###1.(装进)' in p['traces'] and '###2.(捧着)' in p['traces'] for p in sc['prop_ledger']), sc['prop_ledger'])
+        self.assertTrue(any(p['item'] == '温水碗' and '###1.(装进)' in p['traces'] and '###2.(捧着)' in p['traces'] for p in sc['prop_ledger']), sc['prop_ledger'])
 
         # 6) 设定.md「参考的书」显式写 无/不用 时，绝不自动抓 对标/ 或 拆文库/ 强行注入
         (short_dir / '设定.md').write_text(

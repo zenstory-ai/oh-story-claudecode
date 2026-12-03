@@ -364,7 +364,9 @@ function parseBenchmarkPlotCatalog(benchDir) {
       if (!header.length) continue;
       for (const r of rows) {
         if (r.length >= 2 && r[0] && !/^\{.*\}$/.test(r[0])) {
-          const fileName = r[0].replace(/`/g, '').trim();
+          const rawCell = r[0].trim();
+          const mdLink = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(rawCell);
+          const fileName = (mdLink ? mdLink[2] : rawCell).replace(/`/g, '').replace(/^\.\//, '').trim();
           units.push({
             file: fileName,
             type: r[1] || '',
@@ -390,12 +392,19 @@ function summarizePlotUnitCard(benchDir, unitFile) {
   if (!text) return null;
   const fields = {};
   for (const { header, rows } of parseMarkdownTables(text)) {
-    if (header.length >= 2 && /项目/.test(header[0])) {
+    if (header.length >= 2 && /项目|字段/.test(header[0])) {
       for (const r of rows) {
         if (r.length >= 2 && r[0] && r[1] && !/^\{.*\}$/.test(r[1])) {
           fields[r[0].replace(/\*\*/g, '').trim()] = r[1].trim();
         }
       }
+    }
+  }
+  if (!Object.keys(fields).length) {
+    for (const m of text.matchAll(/^[-*+]\s*\*{0,2}([^：:\n*]{2,14})\*{0,2}[：:]\s*([^\n]+)$/gm)) {
+      const k = m[1].trim();
+      const v = m[2].trim();
+      if (v && !/^\{.*\}$/.test(v) && !fields[k]) fields[k] = v;
     }
   }
   const bits = [
@@ -422,7 +431,9 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
 
   if (task === 'world') {
     const storylineText = readText(path.join(primary.dir, '剧情', '故事线.md')) || '';
-    const frameworkLines = formatTableCompact(extractMarkdownSection(storylineText, /^故事框架/), 6, 150);
+    const frameworkSec =
+      extractMarkdownSection(storylineText, /^(?:故事框架|宏观骨架|宏观框架|总骨架)/) || storylineText;
+    const frameworkLines = formatTableCompact(frameworkSec, 6, 150);
     if (frameworkLines.length) {
       blocks.push(`### 宏观骨架与核心梗母本（剧情/故事线.md）\n${frameworkLines.join('\n')}`);
     }
