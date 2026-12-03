@@ -150,6 +150,41 @@ function validateShortOutput(dirPath) {
     const sliceMatches = craft.match(/^\*\*切片\s*[123]\s*[｜|]/gm) || []
     if (sliceMatches.length < 3) {
       errors.push(`写作手法.md 原文语感切片不足 3 段（检出 ${sliceMatches.length} 段，须含 **切片 1/2/3｜...**）`)
+    } else {
+      const sliceBlocks = []
+      let curSlice = null
+      for (const rawLine of craft.split('\n')) {
+        const line = rawLine.trim()
+        const sm = /^\*\*切片\s*(\d+)\s*[｜|]([^*]+)\*\*/.exec(line)
+        if (sm) {
+          if (curSlice) sliceBlocks.push(curSlice)
+          curSlice = { index: Number(sm[1]), quoteChars: 0, hasFence: false }
+          continue
+        }
+        if (/^#{2,4}\s+/.test(line)) {
+          if (curSlice) {
+            sliceBlocks.push(curSlice)
+            curSlice = null
+          }
+          continue
+        }
+        if (!curSlice) continue
+        if (/^```/.test(line)) {
+          curSlice.hasFence = true
+        } else if (/^>\s?/.test(line)) {
+          const body = line.replace(/^>\s?/, '').trim()
+          if (body && !/^\{.*\}$/.test(body) && !/^示范点[：:]/.test(body)) {
+            curSlice.quoteChars += Array.from(body.replace(/\s+/g, '')).length
+          }
+        }
+      }
+      if (curSlice) sliceBlocks.push(curSlice)
+      for (const blk of sliceBlocks.slice(0, 3)) {
+        if (blk.quoteChars < 60) {
+          const fenceHint = blk.hasFence ? '（请用 > 引用块摘录原文，勿用 ``` 代码围栏，否则下游召回脚本无法读取）' : ''
+          errors.push(`写作手法.md 切片 ${blk.index} 缺少有效 > 原文引用内容（仅 ${blk.quoteChars} 字，须 ≥60 字连续原文）${fenceHint}`)
+        }
+      }
     }
     if (/\{(?:待分析师统计|语义定位|付费断点位置|明账清算)/.test(craft)) {
       errors.push('写作手法.md 仍残留未填写的模板占位符')

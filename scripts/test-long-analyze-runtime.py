@@ -1684,6 +1684,21 @@ def test_corpus_driven_long_analyze_fixes() -> None:
         require("信任" in chart_md and "反目" in chart_md and "没有记录到" not in chart_md,
                 f"单行演变轨迹未解析进关系演变图：{chart_md}")
 
+        # 5) mark-stage preserves repeated --output flags joined with `;`
+        (book / "剧情").mkdir(parents=True, exist_ok=True)
+        (book / "剧情" / "情绪模块.md").write_text("# 情绪模块\n内容\n", encoding="utf-8")
+        (book / "剧情" / "节奏.md").write_text("# 节奏\n内容\n", encoding="utf-8")
+        (book / "剧情" / "故事线.md").write_text("# 故事线\n内容\n", encoding="utf-8")
+        (book / "剧情" / "README.md").write_text("# README\n内容\n", encoding="utf-8")
+        ms_multi = run(
+            MANAGE, "mark-stage", "--root", book, "--stage", "stage3",
+            "--output", "剧情/节奏.md", "--output", "剧情/情绪模块.md", "--output", "剧情/README.md",
+        )
+        require(ms_multi.returncode == 0, f"多 --output mark-stage 失败：{ms_multi.stdout}{ms_multi.stderr}")
+        prog_text = (book / "_progress.md").read_text(encoding="utf-8")
+        require("剧情/节奏.md;剧情/情绪模块.md;剧情/README.md" in prog_text,
+                f"重复 --output 应全部保留并以分号连接：{prog_text}")
+
 
 def test_short_analyze_scripts_and_validator() -> None:
     short_scripts = ROOT / "skills" / "story-short-analyze" / "scripts"
@@ -1732,16 +1747,20 @@ def test_short_analyze_scripts_and_validator() -> None:
         dual = area / "dual_paywall.txt"
         dual.write_text(
             "###第1章 1\n导语内容在这里抛赌注。\n"
-            "1.\n第一小节正文内容。\n2.\n第二小节正文内容。\n3.\n第三小节正文内容。\n"
+            "1.\n第一小节正文内容。\n2.\n第二小节正文内容。\n3.\n第三小节前半段内容，悬念正在蓄力。\n"
             "###第2章 2\n"
+            "第三小节后半段正文继续展开，直到本节彻底结束。\n"
             "4.\n第四小节正文内容。\n5.\n第五小节正文内容。\n6.\n第六小节正文内容。\n",
             encoding="utf-8",
         )
         m4 = json.loads(run(measure, "--json", dual).stdout)
         require(m4["section_count"] == 6 and m4.get("detected_paywall_after_section") == 3,
                 f"双编号平台分章未提升内层节号或未识别付费界：{m4}")
+        require(m4["detected_paywall_ratio"] < m4["sections"][2]["cumulative_ratio"],
+                f"节中插入外层第2章时付费占比应按精确行位计算而非算到该节末：{m4}")
+        require("quoted_ratio" in m4["dialogue"], f"dialogue 应暴露纯引号占比 quoted_ratio：{m4['dialogue']}")
 
-        # 4) validate-short-output.js pass & fail
+        # 4) validate-short-output.js pass & fail (including fenced-code-block slice rejection)
         help_res = run(validator, "--help")
         require(help_res.returncode == 0 and "用法" in help_res.stdout, f"validator --help 失败：{help_res.stdout}")
 
@@ -1756,11 +1775,12 @@ def test_short_analyze_scripts_and_validator() -> None:
             "N1 **开局**：位置第1节\nN2 **卡点**：位置第2节\nN3 **清算**：位置第3节\n",
             encoding="utf-8",
         )
+        slice_body = "我把合同拍在桌上，抬头看着眼前一脸错愕的众人，一字一顿念出公证处盖章的日期与违约条款，满屋瞬间静得连空调风声都清晰可闻。"
         (good / "写作手法.md").write_text(
             "#### 量化网感体检表\n| 指标 | 实测值 |\n#### 原文语感切片\n"
-            "**切片 1｜开门见山导语**\n> 原文一\n"
-            "**切片 2｜对话交锋**\n> 原文二\n"
-            "**切片 3｜高潮清算**\n> 原文三\n"
+            f"**切片 1｜开门见山导语**\n> {slice_body}\n"
+            f"**切片 2｜对话交锋**\n> {slice_body}\n"
+            f"**切片 3｜高潮清算**\n> {slice_body}\n"
             "#### 核心手法拆解\n| 维度 | 位置 |\n",
             encoding="utf-8",
         )
@@ -1785,6 +1805,22 @@ def test_short_analyze_scripts_and_validator() -> None:
         v_ok = run(validator, "--json", good)
         require(v_ok.returncode == 0 and json.loads(v_ok.stdout)["ok"] is True,
                 f"合规短篇拆文校验应通过：{v_ok.stdout}{v_ok.stderr}")
+
+        # Fenced code block instead of `>` blockquote in 写作手法.md must fail so recall_short_benchmark never gets empty slices
+        orig_craft = (good / "写作手法.md").read_text(encoding="utf-8")
+        (good / "写作手法.md").write_text(
+            "#### 量化网感体检表\n| 指标 | 实测值 |\n#### 原文语感切片\n"
+            f"**切片 1｜开门见山导语**\n> 示范点：测试\n```\n{slice_body}\n```\n"
+            f"**切片 2｜对话交锋**\n> {slice_body}\n"
+            f"**切片 3｜高潮清算**\n> {slice_body}\n"
+            "#### 核心手法拆解\n| 维度 | 位置 |\n",
+            encoding="utf-8",
+        )
+        v_fence = run(validator, "--json", good)
+        fence_payload = json.loads(v_fence.stdout)
+        require(v_fence.returncode == 1 and any("引用块" in e for e in fence_payload["errors"]),
+                f"用代码围栏替代 > 引用块的切片必须被拦截：{v_fence.stdout}")
+        (good / "写作手法.md").write_text(orig_craft, encoding="utf-8")
 
         # Mutate _meta.json to invalid genre + missing voice_metrics -> must fail
         bad_meta = json.loads((good / "_meta.json").read_text(encoding="utf-8"))

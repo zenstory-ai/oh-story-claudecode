@@ -235,6 +235,7 @@ function detectSections(cleanLines) {
   // When a platform wraps a multi-section short story in 2-3 coarse free/paid chapters (e.g. Heiyan/Qimao),
   // promote the inner numbered sections as primary narrative sections while recording outer wrappers.
   let detectedPaywallAfterSection = null
+  let detectedPaywallLine = null
   if (dualNumbering.detected && dualNumbering.outer_count <= 3 && dualNumbering.inner_count >= dualNumbering.outer_count * 2) {
     outerMarkers = primary
     primary = cleanInnerNumeric
@@ -247,6 +248,7 @@ function detectSections(cleanLines) {
       }
       if (lastBefore >= 1 && lastBefore < primary.length) {
         detectedPaywallAfterSection = lastBefore
+        detectedPaywallLine = splitLine
       }
     }
   }
@@ -259,6 +261,7 @@ function detectSections(cleanLines) {
     dualNumbering,
     innerNumeric: cleanInnerNumeric,
     detectedPaywallAfterSection,
+    detectedPaywallLine,
   }
 }
 
@@ -385,6 +388,7 @@ function measureShortMetrics(rawText, filePath = null, options = {}) {
     dualNumbering,
     innerNumeric,
     detectedPaywallAfterSection,
+    detectedPaywallLine,
   } = detectSections(cleanLines)
   const lead = detectLead(cleanLines, markers, outerMarkers, duplicateLeadMarker)
 
@@ -576,6 +580,20 @@ function measureShortMetrics(rawText, filePath = null, options = {}) {
     }
   }
 
+  const detectedPaywallChars =
+    detectedPaywallLine !== null && bodyChars > 0
+      ? proseEntries
+          .filter(({ idx }) => idx < detectedPaywallLine - 1)
+          .reduce((sum, { line }) => sum + visibleChars(line), 0)
+      : null
+  const detectedPaywallRatio =
+    detectedPaywallChars !== null && bodyChars > 0
+      ? Number((detectedPaywallChars / bodyChars).toFixed(4))
+      : detectedPaywallAfterSection !== null && sections[detectedPaywallAfterSection - 1]
+        ? sections[detectedPaywallAfterSection - 1].cumulative_ratio
+        : null
+  const quotedRatio = bodyChars > 0 ? Number((quotedChars / bodyChars).toFixed(4)) : 0
+
   return {
     schema_version: 1,
     file: filePath ? path.resolve(filePath) : null,
@@ -591,9 +609,8 @@ function measureShortMetrics(rawText, filePath = null, options = {}) {
     ...(detectedPaywallAfterSection !== null
       ? {
           detected_paywall_after_section: detectedPaywallAfterSection,
-          detected_paywall_ratio: sections[detectedPaywallAfterSection - 1]
-            ? sections[detectedPaywallAfterSection - 1].cumulative_ratio
-            : null,
+          detected_paywall_chars: detectedPaywallChars,
+          detected_paywall_ratio: detectedPaywallRatio,
         }
       : {}),
     lead: {
@@ -614,6 +631,7 @@ function measureShortMetrics(rawText, filePath = null, options = {}) {
     },
     dialogue: {
       quoted_chars: quotedChars,
+      quoted_ratio: quotedRatio,
       bracket_chars: bracketChars,
       speech_chars: speechChars,
       ratio: dialogueRatio,

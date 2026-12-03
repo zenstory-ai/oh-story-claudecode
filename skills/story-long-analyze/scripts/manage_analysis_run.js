@@ -1137,7 +1137,7 @@ function commitCommand(args) {
   }
   const currentHash = inputKind === "raw-original" ? rangeSha256(indexRows, start, end) : "existing-results";
   if (inputKind === "raw-original" && !args.rangeSha256) {
-    throw new RunError("range_hash_required", "pass the value printed by plan");
+    throw new RunError("range_hash_required", "pass --range-sha256 with the range_sha256 value printed by plan");
   }
   if (args.rangeSha256 && args.rangeSha256 !== currentHash) {
     throw new RunError("range_hash_mismatch", args.batchId);
@@ -1363,17 +1363,25 @@ function markStageCommand(args) {
     throw new RunError("stage_output_missing", missingRequired.join(","));
   }
   let relativeOutput = "";
-  if (args.output) {
-    const outPath = path.isAbsolute(args.output) ? args.output : path.join(root, args.output);
-    if (args.status === "completed" && fileSize(outPath) === 0) {
-      throw new RunError("stage_output_missing", String(outPath));
+  const rawOutputs = Array.isArray(args.outputs) && args.outputs.length
+    ? args.outputs
+    : (args.output ? [args.output] : []);
+  if (rawOutputs.length) {
+    const resolvedOutputs = [];
+    for (const item of rawOutputs) {
+      const outPath = path.isAbsolute(item) ? item : path.join(root, item);
+      if (args.status === "completed" && fileSize(outPath) === 0) {
+        throw new RunError("stage_output_missing", String(outPath));
+      }
+      const resolvedOut = resolveReal(outPath);
+      const rel = path.relative(root, resolvedOut);
+      if (rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+        throw new RunError("stage_output_outside_root", String(outPath));
+      }
+      const relPos = toPosix(rel);
+      if (!resolvedOutputs.includes(relPos)) resolvedOutputs.push(relPos);
     }
-    const resolvedOut = resolveReal(outPath);
-    const rel = path.relative(root, resolvedOut);
-    if (rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
-      throw new RunError("stage_output_outside_root", String(outPath));
-    }
-    relativeOutput = toPosix(rel);
+    relativeOutput = resolvedOutputs.join(";");
   } else if (requiredOutputs.length) {
     relativeOutput = requiredOutputs.join(";");
   }
@@ -1601,12 +1609,12 @@ function extractBodyParagraphs(rawLines, options = {}) {
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
     if (AUTHOR_NOTE_START_RE.test(line)) {
-      const isTailPs = PS_ONLY_NOTE_RE.test(line) && i < Math.max(0, lines.length - 5);
-      if (!isTailPs && i >= Math.floor(lines.length * 0.7)) {
+      const isNonTailPs = PS_ONLY_NOTE_RE.test(line) && i < Math.max(0, lines.length - 5);
+      if (!isNonTailPs && i >= Math.floor(lines.length * 0.7)) {
         authorNoteLines += lines.length - i;
         break;
       }
-      if (!isTailPs) {
+      if (!isNonTailPs) {
         authorNoteLines += 1;
         continue;
       }
@@ -1902,6 +1910,7 @@ function parseArgs(argv) {
     stage: null,
     status: "completed",
     output: null,
+    outputs: [],
     prepare: false,
     part: null,
     fields: null,
@@ -1963,7 +1972,11 @@ function parseArgs(argv) {
       const v = nextVal();
       if (v !== "completed" && v !== "completed_with_errors") throw new Error(`invalid_status:${v}`);
       args.status = v;
-    } else if (flag === "--output" && command === "mark-stage") args.output = nextVal();
+    } else if (flag === "--output" && command === "mark-stage") {
+      const v = nextVal();
+      args.output = v;
+      args.outputs.push(v);
+    }
     else if (flag === "--prepare" && command === "mark-stage") args.prepare = true;
     else if (flag === "--part" && command === "digest") {
       const v = nextVal();
