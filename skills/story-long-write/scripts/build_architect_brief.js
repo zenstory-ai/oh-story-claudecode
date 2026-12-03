@@ -25,6 +25,7 @@ const {
   trimCap,
   scoreOverlap,
   extractBenchmarkPlotRecall,
+  extractBenchmarkStyleMetrics,
   extractSecondaryBenchmarkHints,
   extractGoldenChapterBenchmark,
   readText,
@@ -803,6 +804,15 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
     const plotRecall = extractBenchmarkPlotRecall(primary.dir, first, queryHint);
     if (plotRecall) {
       blocks.push(`### 本批匹配情绪模块与节奏参考\n${plotRecall.text}`);
+    }
+    if (!crossInfo.cross) {
+      const styleRaw = readText(path.join(primary.dir, '文风.md')) || '';
+      const styleMetrics = extractBenchmarkStyleMetrics(styleRaw);
+      if (styleMetrics && styleMetrics.titleBaseline) {
+        pinnedTailBlocks.push(
+          `### 主对标章名风格基线\n- ${styleMetrics.titleBaseline}（起章名宜贴合短脆节奏，优先 4–9 字抓冲突或口语钩子，避免每章写成 14–16 字逗号二分计量句）`
+        );
+      }
     }
     const secHints = extractSecondaryBenchmarkHints(project, first, queryHint);
     if (secHints) {

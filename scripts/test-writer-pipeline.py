@@ -3177,6 +3177,109 @@ console.log('V5_SLICE_UNIT_OK');
         self.assertEqual(r_w10.returncode, 0, r_w10.stderr)
         self.assertIn('范承宗【本章首秀】：身份：正四品两淮盐运使｜老油条官僚，善用拖字诀架空钦差。｜口风：笑里藏刀，滴水不漏。', r_w10.stdout)
 
+    def test_phase2_style_metrics_and_title_baseline_consumption(self):
+        """Round 8 回归：消费拆文新增的竖屏网感量化指标（p50/p90、>60字、单句对白/裸对白轮次、分号/问号/省略号）与章名风格基线，跨题材严格隔离。"""
+        bdir = self.book / '对标' / '人类爆款标杆'
+        (bdir / '剧情').mkdir(parents=True, exist_ok=True)
+        (bdir / '拆文报告.md').write_text(
+            '# 拆文报告\n\n## 基本信息\n| 项目 | 内容 |\n|---|---|\n| 题材类型 | 历史架空权谋 |\n\n## 核心发现\n- 轻快短段推节奏。\n',
+            encoding='utf-8',
+        )
+        (bdir / '文风.md').write_text(
+            '# 人类爆款标杆 文风\n\n'
+            '## 竖屏网感量化指标\n'
+            '- 段落与断行：段长 p50 / p90 22/44 字｜≤50 字段 92%｜>60 / >80 字长段 2.5% / 0.4%｜单句成段率 96%（断行习惯＋短例）\n'
+            '  - 依据：原文锚点\n'
+            '- 对话与视角：对话占比 34%｜单句对白均长 17.4 字（≥50字 2.8%）｜连续裸对白最长 7 轮｜人称 第三人称限知\n'
+            '  - 依据：原文锚点\n'
+            '- 情绪标点与口语：`！+？` 8.5/千字（问号 5.1/千字）｜分号 0/万字｜破折号 1.2/万字｜省略号 4.2/千字（附 1–2 短例）\n'
+            '  - 依据：原文锚点\n'
+            '- 章名风格基线：章名中位 4 字｜逗号二分占比 3.3%（按 `chapter_index.csv` 实测）\n\n'
+            '## 原文锚点片段\n'
+            '### 片段 A — 基调：开篇钩子\n'
+            '```text\n他推开木门，院里冷风直灌领口。\n“人呢？”\n“跑了。”\n```\n',
+            encoding='utf-8',
+        )
+        (self.book / '设定' / '题材定位.md').write_text(
+            '# 题材定位\n- 题材类型：历史架空权谋\n- 目标读者：男频\n\n'
+            '## 对标登记\n| 书名 | 题材类型 | 强度 | 用途 |\n|---|---|---|---|\n'
+            '| 人类爆款标杆 | 历史架空权谋 | 主对标（同题材） | 对齐竖屏节奏与短章名 |\n',
+            encoding='utf-8',
+        )
+        # 1) 同题材：build_writer_prompt 注入竖屏节奏基线 + 升级后的写作硬底线
+        r_w = self.run_builder(1)
+        self.assertEqual(r_w.returncode, 0, r_w.stderr)
+        prompt_body, _ = r_w.stdout.split('以下不进 prompt', 1)
+        self.assertIn('竖屏节奏基线：', prompt_body)
+        self.assertIn('p50 / p90 22/44 字', prompt_body)
+        self.assertIn('连续裸对白最长 7 轮', prompt_body)
+        self.assertIn('20–35 字轻快短段', prompt_body)
+        self.assertIn('3–6 轮纯裸短对白', prompt_body)
+        # 2) 同题材：build_architect_brief --task outline 注入主对标章名风格基线
+        r_o = subprocess.run(
+            [NODE, str(SCRIPTS / 'build_architect_brief.js'), '--project', str(self.book), '--task', 'outline', '--chapters', '1-3'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_o.returncode, 0, r_o.stderr)
+        o_body = Path(json.loads(r_o.stdout)['brief']).read_text(encoding='utf-8')
+        self.assertIn('### 主对标章名风格基线', o_body)
+        self.assertIn('章名中位 4 字｜逗号二分占比 3.3%', o_body)
+        # 3) 跨题材隔离：切成本书为「甜宠文娱」后，不得注入历史权谋标杆的竖屏节奏基线或章名基线
+        (self.book / '设定' / '题材定位.md').write_text(
+            '# 题材定位\n- 题材类型：青春甜宠文娱\n- 目标读者：女频\n\n'
+            '## 对标登记\n| 书名 | 题材类型 | 强度 | 用途 |\n|---|---|---|---|\n'
+            '| 人类爆款标杆 | 历史架空权谋 | 主对标 | 仅借反转骨架 |\n',
+            encoding='utf-8',
+        )
+        r_cross_w = self.run_builder(1)
+        self.assertEqual(r_cross_w.returncode, 0, r_cross_w.stderr)
+        self.assertNotIn('竖屏节奏基线：', r_cross_w.stdout)
+        r_cross_o = subprocess.run(
+            [NODE, str(SCRIPTS / 'build_architect_brief.js'), '--project', str(self.book), '--task', 'outline', '--chapters', '1-3'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_cross_o.returncode, 0, r_cross_o.stderr)
+        self.assertNotIn('### 主对标章名风格基线', Path(json.loads(r_cross_o.stdout)['brief']).read_text(encoding='utf-8'))
+
+        # 4) 表格形态 文风.md（对齐 manage_analysis_run.js prose-stats 表格输出与真实拆文库表格格式）同样稳定命中
+        (bdir / '文风.md').write_text(
+            '# 人类爆款标杆 文风\n\n'
+            '## 竖屏网感量化指标\n\n'
+            '| 指标 | 实测值 |\n'
+            '|---|---|\n'
+            '| 篇幅字数 | Ch1: 2100 / Ch2: 2050 |\n'
+            '| 段长 p50 / p90 | 22 字 / 44 字 |\n'
+            '| ≤30 / ≤50 / >60 / >80 字段占比 | 71.4% / 94.4% / 2.5% / 0.3% |\n'
+            '| 单句成段率 / 对话占比 | 96.0% / 27.8% |\n'
+            '| 单句对白均长 / ≥50字对白 / 连续裸对白最长 | 17.4 字 / 2.8% / 7 轮 |\n'
+            '| 破折号（/万字） / 分号（/万字） / 省略号（/千字） | 1.1 / 0 / 2.2 |\n'
+            '| 章名风格基线（30章） | 中位 3 字 / 均值 3.8 字 / 逗号二分占比 3.3% |\n\n'
+            '## 原文锚点片段\n'
+            '### 片段 A — 基调：开篇钩子\n'
+            '```text\n他推开木门，院里冷风直灌领口。\n“人呢？”\n“跑了。”\n```\n',
+            encoding='utf-8',
+        )
+        (self.book / '设定' / '题材定位.md').write_text(
+            '# 题材定位\n- 题材类型：历史架空权谋\n- 目标读者：男频\n\n'
+            '## 对标登记\n| 书名 | 题材类型 | 强度 | 用途 |\n|---|---|---|---|\n'
+            '| 人类爆款标杆 | 历史架空权谋 | 主对标（同题材） | 表格形态基线检验 |\n',
+            encoding='utf-8',
+        )
+        r_tbl_w = self.run_builder(1)
+        self.assertEqual(r_tbl_w.returncode, 0, r_tbl_w.stderr)
+        tbl_prompt, _ = r_tbl_w.stdout.split('以下不进 prompt', 1)
+        self.assertIn('竖屏节奏基线：', tbl_prompt)
+        self.assertIn('段长 p50/p90 22 字 / 44 字', tbl_prompt)
+        self.assertIn('17.4 字 / 2.8% / 7 轮', tbl_prompt)
+        r_tbl_o = subprocess.run(
+            [NODE, str(SCRIPTS / 'build_architect_brief.js'), '--project', str(self.book), '--task', 'outline', '--chapters', '1-3'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_tbl_o.returncode, 0, r_tbl_o.stderr)
+        tbl_o_body = Path(json.loads(r_tbl_o.stdout)['brief']).read_text(encoding='utf-8')
+        self.assertIn('### 主对标章名风格基线', tbl_o_body)
+        self.assertIn('中位 3 字 / 均值 3.8 字 / 逗号二分占比 3.3%', tbl_o_body)
+
 
 if __name__ == '__main__':
     unittest.main()

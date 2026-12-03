@@ -1023,8 +1023,89 @@ function scoreOverlap(text, hint) {
   return score;
 }
 
+function extractBenchmarkStyleMetrics(styleText) {
+  if (!styleText) return null;
+  const sec = extractMarkdownSection(styleText, /^(?:竖屏网感量化指标|量化文风指标|节奏量化指标)/);
+  if (!sec) return null;
+  const cleanVal = (raw) =>
+    String(raw || '')
+      .replace(/\*\*/g, '')
+      .replace(/[（(][^（）()]{0,120}(?:实测|断行习惯|附\s*1[–-]2|无索引)[^（）()]*[）)]/g, '')
+      .replace(/\s+/g, ' ')
+      .replace(/[；。;\s]+$/, '')
+      .trim();
+  const isUsable = (v) => Boolean(v) && !/\{[A-Z0-9_]+\}/.test(v) && !/^样本不足/.test(v);
+  let para = '';
+  let dlg = '';
+  let punct = '';
+  let title = '';
+  for (const rawLine of sec.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!/^[-*+]/.test(line)) continue;
+    const body = line.replace(/^[-*+\s]+/, '').replace(/\*\*/g, '').trim();
+    if (/^依据[：:]/.test(body)) continue;
+    const mPara = /^段落与断行[：:]\s*(.+)$/.exec(body);
+    if (mPara) {
+      const v = cleanVal(mPara[1]);
+      if (isUsable(v)) para = v;
+      continue;
+    }
+    const mDlg = /^对话与视角[：:]\s*(.+)$/.exec(body);
+    if (mDlg) {
+      const v = cleanVal(mDlg[1]);
+      if (isUsable(v)) dlg = v;
+      continue;
+    }
+    const mPunct = /^情绪标点与口语[：:]\s*(.+)$/.exec(body);
+    if (mPunct) {
+      const v = cleanVal(mPunct[1]);
+      if (isUsable(v)) punct = v;
+      continue;
+    }
+    const mTitle = /^章名风格基线[：:]\s*(.+)$/.exec(body);
+    if (mTitle) {
+      const v = cleanVal(mTitle[1]);
+      if (isUsable(v) && !/样本不足/.test(v)) title = v;
+    }
+  }
+  const tableProseBits = [];
+  for (const { rows } of parseMarkdownTables(sec)) {
+    for (const r of rows) {
+      if (r.length < 2) continue;
+      const key = String(r[0] || '').replace(/\*\*/g, '').trim();
+      const val = cleanVal(r[1]);
+      if (!key || !isUsable(val)) continue;
+      if (/^章名风格基线/.test(key)) {
+        if (!title && !/样本不足/.test(val)) {
+          title = `${key.replace(/[（(][^）)]*[）)]/g, '')}：${val}`.replace(/^章名风格基线：/, '');
+        }
+        continue;
+      }
+      if (/段长|≤30|≤50|>60|>80|单句成段|对话|对白|！\+？|破折号|分号|省略号/.test(key)) {
+        const shortKey = key
+          .replace(/字段占比|字段/, '段')
+          .replace(/（\/万字）|（\/千字）/g, '')
+          .replace(/人称估计\s*\/\s*/, '人称/')
+          .replace(/\s*\/\s*/g, '/')
+          .trim();
+        tableProseBits.push(`${shortKey} ${val}`);
+      }
+    }
+  }
+  const bulletProseBits = [para, dlg, punct].filter(Boolean);
+  const proseBits = bulletProseBits.length ? bulletProseBits : tableProseBits;
+  const proseSummary = proseBits.length ? trimCap(proseBits.join('；'), 260) : null;
+  const titleBaseline = title ? trimCap(title, 120) : null;
+  if (!proseSummary && !titleBaseline) return null;
+  return { proseSummary, titleBaseline };
+}
+
 function extractBenchmarkGuardrails(benchDir, styleText, outlineToneHint = '') {
   const parts = [];
+  const styleMetrics = extractBenchmarkStyleMetrics(styleText);
+  if (styleMetrics && styleMetrics.proseSummary) {
+    parts.push(`竖屏节奏基线：${styleMetrics.proseSummary}`);
+  }
   let avoidBlock = extractMarkdownSection(styleText, /^不建议模仿/);
   if (!avoidBlock && benchDir) {
     const reportText =
@@ -2497,9 +2578,9 @@ function build(project, chapter, report, options = {}) {
   parts.push(
     `——— 作者偏好（作者记下的写作习惯，低优先级倾向，不逐条追求命中）———\n${memoryBlock}`,
     '——— 写作硬底线 ———\n' +
-      '1. 叙述保人物内心盘算与口语因果连接（1–3 句自然段与短孤句/短对白错落呼吸），禁一行一句的均匀碎短句、纯动作碎句、连刷「因为/毕竟/所以」解释句及旁白人设标签。\n' +
-      '2. 短对话直接交锋，严禁每句台词捆绑端杯、摸袖口、看表盘等道具微动作。\n' +
-      '3. 只留改局势或露破绽的关键道具和证物，删没用的材质/服饰/天气光影/声效摆设；反派须按私心反咬设阻，禁走过场；道具经手、时间账目与物理/行业常识须前后自洽。',
+      '1. 叙述保人物内心盘算与口语因果连接（以 20–35 字轻快短段与单句成段为主，少堆 >60 字块状长段与书面分号，善用 ？/…… 活人气口），禁抽干内心的动作清单碎句、连刷「因为/毕竟/所以」解释句及旁白人设标签。\n' +
+      '2. 短对话直接交锋（可连续 3–6 轮纯裸短对白推进，忌 ≥50 字演讲式长台词），严禁每句台词捆绑端杯、摸袖口、看表盘等道具微动作或千人一面「没抬头/声音不高/半拍/指节」冷脸模板。\n' +
+      '3. 只留改局势或露破绽的关键道具和证物（非商战/资源线忌堆账单流水与密集数字，每场锚 1–2 个决定胜负实数即可），删没用的材质/服饰/天气光影/声效摆设；反派须按私心反咬设阻，禁走过场；道具经手、时间账目与物理/行业常识须前后自洽。',
     '检查分工：写手负责编排、内容覆盖和格式自检；主会话质量阶段负责语义去味及最终文件扫描，写手不重复整轮去味。',
     '本次照你的铁律 1-8 与被调用协议执行（细纲边界、正文形状、新增物三级、交付三附件均以你的定义为准）。',
     `字数目标按细纲执行；整章一次写完，直接写到最终输出路径（临时文件只放 ${chapterWorkDir(project, chapter)}，不写 /tmp）；不拆逐点配额、不自测字数。`
@@ -2653,6 +2734,7 @@ module.exports = {
   trimCap,
   scoreOverlap,
   extractBenchmarkPlotRecall,
+  extractBenchmarkStyleMetrics,
   extractSecondaryBenchmarkHints,
   extractGoldenChapterBenchmark,
   recallEntityStateContext,
