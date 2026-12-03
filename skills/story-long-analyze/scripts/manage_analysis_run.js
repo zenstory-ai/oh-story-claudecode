@@ -71,6 +71,10 @@ const SUMMARY_FIELDS = [
   "概要", "关键事件", "因果", "局面结果", "涉及", "信息变化", "状态变化",
   "三维节奏", "章尾钩子", "证据",
 ];
+const SUMMARY_FIELD_ALIASES = {
+  "关键行动": "关键事件",
+  "涉及人物": "涉及",
+};
 const BOM_UTF8 = Buffer.from([0xef, 0xbb, 0xbf]);
 
 class RunError extends Error {
@@ -917,11 +921,12 @@ function parseModelOutput(rawText, start, end, inputKind, chapterChars = null) {
   for (const match of text.matchAll(CHAPTER_BLOCK_RE)) {
     const chapter = parseInt(match[1], 10);
     const body = match[2].trim();
-    const headingRe = new RegExp(`^##\\s+第${chapter}章(?:\\s+.*)?$`, "m");
-    if (!headingRe.test(body)) {
+    const headingRe = new RegExp(`^##\\s+第${chapter}章(?:[\\s\\u3000]+(.*))?$`, "m");
+    const headingMatch = headingRe.exec(body);
+    if (!headingMatch) {
       throw new RunError("chapter_schema_incomplete", `chapter ${chapter} heading missing`);
     }
-    const fields = {};
+    const fields = { _title: headingMatch[1] ? headingMatch[1].trim() : "" };
     for (const name of COMPACT_FIELDS) {
       fields[name] = compactField(body, name);
     }
@@ -976,9 +981,10 @@ function renderPlotPoint(point) {
 
 function renderSummary(chapter, fields, sourceKind, chapterHash, batchId) {
   const pointsBlock = fields["情节点"].map(renderPlotPoint).join("\n\n---\n\n");
+  const titleSuffix = fields._title ? ` ${fields._title}` : "";
   const text =
     `<!-- story-long-analyze:projection runtime=single-state-v1 source=${sourceKind} chapter_sha256=${chapterHash} batch=${batchId} -->\n` +
-    `## 第${chapter}章\n\n` +
+    `## 第${chapter}章${titleSuffix}\n\n` +
     `**概要**：${fields["概要"]}\n\n` +
     `**关键事件**：\n1. ${fields["关键行动"]}\n\n` +
     `**因果**：${fields["因果"]}\n\n` +
@@ -1385,6 +1391,18 @@ function markStageCommand(args) {
     result.warnings = [
       "_style-sample.txt 缺失或为空：原文可用时请在 Stage 1 摘录 2–3 段 200–300 字连续原文语感切片落盘",
     ];
+  } else if (args.stage === "stage3" && args.status === "completed") {
+    const recMissing = ["剧情/故事线.md", "剧情/README.md"].filter((name) => fileSize(path.join(root, name)) === 0);
+    if (recMissing.length) {
+      result.missing_recommended_outputs = recMissing;
+      result.warnings = [`Stage 3 推荐产物缺失或为空：${recMissing.join("、")}`];
+    }
+  } else if (args.stage === "stage4" && args.status === "completed") {
+    const recMissing = ["角色/角色关系.md", "人物关系图/人物关系图.md"].filter((name) => fileSize(path.join(root, name)) === 0);
+    if (recMissing.length) {
+      result.missing_recommended_outputs = recMissing;
+      result.warnings = [`Stage 4 推荐产物缺失或为空：${recMissing.join("、")}`];
+    }
   }
   return result;
 }
@@ -1476,7 +1494,8 @@ function digestCommand(args) {
       parts.push(`## ${batchId}（第${start}-${end}章）\n\n${body}`);
     }
   } else {
-    const fields = (args.fields || "").split(",").map((item) => item.trim()).filter(Boolean);
+    const rawFields = (args.fields || "").split(",").map((item) => item.trim()).filter(Boolean);
+    const fields = rawFields.map((item) => SUMMARY_FIELD_ALIASES[item] || item);
     const unknown = fields.filter((item) => !SUMMARY_FIELDS.includes(item));
     if (unknown.length) {
       throw new RunError("unknown_summary_field", unknown.join(","));
@@ -1519,9 +1538,15 @@ function digestCommand(args) {
 
 const CHAPTER_HEADING_RE = /^(?:#{1,6}\s+)?(?:正文(?:卷)?\s+)?(?:第\s*[0-9一二三四五六七八九十百千万零〇两]+\s*[章回节卷部集]|序章|楔子|引子|番外|后记|Chapter\s*\d+|\d+[.．、]\s*)/i;
 const AUTHOR_NOTE_START_RE = /^(?:【\s*(?:作者有话说|作者说|PS|非水文|排雷|求票|求收藏|求书架)|作者有话说\s*[：:]?|作者说\s*[：:]|PS\s*[：:])/i;
-const DIALOGUE_SPAN_RE = /“[^”\n]+”|「[^」\n]+」|『[^』\n]+』|"[^"\n]+"/g;
-const PURE_DIALOGUE_RE = /^(?:“[^”\n]+”|「[^」\n]+」|『[^』\n]+』|"[^"\n]+")$/;
+const PS_ONLY_NOTE_RE = /^PS\s*[：:]/i;
+const SPEECH_SPAN_RE = /(“[^”\n]*”|「[^」\n]*」|『[^』\n]*』|"[^"\n]*")|(【[^】\n]*】)/g;
+const POV_HEADER_LINE_RE = /^\s*【[^】]{1,20}(?:视角|番外|后记|尾声)(?:[（(][^）)】]{1,16}[）)])?】\s*$/;
+const ONOMATOPOEIA_EM_DASH_RE = /^[砰咚轰哐啪嘭呼呜嗡吱嘎叮铛滋哗噼啪哗啦咔嚓]+——[！？。]?$/;
 const DIVIDER_LINE_RE = /^[—\-─━_=*~·…\s]{4,}$/;
+
+function visibleChars(str) {
+  return Array.from(String(str || "").replace(/\s+/g, "")).length;
+}
 
 function round1(value) {
   return Math.round(value * 10) / 10;
@@ -1534,14 +1559,11 @@ function calcMedian(nums) {
   return sorted.length % 2 ? sorted[mid] : round1((sorted[mid - 1] + sorted[mid]) / 2);
 }
 
-function countSentencesInParagraph(para) {
+function isSingleSentenceParagraph(para) {
   const trimmed = para.trim();
-  if (!trimmed) return 0;
-  const probe = PURE_DIALOGUE_RE.test(trimmed)
-    ? trimmed.slice(1, -1)
-    : trimmed.replace(DIALOGUE_SPAN_RE, "X");
-  const matches = probe.match(/[。！？!?]+/g);
-  return matches ? matches.length : 1;
+  if (!trimmed) return false;
+  const matches = trimmed.match(/[。！？!?]+[”’」』"'）】]*(?=[^\s”’」』"'）】])/g);
+  return !matches || matches.length === 0;
 }
 
 function cleanSampleLines(rawLines) {
@@ -1579,12 +1601,15 @@ function extractBodyParagraphs(rawLines, options = {}) {
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
     if (AUTHOR_NOTE_START_RE.test(line)) {
-      if (i >= Math.floor(lines.length * 0.7)) {
+      const isTailPs = PS_ONLY_NOTE_RE.test(line) && i < Math.max(0, lines.length - 5);
+      if (!isTailPs && i >= Math.floor(lines.length * 0.7)) {
         authorNoteLines += lines.length - i;
         break;
       }
-      authorNoteLines += 1;
-      continue;
+      if (!isTailPs) {
+        authorNoteLines += 1;
+        continue;
+      }
     }
     kept.push(line);
   }
@@ -1592,7 +1617,7 @@ function extractBodyParagraphs(rawLines, options = {}) {
 }
 
 function computeProseMetrics(paragraphs, authorNoteLines = 0) {
-  const paraLens = paragraphs.map((p) => p.replace(/\s+/g, "").length).filter((n) => n > 0);
+  const paraLens = paragraphs.map((p) => visibleChars(p)).filter((n) => n > 0);
   const paraCount = paraLens.length;
   const charCount = paraLens.reduce((sum, n) => sum + n, 0);
   let le30 = 0;
@@ -1600,50 +1625,60 @@ function computeProseMetrics(paragraphs, authorNoteLines = 0) {
   let gt80 = 0;
   let singleSentence = 0;
   let dialogueChars = 0;
+  let bracketChars = 0;
   let exclaimCount = 0;
   let questionCount = 0;
   let emDashCount = 0;
   let ellipsisCount = 0;
   let firstDialoguePos = null;
   let cumulativeChars = 0;
+  let narrationChars = 0;
   let firstPersonCount = 0;
   let thirdPersonCount = 0;
 
   for (const para of paragraphs) {
     const compact = para.replace(/\s+/g, "");
-    const len = compact.length;
+    const len = visibleChars(compact);
     if (!len) continue;
     if (len <= 30) le30 += 1;
     if (len <= 50) le50 += 1;
     if (len > 80) gt80 += 1;
-    if (countSentencesInParagraph(para) <= 1) singleSentence += 1;
+    if (isSingleSentenceParagraph(para)) singleSentence += 1;
 
-    DIALOGUE_SPAN_RE.lastIndex = 0;
+    const isPovHeader = POV_HEADER_LINE_RE.test(para);
+    SPEECH_SPAN_RE.lastIndex = 0;
     let m;
-    while ((m = DIALOGUE_SPAN_RE.exec(compact)) !== null) {
-      const inner = m[0].slice(1, -1).trim();
-      const isQuotedOnomatopoeia =
-        inner.length > 0 &&
-        inner.length <= 2 &&
-        /^[滴啪砰咚咔哒哐哗吱嘎叮咚叮当噗咕咕哝嗡嘭嚓轰嚓嗒吱呀咯噔哐当哗啦叮铃嗡嗡咕咚咚咚啪嗒咔嚓咔哒]+$/.test(inner);
-      if (firstDialoguePos === null && inner.length > 0 && !isQuotedOnomatopoeia) {
-        firstDialoguePos = cumulativeChars + m.index + 1;
+    while ((m = SPEECH_SPAN_RE.exec(compact)) !== null) {
+      if (m[1]) {
+        const inner = m[1].slice(1, -1).trim();
+        const innerLen = visibleChars(inner);
+        const isQuotedOnomatopoeia =
+          innerLen > 0 &&
+          innerLen <= 2 &&
+          /^[滴啪砰咚咔哒哐哗吱嘎叮咚叮当噗咕咕哝嗡嘭嚓轰嚓嗒吱呀咯噔哐当哗啦叮铃嗡嗡咕咚咚咚啪嗒咔嚓咔哒]+$/.test(inner);
+        if (firstDialoguePos === null && innerLen > 0 && !isQuotedOnomatopoeia) {
+          firstDialoguePos = cumulativeChars + visibleChars(compact.slice(0, m.index)) + 1;
+        }
+        dialogueChars += innerLen;
+      } else if (m[2] && !isPovHeader) {
+        bracketChars += visibleChars(m[2].slice(1, -1));
       }
-      dialogueChars += m[0].length;
     }
 
-    const nonDialogue = compact.replace(DIALOGUE_SPAN_RE, "");
+    const nonDialogue = compact.replace(SPEECH_SPAN_RE, "");
+    narrationChars += visibleChars(nonDialogue);
     const fpMatches = nonDialogue.match(/我/g);
     const tpMatches = nonDialogue.match(/[他她]/g);
     if (fpMatches) firstPersonCount += fpMatches.length;
     if (tpMatches) thirdPersonCount += tpMatches.length;
 
-    const ex = compact.match(/[！!]/g);
+    const compactNoBrackets = compact.replace(/【[^】\n]*】/g, "");
+    const ex = compactNoBrackets.match(/[！!]/g);
     const qu = compact.match(/[？?]/g);
     if (ex) exclaimCount += ex.length;
     if (qu) questionCount += qu.length;
-    if (!DIVIDER_LINE_RE.test(para)) {
-      const dashes = compact.match(/——/g);
+    if (!DIVIDER_LINE_RE.test(para) && !ONOMATOPOEIA_EM_DASH_RE.test(para.trim())) {
+      const dashes = nonDialogue.match(/(?<!—)——(?!—)/g);
       if (dashes) emDashCount += dashes.length;
     }
     const ell = compact.match(/……|\.{3,}/g);
@@ -1652,11 +1687,16 @@ function computeProseMetrics(paragraphs, authorNoteLines = 0) {
     cumulativeChars += len;
   }
 
+  const speechChars = dialogueChars + bracketChars;
   const per1k = charCount > 0 ? 1000 / charCount : 0;
   const per10k = charCount > 0 ? 10000 / charCount : 0;
   const pronounTotal = firstPersonCount + thirdPersonCount;
   const firstPersonRatioPct = pronounTotal > 0 ? round1((firstPersonCount / pronounTotal) * 100) : 0;
-  const povGuess = firstPersonCount >= 3 && firstPersonCount > thirdPersonCount ? "第一人称" : "第三人称";
+  const firstPersonPerK = narrationChars > 0 ? (firstPersonCount / narrationChars) * 1000 : 0;
+  const povGuess =
+    firstPersonPerK >= 6 || (firstPersonCount >= 10 && firstPersonCount >= thirdPersonCount * 0.6)
+      ? "第一人称"
+      : "第三人称";
 
   return {
     char_count: charCount,
@@ -1666,7 +1706,7 @@ function computeProseMetrics(paragraphs, authorNoteLines = 0) {
     para_le_50_pct: paraCount ? round1((le50 / paraCount) * 100) : 0,
     para_gt_80_pct: paraCount ? round1((gt80 / paraCount) * 100) : 0,
     single_sentence_para_pct: paraCount ? round1((singleSentence / paraCount) * 100) : 0,
-    dialogue_ratio_pct: charCount ? round1((dialogueChars / charCount) * 100) : 0,
+    dialogue_ratio_pct: charCount ? round1((speechChars / charCount) * 100) : 0,
     exclaim_per_1k: round1(exclaimCount * per1k),
     question_per_1k: round1(questionCount * per1k),
     exclaim_question_per_1k: round1((exclaimCount + questionCount) * per1k),

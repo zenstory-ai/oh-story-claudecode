@@ -17,7 +17,7 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
 1. 只据可读原文与已有资料下结论，缺失写「未知/文本未明确」，不虚构事实、不把结果倒推成早有计划；硬事实附章节、`source_locator` 或 5–15 字定位词，推断标证据等级。
 2. 区分客观发生、文本披露、读者与角色所知；量化网感与爽点节奏，不用文学散文评价替代实测数据；只迁移抽象机制，不复刻专有设定、事件链、场面或原句。
 3. 作者可见回复与报告按 [references/author-facing.md](references/author-facing.md) 说白话、编号带人话名，`author_message` 原意转述。
-4. 脚本用 `node`（18+），Stage 4 关系图用 Python（见 stage4-characters-settings.md）。`{story-long-analyze skill 根}` 为本目录，`{拆文目录}` 为 `拆文库/{书名}/`。首次拆书存 TXT 至 `{拆文目录}/原文/原文.txt`（非 UTF-8 先转 UTF-8）。不足 2 万字或无章标题建议改用 `/story-short-analyze`（作者坚持或导入调用则照常按长篇拆；无章标题时 `build_chapter_index.js` 加 `--allow-single-chapter` 按整篇单章建表）。
+4. 脚本用 `node`（18+），Stage 4 关系图用 Python（见 stage4-characters-settings.md）。`{story-long-analyze skill 根}` 为本目录，`{拆文目录}` 为 `拆文库/{书名}/`。首次拆书存 TXT 至 `{拆文目录}/原文/原文.txt`（非 UTF-8 先转 UTF-8）。不足 2 万字或无章标题建议改用 `/story-short-analyze`，2–3 万字先问作者按短篇还是长篇拆（作者坚持或导入调用则照常按长篇拆；无章标题时 `build_chapter_index.js` 加 `--allow-single-chapter` 按整篇单章建表）。
 
 ## 按时刻读
 

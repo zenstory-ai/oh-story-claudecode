@@ -145,6 +145,7 @@ def parse_relations(text: str) -> Tuple[List[Dict[str, str]], int]:
             "label": pick(row, "关系动作", "类型", "表面关系") or exact(row, ("关系",)),
             "state": pick(row, "变化后状态", "真实关系", "表面关系"),
             "trigger": pick(row, "触发事件", "触发"),
+            "evolution": pick(row, "演变轨迹", "演变"),
         }
         for index, arrow in enumerate(arrows):
             ends = [(names[index], names[index + 1])]
@@ -168,11 +169,42 @@ def latest_by_pair(relations: List[Dict[str, str]]) -> List[Dict[str, str]]:
     return list(latest.values())
 
 
+def _parse_inline_evolution(text: str) -> List[Dict[str, str]]:
+    """Expand a single-row evolution trail such as 「第3章：信任 → 第9章：反目（大比）」."""
+    if not text or not ARROW_RE.search(text):
+        return []
+    steps = []  # type: List[Dict[str, str]]
+    for chunk in ARROW_RE.split(text)[0::2]:
+        part = chunk.strip()
+        if not part:
+            continue
+        trigger = ""
+        m_trig = re.search(r"[（(]([^）)]+)[）)]\s*$", part)
+        if m_trig:
+            trigger = m_trig.group(1).strip()
+            part = part[:m_trig.start()].strip()
+        m_ch = re.match(r"^(第[^\s：:]+章)\s*[：:]\s*(.+)$", part)
+        if m_ch:
+            trigger = f"{m_ch.group(1)}·{trigger}" if trigger else m_ch.group(1)
+            part = m_ch.group(2).strip()
+        if part:
+            steps.append({"state": part, "label": part, "trigger": trigger})
+    return steps if len(steps) > 1 else []
+
+
 def evolutions(relations: List[Dict[str, str]]) -> List[Tuple[Tuple[str, str], List[Dict[str, str]]]]:
     history = {}  # type: Dict[Tuple[str, str], List[Dict[str, str]]]
     for relation in relations:
         history.setdefault((relation["source"], relation["target"]), []).append(relation)
-    return [(pair, rows) for pair, rows in history.items() if len(rows) > 1]
+    result = []  # type: List[Tuple[Tuple[str, str], List[Dict[str, str]]]]
+    for pair, rows in history.items():
+        if len(rows) > 1:
+            result.append((pair, rows))
+        elif rows:
+            inline_steps = _parse_inline_evolution(rows[0].get("evolution") or rows[0].get("state", ""))
+            if inline_steps:
+                result.append((pair, inline_steps))
+    return result
 
 
 def render_markdown(book: str, relations: List[Dict[str, str]], png_note: str) -> str:

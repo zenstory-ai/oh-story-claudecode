@@ -1471,6 +1471,8 @@ def main() -> int:
     test_subcommand_help_outputs_flags()
     test_mixed_headings_relation_col_and_onomatopoeia()
     test_locator_path_normalization_and_prose_stats_index_hint()
+    test_corpus_driven_long_analyze_fixes()
+    test_short_analyze_scripts_and_validator()
     print("OK: single-state long-analyze runtime regressions passed")
     return 0
 
@@ -1576,6 +1578,223 @@ def test_subcommand_help_outputs_flags() -> None:
     split_help = run(MANAGE, "split", "--help")
     assert split_help.returncode == 0, split_help.stderr
     assert "[--at CHAPTER]" in split_help.stdout, split_help.stdout
+
+
+def test_corpus_driven_long_analyze_fixes() -> None:
+    with tempfile.TemporaryDirectory(prefix="long-corpus-fixes-") as temporary:
+        area = Path(temporary)
+        # 1) build_chapter_index: prose starting with 第X章 ending in 。 must NOT split; real ！/？ titles MUST split
+        book = area / "切章测试"
+        (book / "原文").mkdir(parents=True)
+        src = book / "原文" / "原文.txt"
+        src.write_text(
+            "第1章 开局选道士！\n"
+            "他合上书叹道。\n"
+            "第一章还没看完呢。\n"
+            "正文继续。\n\n"
+            "第2章 他到底要干嘛？\n"
+            "第二章正文。\n",
+            encoding="utf-8",
+        )
+        res = run(INDEX, "--source", src, "--output", book / "chapter_index.csv", "--locator-path", "原文/原文.txt")
+        require(res.returncode == 0, f"建索引失败：{res.stdout}{res.stderr}")
+        idx = rows(book / "chapter_index.csv")
+        require(len(idx) == 2, f"正文句「第一章还没看完呢。」不应误切为章节：{idx}")
+        require(idx[0]["title"] == "开局选道士！" and idx[1]["title"] == "他到底要干嘛？", f"感叹/问号章名丢失：{idx}")
+
+        # 1b) build_chapter_index: author-note `番外：...。`, duplicate bare stub `第2章`, and fast-wear arc trailing-number fallback
+        edge_book = area / "长尾边界"
+        (edge_book / "原文").mkdir(parents=True)
+        edge_src = edge_book / "原文" / "原文.txt"
+        edge_src.write_text(
+            "第1章 空间新功能\n\n第2章\n\n正文第一段。\n番外：主要讲的是副cp。\n正文继续。\n\n"
+            "第2章 真正的第二章\n第二章正文。\n",
+            encoding="utf-8",
+        )
+        edge_res = run(INDEX, "--source", edge_src, "--output", edge_book / "chapter_index.csv", "--locator-path", "原文/原文.txt")
+        require(edge_res.returncode == 0, f"边界切章失败：{edge_res.stdout}{edge_res.stderr}")
+        edge_idx = rows(edge_book / "chapter_index.csv")
+        require(len(edge_idx) == 2 and all(r["status"] == "ok" for r in edge_idx),
+                f"重复裸章头与句号结尾番外说明不应误切：{edge_idx}")
+
+        arc_book = area / "快穿世界名"
+        (arc_book / "原文").mkdir(parents=True)
+        arc_src = arc_book / "原文" / "原文.txt"
+        arc_src.write_text(
+            "".join(f"偷室友照片网恋{n}\n" + "这是正文段落。\n" * 18 for n in (1, 2, 3, 4)),
+            encoding="utf-8",
+        )
+        arc_res = run(INDEX, "--source", arc_src, "--output", arc_book / "chapter_index.csv", "--locator-path", "原文/原文.txt")
+        require(arc_res.returncode == 0 and len(rows(arc_book / "chapter_index.csv")) == 4,
+                f"快穿无章号标题+后缀数字回退失败：{arc_res.stdout}{arc_res.stderr}")
+
+        # 2) commit preserves chapter title & digest accepts input-side field aliases
+        plan = json.loads(run(MANAGE, "plan", "--root", book).stdout)
+        model = area / "model.md"
+        model.write_text(compact_output(1, 2), encoding="utf-8")
+        c_res = run(
+            MANAGE, "commit", "--root", book, "--input", model,
+            "--batch-id", plan["batches"][0]["batch_id"],
+            "--range-sha256", plan["batches"][0]["range_sha256"],
+        )
+        require(c_res.returncode == 0, f"commit 失败：{c_res.stdout}{c_res.stderr}")
+        sum1 = (book / "章节" / "第1章_摘要.md").read_text(encoding="utf-8")
+        require("## 第1章 标题1" in sum1, f"摘要投影丢失章名：{sum1[:120]}")
+        dg = run(MANAGE, "digest", "--root", book, "--part", "chapters", "--fields", "关键行动,涉及人物")
+        require(dg.returncode == 0 and "关键事件：" in dg.stdout and "涉及：" in dg.stdout,
+                f"digest 别名兼容失败：{dg.stdout}{dg.stderr}")
+
+        # 3) prose-stats parity: multi-sentence dialogue, narration-only em-dash, bracket speech, POV, mid-chapter PS
+        ps_sample = area / "prose_parity.txt"
+        ps_sample.write_text(
+            "我推开门，冷笑说：“你以为你是谁？滚出去！别让我再看见你。”\n"
+            "“滚——！”他怒吼一声，“我早就受够你了！”\n"
+            "砰——！\n"
+            "【叮！系统已激活】\n"
+            "她和他在屋里争吵，我站在门边看着她，又看向他，我心里清楚她不会退让。\n"
+            "信尾写着一行小字。\n"
+            "PS：明日午时老地方见。\n"
+            "我收好信纸转身离开。\n"
+            "雨声敲打窗棂。\n"
+            "夜色渐深。\n"
+            "我回到住处锁上门。\n"
+            "灯光亮起。\n"
+            "一切才刚刚开始。\n",
+            encoding="utf-8",
+        )
+        ps = run(MANAGE, "prose-stats", "--file", ps_sample, "--format", "json")
+        require(ps.returncode == 0, f"prose-stats 失败：{ps.stdout}{ps.stderr}")
+        agg = json.loads(ps.stdout)["aggregate"]
+        require(agg["em_dash_per_10k"] == 0, f"对话与拟声破折号不应计入旁白破折号：{agg}")
+        require(agg["single_sentence_para_pct"] < 90, f"含多句对话的段落不应全判为单句成段：{agg}")
+        require(agg["pov_guess"] == "第一人称", f"第一人称观察段被误判为第三人称：{agg}")
+        require(agg["author_note_lines"] == 0, f"中段书信 PS 不应误判为作者有话说并截断正文：{agg}")
+
+        # 4) render_relation_chart supports new columns + single-row inline 演变轨迹
+        (book / "角色").mkdir(parents=True, exist_ok=True)
+        (book / "角色" / "角色关系.md").write_text(
+            "| 关系ID | 主体 → 客体 | 关系动作/类型 | 表面关系 | 真实关系 | 触发事件 | 双方得失 | 变化后状态 | 证据等级 | 证据 | 关系阵营 | 知情状态 | 演变轨迹 |\n"
+            "|---|---|---|---|---|---|---|---|---|---|---|---|---|\n"
+            "| R1 | 陆远 → 陈霜 | 师徒 | 敬重 | 互相防备 | 宗门大比 | 陆远胜 | 反目 | A | 第9章 | 死敌 | 单方知情信息差 | 第3章：信任 → 第9章：反目（宗门大比） |\n",
+            encoding="utf-8",
+        )
+        ch_res = run(CHART, "--root", book)
+        require(ch_res.returncode == 0, f"关系图生成失败：{ch_res.stdout}{ch_res.stderr}")
+        chart_md = (book / "人物关系图" / "人物关系图.md").read_text(encoding="utf-8")
+        require("信任" in chart_md and "反目" in chart_md and "没有记录到" not in chart_md,
+                f"单行演变轨迹未解析进关系演变图：{chart_md}")
+
+
+def test_short_analyze_scripts_and_validator() -> None:
+    short_scripts = ROOT / "skills" / "story-short-analyze" / "scripts"
+    measure = short_scripts / "measure-short-metrics.js"
+    validator = short_scripts / "validate-short-output.js"
+
+    with tempfile.TemporaryDirectory(prefix="short-corpus-fixes-") as temporary:
+        area = Path(temporary)
+        # 1) Colon chapter headings + hashtag preservation + GB18030
+        gb_file = area / "colon_gb.txt"
+        gb_text = (
+            "第一章：退婚现场\n"
+            "#豪门退婚热搜#冲上了榜一。\n"
+            "“你签字吧。”他甩出协议。\n\n"
+            "第二章：当众亮牌\n"
+            "我翻开股权书。\n"
+        )
+        gb_file.write_bytes(gb_text.encode("gb18030"))
+        m1 = json.loads(run(measure, "--json", gb_file).stdout)
+        require(m1["section_count"] == 2, f"第一章：标题未识别或 GB18030 解析失败：{m1}")
+        require(m1["paragraphs"]["count"] == 3 and m1["total_chars"] == 34, f"#话题# 行不应被当成 Markdown 标题吞掉：{m1}")
+        require(m1["sections"][-1]["cumulative_ratio"] == 1, f"末节累计占比应为 1：{m1['sections']}")
+
+        # 2) Mixed Ch1 + bare numeric 2..4
+        mixed = area / "mixed_ch1.txt"
+        mixed.write_text(
+            "第一章\n" + "我站在礼堂门口听见真相。\n" * 6 + "……\n" + "婚礼结束了。\n" * 10 +
+            "\n2\n" + "第二节正文。\n" * 10 +
+            "\n3\n" + "第三节正文。\n" * 10,
+            encoding="utf-8",
+        )
+        m2 = json.loads(run(measure, "--json", mixed).stdout)
+        require(m2["section_count"] == 3 and m2["lead"]["placement"] == "ch1-top-embedded",
+                f"第一章+裸数字2..3混排切分异常：{m2}")
+
+        # 3) Duplicate leading `1` separating embedded lead + dual-numbering paywall auto-detect
+        dup1 = area / "dup1.txt"
+        dup1.write_text(
+            "1\n我死后三年，家里才知道真相。\n……\n1\n正文第一节。\n2\n正文第二节。\n3\n正文第三节。\n",
+            encoding="utf-8",
+        )
+        m3 = json.loads(run(measure, "--json", dup1).stdout)
+        require(m3["section_count"] == 3 and m3["lead"]["placement"] == "ch1-top-embedded",
+                f"重复开头1导语未正确合并：{m3}")
+
+        dual = area / "dual_paywall.txt"
+        dual.write_text(
+            "###第1章 1\n导语内容在这里抛赌注。\n"
+            "1.\n第一小节正文内容。\n2.\n第二小节正文内容。\n3.\n第三小节正文内容。\n"
+            "###第2章 2\n"
+            "4.\n第四小节正文内容。\n5.\n第五小节正文内容。\n6.\n第六小节正文内容。\n",
+            encoding="utf-8",
+        )
+        m4 = json.loads(run(measure, "--json", dual).stdout)
+        require(m4["section_count"] == 6 and m4.get("detected_paywall_after_section") == 3,
+                f"双编号平台分章未提升内层节号或未识别付费界：{m4}")
+
+        # 4) validate-short-output.js pass & fail
+        help_res = run(validator, "--help")
+        require(help_res.returncode == 0 and "用法" in help_res.stdout, f"validator --help 失败：{help_res.stdout}")
+
+        good = area / "valid_short"
+        (good / "原文").mkdir(parents=True)
+        (good / "原文" / "原文.txt").write_text("1.\n正文。\n", encoding="utf-8")
+        (good / "拆文报告.md").write_text(
+            "### 故事核\n一句话\n### 结构划分\n表\n### 五维评估\n表\n### 可复用结构\n1. 手法\n",
+            encoding="utf-8",
+        )
+        (good / "情节节点.md").write_text(
+            "N1 **开局**：位置第1节\nN2 **卡点**：位置第2节\nN3 **清算**：位置第3节\n",
+            encoding="utf-8",
+        )
+        (good / "写作手法.md").write_text(
+            "#### 量化网感体检表\n| 指标 | 实测值 |\n#### 原文语感切片\n"
+            "**切片 1｜开门见山导语**\n> 原文一\n"
+            "**切片 2｜对话交锋**\n> 原文二\n"
+            "**切片 3｜高潮清算**\n> 原文三\n"
+            "#### 核心手法拆解\n| 维度 | 位置 |\n",
+            encoding="utf-8",
+        )
+        (good / "_meta.json").write_text(json.dumps({
+            "version": "2.1",
+            "word_count": 9500,
+            "genre_detected": "世情打脸",
+            "created_at": "2026-12-03T00:00:00Z",
+            "stages_completed": [2, 3, 4, 5, 6],
+            "last_stage_in_progress": None,
+            "structure_counts": {
+                "beats": 5, "hooks": 6, "setup_clues": 2,
+                "character_archetypes": 2, "reusable_structures": 2,
+                "reversal_type": "身份反转",
+            },
+            "voice_metrics": {
+                "median_para_chars": 20, "single_sentence_para_rate": 0.85,
+                "dialogue_ratio": 0.35, "first_dialogue_char": 80,
+                "hook_rate": 0.75, "ending_type": "明账清算",
+            },
+        }, ensure_ascii=False), encoding="utf-8")
+        v_ok = run(validator, "--json", good)
+        require(v_ok.returncode == 0 and json.loads(v_ok.stdout)["ok"] is True,
+                f"合规短篇拆文校验应通过：{v_ok.stdout}{v_ok.stderr}")
+
+        # Mutate _meta.json to invalid genre + missing voice_metrics -> must fail
+        bad_meta = json.loads((good / "_meta.json").read_text(encoding="utf-8"))
+        bad_meta["genre_detected"] = "不存在的题材"
+        del bad_meta["voice_metrics"]
+        (good / "_meta.json").write_text(json.dumps(bad_meta, ensure_ascii=False), encoding="utf-8")
+        v_bad = run(validator, "--json", good)
+        bad_payload = json.loads(v_bad.stdout)
+        require(v_bad.returncode == 1 and bad_payload["ok"] is False and len(bad_payload["errors"]) >= 2,
+                f"非法 _meta.json 必须拦阻：{v_bad.stdout}")
 
 
 if __name__ == "__main__":
