@@ -1650,10 +1650,13 @@ function recallEntityStateContext(project, chapter, outlineText, unitBlock) {
     sections.push(`关联/临近到期活跃伏笔（仅作埋收边界提醒，严禁提前泄密）：\n${fsLines.join('\n')}`);
   }
 
-  // 3. 在场角色关系（从 设定/关系.md 精准抽取命中行）
+  // 3. 在场角色关系（从 设定/关系.md 按本章细纲出场权重 + 当章变化节点精准排序，防多阵营群像下前排旧关系挤掉本章主力关系）
   if (inSceneNames.size > 0) {
     const relText = readText(path.join(project, '设定', '关系.md'));
     if (relText) {
+      const outlineCountMap = new Map(rankedCandidates.map((c) => [c.name, c.outlineHits || 0]));
+      const debutSet = new Set(rankedCandidates.filter((c) => c.isDebut).map((c) => c.name));
+      const chRe = new RegExp(`第\\s*0*${chapter}\\s*章`);
       const relHits = [];
       for (const { header, rows } of parseMarkdownTables(relText)) {
         if (header.length >= 4 && /角色/.test(header[0])) {
@@ -1662,8 +1665,15 @@ function recallEntityStateContext(project, chapter, outlineText, unitBlock) {
             const hitA = inSceneNames.has(r[0]);
             const hitB = inSceneNames.has(r[1]);
             if (hitA || hitB) {
+              const dual = hitA && hitB;
+              const weight =
+                Math.min(8, outlineCountMap.get(r[0]) || 0) +
+                Math.min(8, outlineCountMap.get(r[1]) || 0);
+              const chBonus = r[4] && chRe.test(r[4]) ? 12 : 0;
+              const debutBonus = (debutSet.has(r[0]) ? 3 : 0) + (debutSet.has(r[1]) ? 3 : 0);
               relHits.push({
-                score: (hitA ? 2 : 0) + (hitB ? 2 : 0),
+                dual,
+                score: (hitA ? 10 : 0) + (hitB ? 10 : 0) + weight + chBonus + debutBonus,
                 line: `- ${r[0]} ↔ ${r[1]}（${r[2]}）：${r[3]}${r[4] ? `｜变化：${r[4]}` : ''}`,
               });
             }
@@ -1671,20 +1681,23 @@ function recallEntityStateContext(project, chapter, outlineText, unitBlock) {
         } else if (header.length >= 3 && /关系方|主体/.test(header[0])) {
           for (const r of rows) {
             if (r.length < 3 || !r[0] || /^\{.*\}$/.test(r[0])) continue;
-            const hits = [...inSceneNames].filter((n) => r[0].includes(n)).length;
-            if (hits > 0) {
+            const matched = [...inSceneNames].filter((n) => r[0].includes(n));
+            if (matched.length > 0) {
+              const weight = matched.reduce((acc, n) => acc + Math.min(8, outlineCountMap.get(n) || 0), 0);
+              const chBonus = r.slice(1).some((c) => c && chRe.test(c)) ? 12 : 0;
               relHits.push({
-                score: hits * 2,
+                dual: matched.length >= 2,
+                score: matched.length * 10 + weight + chBonus,
                 line: `- ${r[0]}：${r.slice(1, 4).filter(Boolean).join('｜')}`,
               });
             }
           }
         }
       }
-      relHits.sort((a, b) => b.score - a.score);
+      relHits.sort((a, b) => Number(b.dual) - Number(a.dual) || b.score - a.score);
       if (relHits.length) {
-        const dualHits = relHits.filter((x) => x.score >= 4);
-        const chosen = (dualHits.length ? dualHits : relHits).slice(0, 3);
+        const dualHits = relHits.filter((x) => x.dual);
+        const chosen = (dualHits.length ? dualHits : relHits).slice(0, 4);
         const picked = chosen.map((x) => trimCap(x.line, 110));
         stats.relations = picked.length;
         sections.push(`在场角色关系（设定/关系.md）：\n${picked.join('\n')}`);

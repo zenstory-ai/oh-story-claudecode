@@ -388,7 +388,12 @@ function buildPlanPayload(primary, secondaries, projectGenrePack) {
       };
 
   const sections = {
-    story_core: compactLines(extractSection(report, /^故事核/), 10, 560),
+    story_core: [
+      compactLines(extractSection(report, /^故事核/), 8, 360),
+      compactLines(extractSection(report, /^核心梗与八二微创新/), 6, 260),
+    ]
+      .filter(Boolean)
+      .join('\n'),
     five_beats: compactLines(extractSection(report, /^结构划分/), 8, 420),
     burst_and_paywall: [
       compactLines(extractSection(report, /^B\.\s*爆点分析|^爆点分析/), 8, 320),
@@ -396,13 +401,13 @@ function buildPlanPayload(primary, secondaries, projectGenrePack) {
     ]
       .filter(Boolean)
       .join('\n'),
-    reversal: compactLines(extractSection(report, /^A\.\s*反转分析|^反转分析/), 8, 280),
+    reversal: compactLines(extractSection(report, /^A\.\s*反转分析|^反转分析|^情感曲线与反转/), 8, 280),
     characters: compactLines(extractSection(report, /^A\.\s*人物分析|^人物分析/), 10, 360),
     main_structure: compactLines(extractSection(report, /^主结构/), 6, 260),
     reusable_structures: compactLines(extractSection(report, /^可复用结构/), 5, 320),
     pitfalls: [
       compactLines(extractSection(craft, /^避坑提醒/), 4, 200),
-      compactLines(extractSection(report, /^源文短板/), 4, 200),
+      compactLines(extractSection(report, /^(?:源文短板|不建议模仿)/), 4, 220),
     ]
       .filter(Boolean)
       .join('\n'),
@@ -451,7 +456,7 @@ function buildDraftPayload(primary, stage, projectGenrePack) {
 
   const pitfalls =
     compactLines(extractSection(craft, /^避坑提醒/), 4, 220) ||
-    compactLines(extractSection(report, /^源文短板/), 3, 200);
+    compactLines(extractSection(report, /^(?:源文短板|不建议模仿)/), 3, 220);
 
   return {
     benchmark: primary.name,
@@ -487,7 +492,13 @@ function buildStateCheck(projectDir) {
       const m = /^[-*+]\s*([^：:\n（(]{2,8})(?:[（(][^）)]*[）)])?[：:]/.exec(line.trim());
       if (m) {
         const name = m[1].replace(/\*\*/g, '').trim();
-        if (name && !/^(关系|主角|反派|配角|围观|帮凶)$/.test(name) && !declaredChars.includes(name)) {
+        if (
+          name &&
+          !/^(?:关系|主角|反派|配角|围观|帮凶|关键道具|关键物证|核心物件|核心道具|核心信物|关键信物|核心器物|题材|视角|卖点|主题|主线|节奏|情绪|平台|字数|篇幅|金手指)$/.test(
+            name
+          ) &&
+          !declaredChars.includes(name)
+        ) {
           declaredChars.push(name);
         }
       }
@@ -511,13 +522,13 @@ function buildStateCheck(projectDir) {
   if (cur.lines.some((l) => l.trim())) sections.push(cur);
 
   const moneyRe =
-    /\d+(?:\.\d+)?\s*(?:[万亿千百]?\s*(?:元|块|两|文|贯)|万|亿|亩|平米|平方米|平|%)|百分之[一二三四五六七八九十百零\d]+|[一二两三四五六七八九十百零]+(?:[千百十][一二两三四五六七八九十百零]*)*[万亿](?:元|块|两|贯)?|[一二两三四五六七八九]+千(?![一二两三四五六七八九十百零]*[万亿])(?:元|块|两|贯)?|(?:[一二两三四五六七八九十百千零]+[百十][一二两三四五六七八九十零]*|[三四五六七八九十]+)(?:元|块|两|贯)|(?:一|二|两)(?:元|两银|两金)/g;
+    /\d+(?:\.\d+)?\s*(?:[万亿千百]?\s*(?:元|块|两|文|贯)|万|亿|亩|平米|平方米|平|%)|百分之[一二三四五六七八九十百零\d]+|[一二两三四五六七八九十百零]+(?:[千百十][一二两三四五六七八九十百零]*)*[万亿](?:[零〇]?[一二两三四五六七八九十百千零〇]+)*(?:元|块|两|贯)?|[一二两三四五六七八九]+千(?:[零〇]?[一二两三四五六七八九]+[百十]?[一二两三四五六七八九]?)*(?![一二两三四五六七八九十百零]*[万亿])(?:元|块|两|贯)?|(?:[一二两三四五六七八九十百千零]+[百十][一二两三四五六七八九十零]*|[三四五六七八九十]+)(?:元|块|两|贯)|(?:一|二|两)(?:元|两银|两金)/g;
   const timeRe =
-    /(?:\d+月\d+日|\d+点(?:\d+分)?|第?[一二三四五六七八九十百\d]+(?:天|日|周年|周|个月|年|晚|夜)[前后]?|半(?:个月|年)[前后]?|次日|隔天|前世|今生)/g;
+    /(?:\d+月\d+日|\d+点(?:\d+分)?|(?:正|冬|腊|十[一二]?|[一二三四五六七八九])月(?:[初十廿卅][一二三四五六七八九十]?|[一二三四五六七八九十]{1,2}[日号夜]?)|第?[一二三四五六七八九十百\d]+(?:天|日|周年|周(?![老夫太先小女阿叔伯姑姨总哥姐弟妹氏某家宅府])|个月|年|晚|夜)[前后]?|半(?:个月|年)[前后]?|次日|隔天|前世|今生)/g;
   const objectRe =
-    /[^他她我你这那把将着了的与和及或被让给从在到往向用拿捧攥看找翻拍放塞装收留扔丢撕砸烧戴递交，。、！？；：“”"'（）()\s]{0,3}(?:木尺|婚戒|戒指|钥匙|笔记|病历|诊断书|起诉状|传票|U\s*盘|录音|照片|合照|监控|玉佩|信物|账本|遗嘱|护照|房产证|日记|锦盒|印章|护腕|底稿|图纸|手镯|项链|药瓶|支票|存折|存单|户口本|令牌|密信|契约|协议|发簪|耳环|手表|怀表|保温杯|门禁卡|行李箱|工具箱)/g;
+    /[^他她我你这那把将着了的与和及或被让给从在到往向用拿捧攥看找翻拍放塞装收留扔丢撕砸烧戴递交，。、！？；：“”"'「」『』（）()\s]{0,3}(?:木尺|婚戒|戒指|钥匙|笔记|病历|诊断书|起诉状|传票|U\s*盘|录音|照片|合照|监控|玉佩|信物|账本|遗嘱|护照|房产证|日记|锦盒|印章|护腕|底稿|图纸|手镯|项链|药瓶|支票|存折|存单|户口本|令牌|密信|契约|协议|发簪|耳环|手表|怀表|保温杯|门禁卡|行李箱|工具箱)/g;
   const actionTagRe =
-    /(装进|收进|带走|搬空|搬走|清空|没带走|留下|留在|扔掉|扔进|丢掉|撕掉|撕了|砸碎|烧掉|交出|递给|递来|捧着|翻出|翻了|攥着|戴着|搁在|放进|塞进|拍在)/;
+    /(装进|收进|收回|抽回|带走|搬空|搬走|清空|没带走|留下|留在|扔掉|扔进|丢掉|丢进|撕掉|撕了|砸碎|砸烂|碎裂|烧掉|烧毁|烧成|焚毁|焚烧|化灰|交出|递给|递来|递出|拍出|拍在|捧着|翻出|翻了|翻开|拆开|揭开|抖开|铺开|展开|剥离|按印|探进|呈上|扫入|锁进|锁入|锁回|插进|扣上|攥着|戴着|搁在|放进|塞进)/;
   const stripObjLead = (raw) =>
     raw
       .replace(
@@ -528,11 +539,16 @@ function buildStateCheck(projectDir) {
 
   // 提取 设定.md 中显式声明的关键道具/关键物证（跨题材兼容悬疑微物证与自定义道具）
   const declaredProps = [];
-  for (const m of settings.matchAll(/^[-*+]?\s*\*{0,2}(?:关键道具|关键物证|核心物件|核心道具)\*{0,2}[：:]\s*(.+)$/gm)) {
-    for (const rawItem of m[1].split(/[、,，/｜|；;]+/)) {
-      const item = rawItem.replace(/[（(][^）)]*[）)]/g, '').replace(/[`「」『』“”"']/g, '').trim();
-      if (item.length >= 2 && item.length <= 10 && !declaredProps.includes(item)) {
-        declaredProps.push(item);
+  for (const m of settings.matchAll(/^[-*+]?\s*\*{0,2}(?:关键道具|关键物证|核心物件|核心道具|核心信物|关键信物)\*{0,2}[：:]\s*(.+)$/gm)) {
+    const cleanedLine = m[1].replace(/[（(][^）)]*[）)]/g, '');
+    for (const rawItem of cleanedLine.split(/[、,，/｜|；;]+/)) {
+      const item = rawItem.replace(/[`「」『』“”"']/g, '').trim();
+      if (item.length >= 2 && item.length <= 14 && !declaredProps.some((x) => x.label === item)) {
+        const escaped = item
+          .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+          .replace(/([A-Za-z0-9])\s*(?=[\u4e00-\u9fff])/g, '$1\\s*')
+          .replace(/([\u4e00-\u9fff])\s*(?=[A-Za-z0-9])/g, '$1\\s*');
+        declaredProps.push({ label: item, re: new RegExp(escaped, 'g') });
       }
     }
   }
@@ -547,14 +563,14 @@ function buildStateCheck(projectDir) {
         return count > 0 ? `${n}(${count})` : null;
       })
       .filter(Boolean);
-    const amounts = [...new Set((text.match(moneyRe) || []).map((s) => s.trim()))].slice(0, 8);
-    const times = [...new Set((text.match(timeRe) || []).map((s) => s.trim()))].slice(0, 8);
+    const amounts = [...new Set((text.match(moneyRe) || []).map((s) => s.trim()))].slice(0, 16);
+    const times = [...new Set((text.match(timeRe) || []).map((s) => s.trim()).filter((s) => s !== '四周'))].slice(0, 12);
 
     // 追踪关键道具/证物在本节的持有与处置动作（跨节防瞬移/吃书）
     const secProps = new Map();
     const recordProp = (norm, line, idx, len) => {
-      let winStart = Math.max(0, idx - 14);
-      let winEnd = Math.min(line.length, idx + len + 14);
+      let winStart = Math.max(0, idx - 22);
+      let winEnd = Math.min(line.length, idx + len + 22);
       for (let k = idx - 1; k >= winStart; k -= 1) {
         if (/[，。！？；]/.test(line[k])) {
           winStart = k + 1;
@@ -576,14 +592,20 @@ function buildStateCheck(projectDir) {
     for (const rawLine of sec.lines) {
       const line = rawLine.trim();
       if (!line) continue;
+      const declaredSpans = [];
       for (const dp of declaredProps) {
-        const pos = line.indexOf(dp);
-        if (pos >= 0) recordProp(dp, line, pos, dp.length);
+        for (const dm of line.matchAll(dp.re)) {
+          recordProp(dp.label, line, dm.index, dm[0].length);
+          declaredSpans.push([dm.index, dm.index + dm[0].length]);
+        }
       }
       for (const m of line.matchAll(objectRe)) {
+        const mStart = m.index;
+        const mEnd = m.index + m[0].length;
+        if (declaredSpans.some(([s, e]) => mStart < e && mEnd > s)) continue;
         const norm = stripObjLead(m[0]);
         if (norm.length < 2 || /^(?:手机|合同|协议)$/.test(norm)) continue;
-        recordProp(norm, line, m.index, m[0].length);
+        recordProp(norm, line, mStart, m[0].length);
       }
     }
     for (const [prop, tag] of secProps.entries()) {
@@ -602,12 +624,21 @@ function buildStateCheck(projectDir) {
     };
   });
 
-  // 合并后缀包含的同源道具（如「金丝楠木尺」与「楠木尺」归并），按小节先后排序且每节只保留最强动作标签
+  // 合并后缀包含的同源道具（显式声明道具优先保原名，不被 objectRe 截断残片吞并）
+  const declaredSet = new Set(declaredProps.map((x) => x.label));
   const rawProps = [...propOccurrences.entries()].sort((a, b) => a[0].length - b[0].length);
   const mergedProps = new Map();
   for (const [name, bySec] of rawProps) {
-    const shorter = rawProps.find(([other]) => other !== name && other.length >= 2 && name.endsWith(other));
-    const key = shorter ? shorter[0] : name;
+    let key = name;
+    if (!declaredSet.has(name)) {
+      const declaredParent = [...declaredSet].find((d) => d !== name && d.endsWith(name));
+      if (declaredParent) {
+        key = declaredParent;
+      } else {
+        const shorter = rawProps.find(([other]) => other !== name && other.length >= 2 && name.endsWith(other));
+        if (shorter) key = shorter[0];
+      }
+    }
     if (!mergedProps.has(key)) mergedProps.set(key, new Map());
     const target = mergedProps.get(key);
     for (const [secIdx, info] of bySec.entries()) {

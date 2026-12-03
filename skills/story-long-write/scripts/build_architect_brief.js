@@ -467,6 +467,7 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
   if (!primary) return null;
   const secondaries = findSecondaryBenchmarkDirs(project, 2);
   const blocks = [];
+  const pinnedTailBlocks = [];
   const reportText = readText(path.join(primary.dir, '拆文报告.md')) || '';
   const cleanOne = (l) => l.replace(/^[-*+\d.)、\s]+/, '').replace(/\*\*/g, '').replace(/[；。;]+$/, '').trim();
   const avoidLines = cleanBulletLines(extractMarkdownSection(reportText, /^不建议模仿/), 3).map(cleanOne).filter(Boolean);
@@ -553,16 +554,16 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
       }
     }
     if (avoidLines.length) {
-      blocks.push(`### 不建议模仿\n- ${trimCap(avoidLines.join('；'), 200)}`);
+      pinnedTailBlocks.push(`### 不建议模仿\n- ${trimCap(avoidLines.join('；'), 200)}`);
     }
     if (secondaries.length) {
-      blocks.push(
+      pinnedTailBlocks.push(
         `### 副对标参考方向（不读副对标文风）\n${secondaries
           .map((s) => `- 「${s.name}」（${s.strength}）：${s.usage || '局部结构参考'}`)
           .join('\n')}`
       );
     }
-    blocks.push(
+    pinnedTailBlocks.push(
       '### 核心梗微创新指令\n- 保留同题材八成情绪基本盘与读者期待，两成微创新切口、全部人设/专名/金手指形态与桥段必须重造。'
     );
   } else if (task === 'volume') {
@@ -599,10 +600,17 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
       if (emHeaders.length) lines.push(`- 可复用模块卡：${emHeaders.join('；')}`);
       blocks.push(`### 读者需求与情绪模块索引（剧情/情绪模块.md）\n${lines.join('\n')}`);
     }
-    if (avoidLines.length) {
-      blocks.push(`### 不建议模仿\n- ${trimCap(avoidLines.join('；'), 200)}`);
+    if (secondaries.length) {
+      pinnedTailBlocks.push(
+        `### 副对标参考方向（不读副对标文风）\n${secondaries
+          .map((s) => `- 「${s.name}」（${s.strength}）：${s.usage || '局部结构参考'}`)
+          .join('\n')}`
+      );
     }
-    blocks.push(
+    if (avoidLines.length) {
+      pinnedTailBlocks.push(`### 不建议模仿\n- ${trimCap(avoidLines.join('；'), 200)}`);
+    }
+    pinnedTailBlocks.push(
       '### 剧情链编排与适应性改编预检\n' +
         '- ① 标【强关联不可拆】的剧情链须整链按序排入，不得拆散导致因果断链；\n' +
         '- ② 核对结局净影响与本卷刻度（禁提前烧光后期宿敌/真相/上限）；\n' +
@@ -661,20 +669,25 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
     }
     const secHints = extractSecondaryBenchmarkHints(project, first, queryHint);
     if (secHints) {
-      blocks.push(`### 副对标局部功能位\n${secHints}`);
+      pinnedTailBlocks.push(`### 副对标局部功能位\n${secHints}`);
     }
     if (avoidLines.length) {
-      blocks.push(`### 不建议模仿\n- ${trimCap(avoidLines.join('；'), 180)}`);
+      pinnedTailBlocks.push(`### 不建议模仿\n- ${trimCap(avoidLines.join('；'), 180)}`);
     }
-    blocks.push(
+    pinnedTailBlocks.push(
       '### 适应性改编检查\n- 借鉴上述模块前必查：① 影响程度是否匹配当前章位；② 出场角色/阵营是否与本书设定冲突；③ 场景与道具是否彻底替换，严禁照抄原书专名与事件顺序。'
     );
   }
 
-  if (!blocks.length) return null;
+  if (!blocks.length && !pinnedTailBlocks.length) return null;
+  const tailText = pinnedTailBlocks.join('\n\n');
+  const maxTotal = 2500;
+  const primaryBudget = tailText ? Math.max(900, maxTotal - tailText.length - 2) : maxTotal;
+  const primaryText = blocks.length ? trimCap(blocks.join('\n\n'), primaryBudget) : '';
+  const combined = [primaryText, tailText].filter(Boolean).join('\n\n');
   return {
     name: primary.name,
-    text: trimCap(blocks.join('\n\n'), 2200),
+    text: combined,
   };
 }
 

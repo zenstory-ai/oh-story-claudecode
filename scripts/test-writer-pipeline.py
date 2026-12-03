@@ -2521,6 +2521,75 @@ console.log('V5_SLICE_UNIT_OK');
         self.assertIn('不建议模仿：切忌开篇堆叠过长背景', r_wp30.stdout)
         self.assertNotIn('切忌开篇堆叠过长背景**', r_wp30.stdout)
 
+        # 回归：30 章超长主对标 + 副对标并存时，pinnedTailBlocks 预留预算，world/volume/outline 三阶段绝不截断
+        #       副对标参考方向 / 副对标局部功能位 / 不建议模仿 / 适应性改编检查，且绝不读副对标文风
+        sec_bench = '公堂算账副对标'
+        (self.book / '对标' / sec_bench / '剧情').mkdir(parents=True, exist_ok=True)
+        (self.book / '对标' / sec_bench / '文风.md').write_text(
+            '# 副对标文风\n严禁泄漏的副对标专属文风毒丸句子。\n', encoding='utf-8'
+        )
+        (self.book / '对标' / sec_bench / '剧情' / '情绪模块.md').write_text(
+            '# 情绪模块\n### EM-001 公堂对质翻盘\n- **想看**：当堂算账打脸官商。\n- **情绪链**：压迫→亮账→反杀。\n',
+            encoding='utf-8',
+        )
+        (self.book / '设定' / '题材定位.md').write_text(
+            '# 题材定位\n- 题材类型：历史架空权谋\n- 目标读者：男频\n- 主对标书：全层正文对标\n\n'
+            '## 对标登记\n| 书名 | 强度 | 用途 |\n|---|---|---|\n'
+            f'| {bench} | 主对标 | 全局节奏与文风 |\n'
+            f'| {sec_bench} | 副对标 | 局部公堂对质算账（不读副对标文风） |\n',
+            encoding='utf-8',
+        )
+        # 故意把主对标 故事线.md 撑得很长（>2400 字），验证副对标与尾块不被 trimCap 截断
+        (self.book / '对标' / bench / '剧情' / '故事线.md').write_text(
+            '# 故事线\n\n## 宏观骨架\n| 维度 | 内容 |\n|---|---|\n'
+            + ''.join(f'| 维度{k} | {"高密度三十章主对标宏观内容铺垫" * 18} |\n' for k in range(1, 7)),
+            encoding='utf-8',
+        )
+        for task, extra_args, must_have in [
+            ('world', [], ['副对标参考方向（不读副对标文风）', sec_bench, '核心梗微创新指令']),
+            ('volume', [], ['副对标参考方向（不读副对标文风）', sec_bench, '剧情链编排与适应性改编预检']),
+            ('outline', ['--chapters', '1-3'], ['副对标局部功能位', sec_bench, '适应性改编检查']),
+        ]:
+            r_dual = subprocess.run(
+                [NODE, str(SCRIPTS / 'build_architect_brief.js'), '--project', str(self.book), '--task', task, *extra_args],
+                capture_output=True, encoding='utf-8',
+            )
+            self.assertEqual(r_dual.returncode, 0, r_dual.stderr)
+            dual_text = Path(json.loads(r_dual.stdout)['brief']).read_text(encoding='utf-8')
+            for needle in must_have:
+                self.assertIn(needle, dual_text, f'{task} missing {needle}')
+            self.assertNotIn('严禁泄漏的副对标专属文风毒丸句子', dual_text)
+        r_wp_dual = self.run_builder(1)
+        self.assertEqual(r_wp_dual.returncode, 0, r_wp_dual.stderr)
+        self.assertIn(f'副对标「{sec_bench}」', r_wp_dual.stdout)
+        self.assertNotIn('严禁泄漏的副对标专属文风毒丸句子', r_wp_dual.stdout)
+
+        # 回归：高密多阵营群像下，设定/关系.md 按当章变化节点 + 本章细纲出场权重排序，防前排旧关系挤掉本章核心关系
+        (self.book / '设定' / '关系.md').write_text(
+            '# 角色关系图\n\n## 关系总览\n| 角色 A | 角色 B | 关系类型 | 当前状态 | 变化节点 |\n|---|---|---|---|---|\n'
+            '| 沈清河 | 旁观甲 | 旧识 | 平淡 | 第1章：路过 |\n'
+            '| 沈清河 | 旁观乙 | 旧识 | 平淡 | 第1章：路过 |\n'
+            '| 沈清河 | 旁观丙 | 旧识 | 平淡 | 第1章：路过 |\n'
+            '| 沈清河 | 旁观丁 | 旧识 | 平淡 | 第1章：路过 |\n'
+            '| 沈清河 | 钱万贯 | 商战宿敌 | 截料对峙 | 第3章：公堂压价 |\n'
+            '| 沈清河 | 陆秉钧 | 军政合作 | 签发官契 | 第3章：公堂力挺 |\n',
+            encoding='utf-8',
+        )
+        for nm in ['旁观甲', '旁观乙', '旁观丙', '旁观丁', '钱万贯', '陆秉钧']:
+            (self.book / '设定' / '角色' / f'{nm}.md').write_text(f'姓名：{nm}\n角色定位：群像角色\n说话风格：简明。\n', encoding='utf-8')
+        (self.book / '大纲' / '细纲_第003章.md').write_text(
+            '### 第 3 章：公堂对质\n- 字数目标：2300 字\n- 目标情绪：压迫→反杀\n- 主角目标/关键选择：借陆秉钧压服钱万贯\n'
+            '- 场景：沈清河在公堂与钱万贯对质，陆秉钧拍案力挺沈清河压制钱万贯；旁观甲、旁观乙、旁观丙、旁观丁均在院外。\n',
+            encoding='utf-8',
+        )
+        r_rel3 = subprocess.run(
+            [NODE, str(SCRIPTS / 'build_writer_prompt.js'), '--project', str(self.book), '--chapter', '3', '--allow-gap'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_rel3.returncode, 0, r_rel3.stderr)
+        self.assertIn('沈清河 ↔ 钱万贯', r_rel3.stdout)
+        self.assertIn('沈清河 ↔ 陆秉钧', r_rel3.stdout)
+
     def test_short_benchmark_recall_and_batch_state_check_and_no_examples(self):
         # 短篇全链路：recall_short_benchmark.js (plan / opening / mid / climax / 跨题材过滤 / state-check) + slice-genre-pack --no-examples
         short_scripts = ROOT / 'skills/story-short-write/scripts'
@@ -2573,16 +2642,16 @@ console.log('V5_SLICE_UNIT_OK');
         )
         (short_dir / '设定.md').write_text(
             '## 短篇核心框架\n### 基本信息\n- 标题（暂定）：测试新短篇\n'
-            '- 关键物证：温水碗、门禁卡\n'
-            '### 人设速写\n- 林知微：清醒财务总监\n- 周牧野：偏心丈夫\n'
+            '- 关键物证：温水碗（第1节装包，第2节捧出）、门禁卡、07号铜尺（第2节拆开）、出资合伙协议\n'
+            '### 人设速写\n- 林知微：清醒财务总监\n- 周牧野：偏心丈夫\n- 关键道具：不应被识别成角色名\n'
             '### 参考的书\n| 书名 | 主要参考 / 顺带参考 | 同题材 / 不同题材 | 能学的写法 |\n|---|---|---|---|\n'
             '| 前夫跪求复婚那天 | 主要参考 | 同题材 | 节奏与语感 |\n'
             '## 构思要点\n- 题材：追妻火葬场\n',
             encoding='utf-8',
         )
         (short_dir / '正文.md').write_text(
-            '###1.\n结婚七周年当天，他一贯温和地劝林知微千万别闹，要她签下四千八百万和百分之四十股权担保，她把青玉佩、红皮 U 盘和温水碗装进帆布袋，手里还捏着一块木料与二两茶叶。\n\n'
-            '###2.\n三天后律师函送到，林知微把300万银行流水拍在周牧野面前，掏出红皮 U 盘，他却捧着那枚青玉佩和温水碗求饶。\n',
+            '###1.\n结婚七周年当天，十月十五周老夫人扫了一眼四周，他一贯温和地劝林知微千万别闹，要她签下四千八百万、一万二千两、八千四百两和百分之四十股权担保，她把青玉佩、红皮 U 盘、温水碗和出资合伙协议装进帆布袋，又把07 号铜尺锁进铁匣，手里还捏着一块木料与二两茶叶，嘴里只提「协议」二字。\n\n'
+            '###2.\n三天后律师函送到，林知微把300万银行流水和出资合伙协议拍在周牧野面前，掏出红皮 U 盘，抖开07号铜尺验印，他却捧着那枚青玉佩和温水碗求饶。\n',
             encoding='utf-8',
         )
 
@@ -2652,19 +2721,61 @@ console.log('V5_SLICE_UNIT_OK');
         self.assertTrue(sc['has_body'])
         self.assertEqual(sc['section_count'], 2)
         self.assertIn('林知微(1)', sc['sections'][0]['declared_names'])
+        self.assertFalse(any(n.startswith('关键道具') for n in sc['sections'][0]['declared_names']), sc['sections'][0]['declared_names'])
         self.assertIn('四千八百万', sc['sections'][0]['amounts'])
+        self.assertIn('一万二千两', sc['sections'][0]['amounts'])
+        self.assertIn('八千四百两', sc['sections'][0]['amounts'])
         self.assertNotIn('四千', sc['sections'][0]['amounts'])
+        self.assertNotIn('一万', sc['sections'][0]['amounts'])
+        self.assertNotIn('八千', sc['sections'][0]['amounts'])
         self.assertIn('百分之四十', sc['sections'][0]['amounts'])
         self.assertNotIn('一贯', sc['sections'][0]['amounts'])
         self.assertNotIn('一块', sc['sections'][0]['amounts'])
         self.assertNotIn('千万', sc['sections'][0]['amounts'])
         self.assertNotIn('二两', sc['sections'][0]['amounts'])
         self.assertIn('七周年', sc['sections'][0]['times'])
+        self.assertIn('十月十五', sc['sections'][0]['times'])
+        self.assertNotIn('十五周', sc['sections'][0]['times'])
+        self.assertNotIn('四周', sc['sections'][0]['times'])
         self.assertIn('300万', sc['sections'][1]['amounts'])
         self.assertIn('三天后', sc['sections'][1]['times'])
         self.assertTrue(any(p['item'] == '青玉佩' and '###1.(装进)' in p['traces'] and '###2.(捧着)' in p['traces'] for p in sc['prop_ledger']), sc['prop_ledger'])
         self.assertTrue(any(p['item'] == '温水碗' and '###1.(装进)' in p['traces'] and '###2.(捧着)' in p['traces'] for p in sc['prop_ledger']), sc['prop_ledger'])
+        self.assertTrue(any(p['item'] == '07号铜尺' and '###1.(锁进)' in p['traces'] and '###2.(抖开)' in p['traces'] for p in sc['prop_ledger']), sc['prop_ledger'])
+        self.assertTrue(any(p['item'] == '出资合伙协议' and '###1.(装进)' in p['traces'] and '###2.(拍在)' in p['traces'] for p in sc['prop_ledger']), sc['prop_ledger'])
+        self.assertFalse(any(p['item'] == '资合伙协议' for p in sc['prop_ledger']), sc['prop_ledger'])
         self.assertTrue(any('U 盘' in p['item'] and len(p['traces']) == 2 for p in sc['prop_ledger']), sc['prop_ledger'])
+        self.assertFalse(any('「' in p['item'] for p in sc['prop_ledger']), sc['prop_ledger'])
+
+        # 5b) 拆文报告别名章节（情感曲线与反转分析 / 不建议模仿）在 plan 与 opening 均正常召回
+        (bench_dir / '拆文报告.md').write_text(
+            '# 拆文报告\n\n### 故事核\n一句话核心冲突。\n\n'
+            '### 情感曲线与反转分析\n- **整体曲线**：憋屈→银行翻账反转。\n\n'
+            '### 不建议模仿（实证硬伤避坑）\n1. **严禁算错核心账目**：分账必须严丝合缝。\n',
+            encoding='utf-8',
+        )
+        (bench_dir / '写作手法.md').write_text(
+            '# 写作手法\n\n#### 原文语感切片\n\n**切片 1｜导语**（位置：导语）\n> 开篇短句。\n',
+            encoding='utf-8',
+        )
+        (short_dir / '设定.md').write_text(
+            (short_dir / '设定.md').read_text(encoding='utf-8').replace('- 题材：悬疑', '- 题材：追妻火葬场'),
+            encoding='utf-8',
+        )
+        r_plan_alias = subprocess.run(
+            [NODE, str(short_scripts / 'recall_short_benchmark.js'), '--stage', 'plan', '--project', str(short_dir), '--json'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_plan_alias.returncode, 0, r_plan_alias.stderr)
+        pa = json.loads(r_plan_alias.stdout)
+        self.assertIn('银行翻账反转', pa['sections']['reversal'])
+        self.assertIn('严禁算错核心账目', pa['sections']['pitfalls'])
+        r_open_alias = subprocess.run(
+            [NODE, str(short_scripts / 'recall_short_benchmark.js'), '--stage', 'opening', '--project', str(short_dir), '--json'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_open_alias.returncode, 0, r_open_alias.stderr)
+        self.assertIn('严禁算错核心账目', json.loads(r_open_alias.stdout)['pitfalls'])
 
         # 6) 设定.md「参考的书」显式写 无/不用 时，绝不自动抓 对标/ 或 拆文库/ 强行注入
         (short_dir / '设定.md').write_text(
