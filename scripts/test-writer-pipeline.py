@@ -3029,7 +3029,7 @@ console.log('V5_SLICE_UNIT_OK');
             encoding='utf-8',
         )
         (leg_short / '正文.md').write_text(
-            '1.\n程颂念出民法典第一千一百二十五条，赵秋兰和叶宁瞬间变色，账上三百万元流水全曝光。\n',
+            '1.\n周三晚上程颂念出民法典第一千一百二十五条，赵秋兰和叶宁瞬间变色，账上三百万元、一点五亿授信、一点四四亿回购款与三点六万尾款流水全曝光。\n',
             encoding='utf-8',
         )
         r_ls_p2 = subprocess.run(
@@ -3048,7 +3048,14 @@ console.log('V5_SLICE_UNIT_OK');
         sc2 = json.loads(r_ls_sc.stdout)
         self.assertIn('赵秋兰(1)', sc2['sections'][0]['declared_names'])
         self.assertIn('叶宁(1)', sc2['sections'][0]['declared_names'])
+        self.assertIn('周三晚上', sc2['sections'][0]['times'])
+        self.assertNotIn('三晚', sc2['sections'][0]['times'])
         self.assertIn('三百万元', sc2['sections'][0]['amounts'])
+        self.assertIn('一点五亿', sc2['sections'][0]['amounts'])
+        self.assertIn('一点四四亿', sc2['sections'][0]['amounts'])
+        self.assertIn('三点六万', sc2['sections'][0]['amounts'])
+        self.assertNotIn('五亿', sc2['sections'][0]['amounts'])
+        self.assertNotIn('四四亿', sc2['sections'][0]['amounts'])
         self.assertFalse(any('一千一百二十五' in a for a in sc2['sections'][0]['amounts']), sc2['sections'][0]['amounts'])
 
 
