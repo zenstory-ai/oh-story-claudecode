@@ -1916,6 +1916,41 @@ def test_corpus_driven_long_analyze_fixes() -> None:
             f"托管库删除全部角色档案后必须路由 stage4 修复：{ins_char_gone}",
         )
 
+        # 12) Encoding & newline parity: UTF-8 LF vs UTF-8 BOM+CRLF vs GB18030+CRLF vs CR-only across build_chapter_index & prose-stats
+        enc_src = (
+            "第一章 寒夜起风\n\n"
+            "“你当真要走？”老人压低声音问。\n\n"
+            "陈墨没有回头，只把布包紧了紧，迈步跨进雪里。\n\n"
+            "第二章 孤灯旧账\n\n"
+            "客栈油灯昏黄，柜台上摊着半本泛黄的账册。\n\n"
+            "“三百两，一文不能少。”掌柜敲了敲算盘。\n"
+        )
+        enc_variants = {
+            "utf8_lf": enc_src.encode("utf-8"),
+            "utf8_bom_crlf": b"\xef\xbb\xbf" + enc_src.replace("\n", "\r\n").encode("utf-8"),
+            "gb18030_crlf": enc_src.replace("\n", "\r\n").encode("gb18030"),
+            "utf8_cr": enc_src.replace("\n", "\r").encode("utf-8"),
+        }
+        baseline_agg = None
+        for vname, raw_bytes in enc_variants.items():
+            vroot = Path(temporary) / f"enc_{vname}"
+            (vroot / "原文").mkdir(parents=True)
+            raw_path = vroot / "原文" / "原文.txt"
+            raw_path.write_bytes(raw_bytes)
+            idx_res = run(INDEX, "--source", raw_path, "--output", vroot / "chapter_index.csv", "--locator-path", "原文/原文.txt")
+            require(idx_res.returncode == 0 and json.loads(idx_res.stdout)["chapters"] == 2,
+                    f"{vname} 建索引失败：{idx_res.stdout}{idx_res.stderr}")
+            ps_root = run(MANAGE, "prose-stats", "--root", vroot, "--chapters", "1-2")
+            require(ps_root.returncode == 0, f"{vname} prose-stats --root 失败：{ps_root.stdout}{ps_root.stderr}")
+            agg = json.loads(ps_root.stdout)["aggregate"]
+            ps_file = run(MANAGE, "prose-stats", "--file", raw_path)
+            require(ps_file.returncode == 0 and json.loads(ps_file.stdout)["ok"] is True,
+                    f"{vname} prose-stats --file 失败：{ps_file.stdout}{ps_file.stderr}")
+            if baseline_agg is None:
+                baseline_agg = agg
+            else:
+                require(agg == baseline_agg, f"{vname} prose-stats 指标应与 UTF-8 LF 基线一致：{agg} vs {baseline_agg}")
+
 
 def test_short_analyze_scripts_and_validator() -> None:
     short_scripts = ROOT / "skills" / "story-short-analyze" / "scripts"

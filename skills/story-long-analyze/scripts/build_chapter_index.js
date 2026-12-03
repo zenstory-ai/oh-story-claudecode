@@ -114,7 +114,15 @@ function decodeSource(raw) {
 }
 
 function physicalLines(text) {
-  // Split on LF only so CSV line numbers agree with grep -n and editors.
+  // Split on LF when present so CSV line numbers agree with grep -n and editors;
+  // fall back to CR split only for legacy CR-only files containing zero LF.
+  if (!text.includes("\n") && text.includes("\r")) {
+    const crLines = text.split("\r");
+    if (crLines.length && crLines[crLines.length - 1] === "") {
+      crLines.pop();
+    }
+    return crLines;
+  }
   const lines = text.split("\n");
   if (lines.length && lines[lines.length - 1] === "") {
     lines.pop();

@@ -17,6 +17,8 @@ const {
   existsPath,
   atomicWrite,
   decodeUtf8Strict,
+  decodeSource,
+  physicalLines,
   parseCsvRows,
   parseStrictInt,
 } = require("./build_chapter_index.js");
@@ -1776,7 +1778,7 @@ function proseStatsCommand(args) {
     if (!isFile(targetPath)) {
       throw new RunError("file_not_found", String(targetPath));
     }
-    const rawText = normalized(decodeUtf8Strict(fs.readFileSync(targetPath)));
+    const rawText = normalized(decodeSource(fs.readFileSync(targetPath)));
     const cleaned = cleanSampleLines(rawText.split("\n"));
     const { paragraphs, authorNoteLines } = extractBodyParagraphs(cleaned, { stripTitle: false });
     const metrics = computeProseMetrics(paragraphs, authorNoteLines);
@@ -1809,8 +1811,8 @@ function proseStatsCommand(args) {
       if (!isFile(fullPath)) {
         throw new RunError("source_file_not_found", String(fullPath));
       }
-      const text = normalized(decodeUtf8Strict(fs.readFileSync(fullPath)));
-      fileLinesCache.set(fullPath, text.split("\n"));
+      const text = decodeSource(fs.readFileSync(fullPath));
+      fileLinesCache.set(fullPath, physicalLines(text));
     }
     return fileLinesCache.get(fullPath);
   };
