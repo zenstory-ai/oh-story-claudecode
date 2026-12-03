@@ -417,7 +417,7 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
   const secondaries = findSecondaryBenchmarkDirs(project, 2);
   const blocks = [];
   const reportText = readText(path.join(primary.dir, '拆文报告.md')) || '';
-  const cleanOne = (l) => l.replace(/^[-*+\d.)、\s]+/, '').replace(/[；。;]+$/, '').trim();
+  const cleanOne = (l) => l.replace(/^[-*+\d.)、\s]+/, '').replace(/\*\*/g, '').replace(/[；。;]+$/, '').trim();
   const avoidLines = cleanBulletLines(extractMarkdownSection(reportText, /^不建议模仿/), 3).map(cleanOne).filter(Boolean);
 
   if (task === 'world') {

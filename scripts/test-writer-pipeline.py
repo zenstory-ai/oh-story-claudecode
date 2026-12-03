@@ -2428,8 +2428,8 @@ console.log('V5_SLICE_UNIT_OK');
             encoding='utf-8',
         )
         (short_dir / '正文.md').write_text(
-            '###1.\n结婚第三年，周牧野要林知微签下300万担保协议。\n\n'
-            '###2.\n三天后律师函送到，林知微把300万银行流水拍在周牧野面前。\n',
+            '###1.\n结婚七周年当天，他一贯温和地要林知微签下三百二十万和百分之四十股权担保，她把青玉佩装进帆布袋，手里还捏着一块木料。\n\n'
+            '###2.\n三天后律师函送到，林知微把300万银行流水拍在周牧野面前，他却捧着那枚青玉佩求饶。\n',
             encoding='utf-8',
         )
 
@@ -2499,8 +2499,14 @@ console.log('V5_SLICE_UNIT_OK');
         self.assertTrue(sc['has_body'])
         self.assertEqual(sc['section_count'], 2)
         self.assertIn('林知微(1)', sc['sections'][0]['declared_names'])
-        self.assertIn('300万', sc['sections'][0]['amounts'])
+        self.assertIn('三百二十万', sc['sections'][0]['amounts'])
+        self.assertIn('百分之四十', sc['sections'][0]['amounts'])
+        self.assertNotIn('一贯', sc['sections'][0]['amounts'])
+        self.assertNotIn('一块', sc['sections'][0]['amounts'])
+        self.assertIn('七周年', sc['sections'][0]['times'])
+        self.assertIn('300万', sc['sections'][1]['amounts'])
         self.assertIn('三天后', sc['sections'][1]['times'])
+        self.assertTrue(any(p['item'] == '青玉佩' and '###1.(装进)' in p['traces'] and '###2.(捧着)' in p['traces'] for p in sc['prop_ledger']), sc['prop_ledger'])
 
         # 6) 设定.md「参考的书」显式写 无/不用 时，绝不自动抓 对标/ 或 拆文库/ 强行注入
         (short_dir / '设定.md').write_text(

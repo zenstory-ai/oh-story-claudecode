@@ -279,7 +279,7 @@ function compactLines(block, maxLines = 6, maxChars = 260) {
   const lines = block
     .split('\n')
     .map((l) => l.trim())
-    .filter((l) => l && !l.startsWith('<!--') && !/^\{.*\}$/.test(l))
+    .filter((l) => l && !l.startsWith('<!--') && !/^```/.test(l) && !/^\{.*\}$/.test(l))
     .slice(0, maxLines);
   return trimCap(lines.join('\n'), maxChars);
 }
@@ -388,7 +388,7 @@ function buildPlanPayload(primary, secondaries, projectGenrePack) {
       };
 
   const sections = {
-    story_core: compactLines(extractSection(report, /^故事核/), 8, 360),
+    story_core: compactLines(extractSection(report, /^故事核/), 10, 560),
     five_beats: compactLines(extractSection(report, /^结构划分/), 8, 420),
     burst_and_paywall: [
       compactLines(extractSection(report, /^B\.\s*爆点分析|^爆点分析/), 8, 320),
@@ -510,10 +510,24 @@ function buildStateCheck(projectDir) {
   }
   if (cur.lines.some((l) => l.trim())) sections.push(cur);
 
-  const moneyRe = /\d+(?:\.\d+)?\s*(?:万|亿|千|百|元|块|两|贯|亩|平|平米|平方米|%)|[一二两三四五六七八九十百千万亿]+(?:万|亿|千|百)?(?:元|块|两|贯)/g;
-  const timeRe = /(?:\d+月\d+日|\d+点(?:\d+分)?|第?[一二三四五六七八九十百\d]+(?:天|日|周|个月|年|晚|夜)[前后]?|半(?:个月|年)[前后]?|次日|隔天|前世|今生)/g;
+  const moneyRe =
+    /\d+(?:\.\d+)?\s*(?:[万亿千百]?\s*(?:元|块|两|文|贯)|万|亿|亩|平米|平方米|平|%)|百分之[一二三四五六七八九十百零\d]+|[一二两三四五六七八九十百千万亿零]+(?:万|亿)(?:元|块|两|贯)?|(?:[一二两三四五六七八九十百千零]+[百十][一二两三四五六七八九十零]*|[二两三四五六七八九十]+)(?:元|块|两|贯)|一(?:元|两银|两金)/g;
+  const timeRe =
+    /(?:\d+月\d+日|\d+点(?:\d+分)?|第?[一二三四五六七八九十百\d]+(?:天|日|周年|周|个月|年|晚|夜)[前后]?|半(?:个月|年)[前后]?|次日|隔天|前世|今生)/g;
+  const objectRe =
+    /[^他她我你这那把将着了的与和及或被让给从在到往向用拿捧攥看找翻拍放塞装收留扔丢撕砸烧戴递交，。、！？；：“”"'（）()\s]{0,3}(?:木尺|婚戒|戒指|钥匙|笔记|病历|诊断书|起诉状|传票|U盘|录音|照片|合照|监控|玉佩|信物|账本|遗嘱|护照|房产证|日记|锦盒|印章|护腕|底稿|图纸|手镯|项链|药瓶|支票|存折|存单|户口本|令牌|密信|契约|发簪|耳环|手表|怀表|行李箱|工具箱)/g;
+  const actionTagRe =
+    /(装进|收进|带走|搬空|搬走|清空|没带走|留下|留在|扔掉|扔进|丢掉|撕掉|撕了|砸碎|烧掉|交出|递给|递来|捧着|翻出|翻了|攥着|戴着|搁在|放进|塞进|拍在)/;
+  const stripObjLead = (raw) =>
+    raw
+      .replace(
+        /^(?:[一二两三四五六七八九十百千万\d]+[把份张本只枚块根条个些串箱]?|这|那|把|将|份|张|本|只|枚|块|根|条|个|些|我的|他的|她的|所有|全部|其余|原来|原本|留下|留着|带着|拿着|捧着|攥着|踩裂|泛黄|褪色|旧|新|定情|原始|那把|这把|那份|这份|那本|这本|那只|这只|那枚|这枚|那串|这串|带裂痕的|的)+/,
+        ''
+      )
+      .trim();
 
-  const sectionLedgers = sections.map((sec) => {
+  const propOccurrences = new Map();
+  const sectionLedgers = sections.map((sec, secIdx) => {
     const text = sec.lines.join('\n');
     const chars = Array.from(text).filter((ch) => !/\s/u.test(ch)).length;
     const names = declaredChars
@@ -524,6 +538,31 @@ function buildStateCheck(projectDir) {
       .filter(Boolean);
     const amounts = [...new Set((text.match(moneyRe) || []).map((s) => s.trim()))].slice(0, 8);
     const times = [...new Set((text.match(timeRe) || []).map((s) => s.trim()))].slice(0, 8);
+
+    // 追踪关键道具/证物在本节的持有与处置动作（跨节防瞬移/吃书）
+    const secProps = new Map();
+    for (const rawLine of sec.lines) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      for (const m of line.matchAll(objectRe)) {
+        const norm = stripObjLead(m[0]);
+        if (norm.length < 2 || /^(?:手机|合同|协议)$/.test(norm)) continue;
+        const winStart = Math.max(0, m.index - 8);
+        const winEnd = Math.min(line.length, m.index + m[0].length + 8);
+        const actM = actionTagRe.exec(line.slice(winStart, winEnd));
+        const tag = actM ? actM[1] : '提及';
+        if (!secProps.has(norm) || (secProps.get(norm) === '提及' && tag !== '提及')) {
+          secProps.set(norm, tag);
+        }
+      }
+    }
+    for (const [prop, tag] of secProps.entries()) {
+      if (!propOccurrences.has(prop)) propOccurrences.set(prop, new Map());
+      const bySec = propOccurrences.get(prop);
+      if (!bySec.has(secIdx) || (bySec.get(secIdx).tag === '提及' && tag !== '提及')) {
+        bySec.set(secIdx, { label: sec.label, tag });
+      }
+    }
     return {
       section: sec.label,
       chars,
@@ -532,6 +571,31 @@ function buildStateCheck(projectDir) {
       times,
     };
   });
+
+  // 合并后缀包含的同源道具（如「金丝楠木尺」与「楠木尺」归并），按小节先后排序且每节只保留最强动作标签
+  const rawProps = [...propOccurrences.entries()].sort((a, b) => a[0].length - b[0].length);
+  const mergedProps = new Map();
+  for (const [name, bySec] of rawProps) {
+    const shorter = rawProps.find(([other]) => other !== name && other.length >= 2 && name.endsWith(other));
+    const key = shorter ? shorter[0] : name;
+    if (!mergedProps.has(key)) mergedProps.set(key, new Map());
+    const target = mergedProps.get(key);
+    for (const [secIdx, info] of bySec.entries()) {
+      if (!target.has(secIdx) || (target.get(secIdx).tag === '提及' && info.tag !== '提及')) {
+        target.set(secIdx, info);
+      }
+    }
+  }
+  const propLedger = [...mergedProps.entries()]
+    .filter(([, bySec]) => bySec.size >= 2)
+    .sort((a, b) => b[1].size - a[1].size)
+    .slice(0, 10)
+    .map(([item, bySec]) => ({
+      item,
+      traces: [...bySec.entries()]
+        .sort((a, b) => a[0] - b[0])
+        .map(([, info]) => `${info.label}(${info.tag})`),
+    }));
 
   const totalChars = sectionLedgers.reduce((sum, s) => sum + s.chars, 0);
   return {
@@ -542,7 +606,8 @@ function buildStateCheck(projectDir) {
     section_count: sectionLedgers.length,
     declared_characters: declaredChars,
     sections: sectionLedgers,
-    checklist: '请对照上表核查：① 已出场人物姓氏/称呼是否前后一致；② 金额/占比/账单数字是否守恒；③ 时间跨度与昼夜/季节是否自洽；④ 关键证物去向是否闭环。',
+    prop_ledger: propLedger,
+    checklist: '请对照上表核查：① 已出场人物姓氏/称呼是否前后一致；② 金额/占比/账单数字是否守恒；③ 时间跨度与昼夜/季节是否自洽；④ 关键证物/道具跨节去向是否闭环（防前节带走/清空、后节凭空复现）。',
   };
 }
 
@@ -627,6 +692,12 @@ function renderStateCheckText(res) {
     lines.push(
       `| ${s.section} | ${s.chars} | ${s.declared_names.join('、') || '—'} | ${s.amounts.join('、') || '—'} | ${s.times.join('、') || '—'} |`
     );
+  }
+  if (Array.isArray(res.prop_ledger) && res.prop_ledger.length) {
+    lines.push('', '## 关键道具/证物跨节去向（防前节带走/清空、后节瞬移吃书）');
+    for (const p of res.prop_ledger) {
+      lines.push(`- **${p.item}**：${p.traces.join(' → ')}`);
+    }
   }
   lines.push('', `> ${res.checklist}`);
   return `${lines.join('\n')}\n`;
