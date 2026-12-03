@@ -2448,6 +2448,79 @@ console.log('V5_SLICE_UNIT_OK');
         self.assertIn('冷对白直切退婚逼契死局', out_alias_text)
         self.assertIn('沈青河夜访典当行拆穿假铜印', out_alias_text)
 
+        # 回归：30章多链标杆（变序表头 所属剧情链/不可拆分理由、合并列 表面/真实状态、表格型 金手指.md、
+        #       单元卡 核心冲突/不可逆结局影响 别名、拆文报告 不建议模仿 残余 ** 清理）
+        (self.book / '对标' / bench / '剧情' / 'README.md').write_text(
+            '# 剧情目录索引\n\n## 剧情链清单\n| 剧情链ID | 链名 | 包含单元（顺序） | 章节范围 | 不可拆分理由 |\n|---|---|---|---|---|\n'
+            '| PC-01 | 水闸旧锁链 | 滴泥铜锁 → 北闸沉箱 | Ch1–5 | 首尾因果闭环不可拆离 |\n\n'
+            '## 剧情单元清单\n| 单元文件 | 所属剧情链 | 章节范围 | 单元定位 | 核心冲突 | 主导情绪链 | 结局状态 |\n'
+            '|---|---|---|---|---|---|---|\n'
+            '| [滴泥铜锁.md](滴泥铜锁.md) | PC-01 | Ch1–3 | 开篇首案 | 强切铜锁引异象与改孔反转 | 悬→骇→爽 | 已闭合 |\n',
+            encoding='utf-8',
+        )
+        (self.book / '对标' / bench / '剧情' / '滴泥铜锁.md').write_text(
+            '# 滴泥铜锁\n\n| 项目 | 内容 |\n|---|---|\n'
+            '| 单元定位 | 开篇破戒与痕检首案（所属剧情链：PC-01） |\n'
+            '| 核心冲突 | 雇主破戒切锁引出封棺灰与电钻改孔铁证 |\n'
+            '| 情绪起伏曲线 | 冷雨对峙→假底塌陷→物理痕检翻盘 |\n'
+            '| 不可逆结局影响 | 锁匠与冷面刑警初步结盟并牵出十年前沉船案 |\n'
+            '| 可复用结构亮点 | 先立合理假底再靠实物证据一击砸碎 |\n',
+            encoding='utf-8',
+        )
+        (self.book / '对标' / bench / '角色').mkdir(parents=True, exist_ok=True)
+        (self.book / '对标' / bench / '角色' / '角色关系.md').write_text(
+            '# 角色关系演变表\n\n'
+            '| 关系ID | 主体 → 客体 | 关系类型 | 关系阵营 | 知情状态 | 章节阶段 | 表面/真实状态 | 触发事件 |\n'
+            '|---|---|---|---|---|---|---|---|\n'
+            '| R01 | 老闸工 → 锁匠 | 忘年故交 | 友好引路 | 老闸工知三把锁底细 | Ch1–4 | 表面装糊涂打岔/真实暗中留话护晚辈 | 早茶铺吐半句旧事 |\n',
+            encoding='utf-8',
+        )
+        (self.book / '对标' / bench / '设定' / '世界观').mkdir(parents=True, exist_ok=True)
+        (self.book / '对标' / bench / '设定' / '世界观' / '金手指.md').write_text(
+            '# 主角金手指与核心优势\n\n| 金手指/核心优势 | 首次揭示 | 实际效用 | 硬代价 |\n|---|---|---|---|\n'
+            '| **1. 三代锁具痕检与行规** | Ch1 | 识破二次改孔与物理破绽 | 无超凡战力须借程序破局 |\n',
+            encoding='utf-8',
+        )
+        (self.book / '对标' / bench / '拆文报告.md').write_text(
+            '# 拆文报告\n\n## 核心发现\n1. **物理痕检破局**：靠细节闭环。\n\n'
+            '## 不建议模仿\n1. **切忌开篇堆叠过长背景**：前 150 字内必须亮出冲突。\n',
+            encoding='utf-8',
+        )
+        r_w30 = subprocess.run(
+            [NODE, str(SCRIPTS / 'build_architect_brief.js'), '--project', str(self.book), '--task', 'world'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_w30.returncode, 0, r_w30.stderr)
+        w30_text = Path(json.loads(r_w30.stdout)['brief']).read_text(encoding='utf-8')
+        self.assertIn('表面：装糊涂打岔 → 真实：暗中留话护晚辈', w30_text)
+        self.assertNotIn('表面：表面装糊涂打岔', w30_text)
+        self.assertIn('金手指/核心优势：1. 三代锁具痕检与行规', w30_text)
+        cheat_sec = w30_text.split('### 金手指机制参照')[1].split('### ')[0]
+        self.assertNotIn('|---|', cheat_sec)
+
+        r_v30 = subprocess.run(
+            [NODE, str(SCRIPTS / 'build_architect_brief.js'), '--project', str(self.book), '--task', 'volume'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_v30.returncode, 0, r_v30.stderr)
+        v30_text = Path(json.loads(r_v30.stdout)['brief']).read_text(encoding='utf-8')
+        self.assertIn('PC-01 水闸旧锁链 【强关联不可拆】', v30_text)
+        self.assertIn('链:PC-01', v30_text)
+
+        r_o30 = subprocess.run(
+            [NODE, str(SCRIPTS / 'build_architect_brief.js'), '--project', str(self.book), '--task', 'outline', '--chapters', '1-3'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_o30.returncode, 0, r_o30.stderr)
+        o30_text = Path(json.loads(r_o30.stdout)['brief']).read_text(encoding='utf-8')
+        self.assertIn('概要：雇主破戒切锁引出封棺灰与电钻改孔铁证', o30_text)
+        self.assertIn('所属【强关联不可拆】剧情链 PC-01「水闸旧锁链」', o30_text)
+
+        r_wp30 = self.run_builder(1)
+        self.assertEqual(r_wp30.returncode, 0, r_wp30.stderr)
+        self.assertIn('不建议模仿：切忌开篇堆叠过长背景', r_wp30.stdout)
+        self.assertNotIn('切忌开篇堆叠过长背景**', r_wp30.stdout)
+
     def test_short_benchmark_recall_and_batch_state_check_and_no_examples(self):
         # 短篇全链路：recall_short_benchmark.js (plan / opening / mid / climax / 跨题材过滤 / state-check) + slice-genre-pack --no-examples
         short_scripts = ROOT / 'skills/story-short-write/scripts'

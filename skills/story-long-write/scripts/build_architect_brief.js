@@ -341,18 +341,37 @@ function parseBenchmarkPlotCatalog(benchDir) {
   if (!readme) return { chains: [], units: [] };
   const chains = [];
   const units = [];
+  const pickCol = (header, regex, fallbackIdx) => {
+    const idx = header.findIndex((h) => regex.test(h));
+    return idx >= 0 ? idx : fallbackIdx;
+  };
   const chainSec = extractMarkdownSection(readme, /^剧情链清单/);
   if (chainSec) {
     for (const { header, rows } of parseMarkdownTables(chainSec)) {
       if (!header.length) continue;
+      const idIdx = pickCol(header, /链.*id|编号/i, 0);
+      const nameIdx = pickCol(header, /链名|名称/, 1);
+      const memIdx = pickCol(header, /包含|成员|单元|顺序/, 2);
+      const spanIdx = header.findIndex((h) => /章节|范围|跨度/.test(h));
+      const strIdx = header.findIndex((h) => /强度|关联/.test(h));
+      const escIdx = pickCol(header, /升级|推进|不可拆|理由/, 4);
+      const escHeader = escIdx >= 0 ? header[escIdx] || '' : '';
       for (const r of rows) {
-        if (r.length >= 4 && r[0] && !/^\{.*\}$/.test(r[0])) {
+        if (r.length >= 4 && r[idIdx] && !/^\{.*\}$/.test(r[idIdx])) {
+          const escVal = (escIdx >= 0 ? r[escIdx] : '') || '';
+          let strengthVal = strIdx >= 0 ? r[strIdx] || '' : '';
+          if (!strengthVal && /不可拆/.test(escHeader) && escVal) {
+            strengthVal = '强关联不可拆';
+          } else if (!strengthVal && strIdx < 0 && spanIdx < 0) {
+            strengthVal = r[3] || '';
+          }
           chains.push({
-            id: r[0],
-            name: r[1] || '',
-            members: r[2] || '',
-            strength: r[3] || '',
-            escalation: r[4] || '',
+            id: r[idIdx],
+            name: (nameIdx >= 0 ? r[nameIdx] : '') || '',
+            members: (memIdx >= 0 ? r[memIdx] : '') || '',
+            span: spanIdx >= 0 ? r[spanIdx] || '' : '',
+            strength: strengthVal,
+            escalation: escVal,
           });
         }
       }
@@ -362,20 +381,33 @@ function parseBenchmarkPlotCatalog(benchDir) {
   if (unitSec) {
     for (const { header, rows } of parseMarkdownTables(unitSec)) {
       if (!header.length) continue;
+      const fileIdx = pickCol(header, /文件|单元名/, 0);
+      const chainIdx = header.findIndex((h) => /(?:所属)?剧情链|关联链|^链$/.test(h) && !/情绪/.test(h));
+      const spanIdx = header.findIndex((h) => /章节|范围|跨度/.test(h));
+      const typeIdx = header.findIndex((h) => /类型|定位|分类/.test(h));
+      const tagsIdx = header.findIndex((h) => /标签|题材|冲突/.test(h));
+      const arcIdx = header.findIndex((h) => /情绪|弧线/.test(h));
+      const impactIdx = header.findIndex((h) => /结局|影响|状态/.test(h));
+      const prereqIdx = header.findIndex((h) => /前提|条件|依赖/.test(h));
+      const useHeader = chainIdx >= 0 || spanIdx >= 0 || typeIdx >= 0 || impactIdx >= 0;
+      const getVal = (r, idx, fallbackIdx) => {
+        const k = idx >= 0 ? idx : useHeader ? -1 : fallbackIdx;
+        return k >= 0 ? r[k] || '' : '';
+      };
       for (const r of rows) {
-        if (r.length >= 2 && r[0] && !/^\{.*\}$/.test(r[0])) {
-          const rawCell = r[0].trim();
+        if (r.length >= 2 && r[fileIdx] && !/^\{.*\}$/.test(r[fileIdx])) {
+          const rawCell = r[fileIdx].trim();
           const mdLink = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(rawCell);
           const fileName = (mdLink ? mdLink[2] : rawCell).replace(/`/g, '').replace(/^\.\//, '').trim();
           units.push({
             file: fileName,
-            type: r[1] || '',
-            tags: r[2] || '',
-            span: r[3] || '',
-            chain: r[4] || '',
-            arc: r[5] || '',
-            impact: r[6] || '',
-            prereq: r[7] || '',
+            type: getVal(r, typeIdx, 1),
+            tags: getVal(r, tagsIdx, 2),
+            span: getVal(r, spanIdx, 3),
+            chain: getVal(r, chainIdx, 4),
+            arc: getVal(r, arcIdx, 5),
+            impact: getVal(r, impactIdx, 6),
+            prereq: getVal(r, prereqIdx, 7),
             raw: r.join(' '),
           });
         }
@@ -407,15 +439,25 @@ function summarizePlotUnitCard(benchDir, unitFile) {
       if (v && !/^\{.*\}$/.test(v) && !fields[k]) fields[k] = v;
     }
   }
+  const pickField = (re) => {
+    const key = Object.keys(fields).find((k) => re.test(k));
+    return key ? fields[key] : '';
+  };
+  const summary = pickField(/^概要$|核心冲突|起始格局/);
+  const causal = pickField(/因果/);
+  const emotion = pickField(/情绪起伏|情绪/);
+  const impact = pickField(/结局.*影响|不可逆.*影响|结局状态/);
+  const prereq = pickField(/适配前提|可复用结构亮点|结构亮点/);
+  const chainDep = pickField(/所属剧情链|链依赖|单元定位/);
   const bits = [
-    fields['概要'] ? `概要：${trimCap(fields['概要'], 90)}` : '',
-    fields['因果链'] ? `因果：${trimCap(fields['因果链'], 90)}` : '',
-    fields['情绪起伏'] ? `情绪：${fields['情绪起伏']}` : '',
-    fields['结局净影响'] || fields['结局影响'] ? `结局影响：${fields['结局净影响'] || fields['结局影响']}` : '',
-    fields['适配前提'] ? `适配前提：${fields['适配前提']}` : '',
-    fields['所属剧情链与依赖'] ? `链依赖：${fields['所属剧情链与依赖']}` : '',
+    summary ? `概要：${trimCap(summary.replace(/\*\*/g, ''), 90)}` : '',
+    causal ? `因果：${trimCap(causal.replace(/\*\*/g, ''), 90)}` : '',
+    emotion ? `情绪：${trimCap(emotion.replace(/\*\*/g, ''), 70)}` : '',
+    impact ? `结局影响：${trimCap(impact.replace(/\*\*/g, ''), 80)}` : '',
+    prereq ? `适配/亮点：${trimCap(prereq.replace(/\*\*/g, ''), 80)}` : '',
+    chainDep ? `链/定位：${trimCap(chainDep.replace(/\*\*/g, ''), 60)}` : '',
   ].filter(Boolean);
-  return bits.length ? trimCap(bits.join('｜'), 260) : null;
+  return bits.length ? trimCap(bits.join('｜'), 280) : null;
 }
 
 function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
@@ -457,17 +499,37 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
         const knowIdx = header.findIndex((h) => /知情/.test(h));
         for (const r of rows) {
           if (r.length < 5 || /^\{.*\}$/.test(r[1] || '')) continue;
-          const surf = surfIdx >= 0 ? r[surfIdx] : r[3];
-          const real = realIdx >= 0 ? r[realIdx] : r[4];
+          let surf = surfIdx >= 0 ? (r[surfIdx] || '').trim() : (r[3] || '').trim();
+          let real = realIdx >= 0 ? (r[realIdx] || '').trim() : (r[4] || '').trim();
           if (!surf && !real) continue;
           const extra = [
             campIdx >= 0 && r[campIdx] ? `阵营：${r[campIdx]}` : '',
             knowIdx >= 0 && r[knowIdx] ? `知情：${r[knowIdx]}` : '',
           ].filter(Boolean).join('｜');
-          relRows.push({
-            diff: surf !== real ? 1 : 0,
-            line: `- [${r[2] || '关系'}] 表面：${surf} → 真实：${real}${extra ? `（${extra}）` : ''}`,
-          });
+          if (surfIdx >= 0 && surfIdx === realIdx) {
+            const combined = surf;
+            const splitMatch = /^(?:表面[：:]?\s*)?(.+?)(?:\s*[\/｜|]\s*|\s+)真实[：:]?\s*(.+)$/.exec(combined);
+            if (splitMatch) {
+              surf = splitMatch[1].trim();
+              real = splitMatch[2].trim();
+              relRows.push({
+                diff: surf !== real ? 1 : 0,
+                line: `- [${r[2] || '关系'}] 表面：${surf} → 真实：${real}${extra ? `（${extra}）` : ''}`,
+              });
+            } else {
+              relRows.push({
+                diff: /表面|真实/.test(combined) ? 1 : 0,
+                line: `- [${r[2] || '关系'}] ${combined}${extra ? `（${extra}）` : ''}`,
+              });
+            }
+          } else {
+            surf = surf.replace(/^表面[：:]?\s*/, '');
+            real = real.replace(/^真实[：:]?\s*/, '');
+            relRows.push({
+              diff: surf !== real ? 1 : 0,
+              line: `- [${r[2] || '关系'}] 表面：${surf} → 真实：${real}${extra ? `（${extra}）` : ''}`,
+            });
+          }
         }
       }
     }
@@ -482,8 +544,13 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
     }
     const cheatText = readText(path.join(primary.dir, '设定', '世界观', '金手指.md')) || '';
     if (cheatText && !/无明显金手指/.test(cheatText)) {
-      const flat = cheatText.replace(/^#+\s*/gm, '').replace(/\s+/g, ' ').trim();
-      blocks.push(`### 金手指机制参照（只学反馈节奏与成长阀，彻底换设定）\n- ${trimCap(flat, 200)}`);
+      const tableLines = formatTableCompact(cheatText, 3, 120).map((l) => l.replace(/\*\*/g, ''));
+      if (tableLines.length) {
+        blocks.push(`### 金手指机制参照（只学反馈节奏与成长阀，彻底换设定）\n${tableLines.join('\n')}`);
+      } else {
+        const flat = cheatText.replace(/^#+\s*/gm, '').replace(/\*\*/g, '').replace(/\s+/g, ' ').trim();
+        blocks.push(`### 金手指机制参照（只学反馈节奏与成长阀，彻底换设定）\n- ${trimCap(flat, 200)}`);
+      }
     }
     if (avoidLines.length) {
       blocks.push(`### 不建议模仿\n- ${trimCap(avoidLines.join('；'), 200)}`);

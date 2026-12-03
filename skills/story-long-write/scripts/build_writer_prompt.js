@@ -946,7 +946,7 @@ function extractBenchmarkGuardrails(benchDir, styleText, outlineToneHint = '') {
     const reportText = readText(path.join(benchDir, '拆文报告.md'));
     avoidBlock = extractMarkdownSection(reportText, /^不建议模仿/);
   }
-  const cleanOne = (l) => l.replace(/^[-*+\d.)、\s]+/, '').replace(/[；。;]+$/, '').trim();
+  const cleanOne = (l) => l.replace(/^[-*+\d.)、\s]+/, '').replace(/\*\*/g, '').replace(/[；。;]+$/, '').trim();
   const avoidLines = cleanBulletLines(avoidBlock, 3).map(cleanOne).filter(Boolean);
   if (avoidLines.length) {
     parts.push(trimCap(`不建议模仿：${avoidLines.join('；')}`, 220));
