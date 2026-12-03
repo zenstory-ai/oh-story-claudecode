@@ -28,6 +28,7 @@ const {
   extractSecondaryBenchmarkHints,
   extractGoldenChapterBenchmark,
   readText,
+  isFile,
 } = require('./build_writer_prompt.js');
 
 const SKILL_ROOT = path.resolve(__dirname, '..');
@@ -244,6 +245,11 @@ function compress(numbers) {
   return spans.join('、');
 }
 
+function volumeOrderKey(fileName) {
+  const m = /第(\d+)卷/.exec(fileName);
+  return m ? Number(m[1]) : Number.MAX_SAFE_INTEGER;
+}
+
 function listVolumeFiles(project) {
   const dir = path.join(project, '大纲');
   let entries;
@@ -254,8 +260,118 @@ function listVolumeFiles(project) {
   }
   return entries
     .filter((name) => /^卷纲_.*\.md$/.test(name))
-    .sort()
+    .sort((a, b) => volumeOrderKey(a) - volumeOrderKey(b) || a.localeCompare(b, 'zh'))
     .map((name) => path.join(dir, name));
+}
+
+function buildTrackingContinuityDigest(project, task, volume) {
+  if (!project || (task !== 'volume' && task !== 'outline')) return null;
+  const statePath = path.join(project, '追踪', '_tracking-state.json');
+  const ctxPath = path.join(project, '追踪', '上下文.md');
+  let state = null;
+  if (isFile(statePath)) {
+    try {
+      const parsed = JSON.parse(readText(statePath) || '');
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) state = parsed;
+    } catch {
+      state = null;
+    }
+  }
+  const lastChapter = state && Number.isInteger(state.last_committed_chapter) ? state.last_committed_chapter : 0;
+  if (lastChapter <= 0) {
+    if (task === 'volume' && volume && volume >= 2 && isFile(ctxPath)) {
+      const rawCtx = readText(ctxPath);
+      if (rawCtx && rawCtx.trim()) {
+        return {
+          label: `跨卷连续性交接（追踪/上下文.md）`,
+          text: trimCap(rawCtx.trim(), 1200),
+        };
+      }
+    }
+    return null;
+  }
+
+  const lines = [];
+  const ctx = state.context && typeof state.context === 'object' ? state.context : {};
+  const pos = ctx.position && typeof ctx.position === 'object' ? ctx.position : {};
+  const posBits = [
+    `已提交至第${lastChapter}章`,
+    pos.volume ? `当前卷：${pos.volume}${pos.volume_start_chapter ? `（始于第${pos.volume_start_chapter}章）` : ''}` : '',
+    pos.story_time ? `故事时间：${pos.story_time}` : '',
+    pos.scene ? `停笔场景：${pos.scene}` : '',
+  ].filter(Boolean);
+  lines.push(`### 当前写作进度与停笔位置\n- ${posBits.join('｜')}`);
+
+  const foreshadowObj = state.foreshadow && typeof state.foreshadow === 'object' ? state.foreshadow : {};
+  const openForeshadow = [];
+  const resolvedIds = [];
+  for (const [id, item] of Object.entries(foreshadowObj)) {
+    if (!item || typeof item !== 'object') continue;
+    if (item.status === '已埋') {
+      const target = item.planned_resolution_chapter ? `预计第${item.planned_resolution_chapter}章收` : '待定';
+      openForeshadow.push(
+        `- ${id}（埋第${item.planted_chapter || '?'}章｜${target}｜${item.importance || '中'}）：${trimCap(item.summary || '', 90)}`
+      );
+    } else if (item.status === '已回收') {
+      resolvedIds.push(id);
+    }
+  }
+  if (openForeshadow.length || resolvedIds.length) {
+    const fLines = [...openForeshadow.slice(0, 8)];
+    if (resolvedIds.length) {
+      fLines.push(`- 已回收伏笔（严禁重复埋设）：${resolvedIds.join('、')}`);
+    }
+    lines.push(`### 伏笔承接清单\n${fLines.join('\n')}`);
+  }
+
+  const charsObj = state.characters && typeof state.characters === 'object' ? state.characters : {};
+  const activeSet = new Set(Array.isArray(ctx.active_character_names) ? ctx.active_character_names : []);
+  const charNames = [
+    ...[...activeSet].filter((n) => Object.prototype.hasOwnProperty.call(charsObj, n)),
+    ...Object.keys(charsObj).filter((n) => !activeSet.has(n)),
+  ].slice(0, 6);
+  const charLines = [];
+  for (const name of charNames) {
+    const snap = charsObj[name];
+    if (!snap || typeof snap !== 'object') continue;
+    const tag = activeSet.has(name) ? '' : '（暂离场）';
+    const bits = [
+      snap.identity ? trimCap(snap.identity, 36) : '',
+      snap.location ? `位于${trimCap(snap.location, 24)}` : '',
+      snap.state ? trimCap(snap.state, 60) : '',
+    ].filter(Boolean);
+    if (bits.length) charLines.push(`- ${name}${tag}：${bits.join('｜')}`);
+  }
+  if (charLines.length) {
+    lines.push(`### 核心角色最新状态快照\n${charLines.join('\n')}`);
+  }
+
+  const constraints = Array.isArray(ctx.long_term_constraints) ? ctx.long_term_constraints.slice(0, 5) : [];
+  const risks = Array.isArray(ctx.continuity_risks) ? ctx.continuity_risks.slice(0, 4) : [];
+  if (constraints.length || risks.length) {
+    const cLines = [
+      ...constraints.map((c) => `- [约束] ${trimCap(c, 100)}`),
+      ...risks.map((r) => `- [风险] ${trimCap(r, 100)}`),
+    ];
+    lines.push(`### 长期约束与连贯性风险\n${cLines.join('\n')}`);
+  }
+
+  if (task === 'volume' && volume && volume >= 2) {
+    lines.push(
+      `### 跨卷换地图交接硬检（第${volume}卷）\n` +
+        `- ① 核对上方全部未回收伏笔：明确哪些转入第${volume}卷收网、哪些顺延后续卷；已回收伏笔绝不重复埋设。\n` +
+        `- ② 换地图必须带走至少 1 条上卷旧债、熟人关系或未结线索，新卷单元编号按 \`L${volume}-01\` 起排，首段章号须顺接上卷末章（当前已写至第${lastChapter}章）。\n` +
+        `- ③ 写正文进入第${volume}卷首章提交追踪时，须同步更新 \`context.position.volume\` 与 \`volume_start_chapter\`。`
+    );
+  }
+
+  return {
+    label:
+      task === 'volume' && volume && volume >= 2
+        ? `跨卷连续性交接（已写至第${lastChapter}章·供第${volume}卷承接）`
+        : `当前续写进度与伏笔交接（已写至第${lastChapter}章）`,
+    text: trimCap(lines.join('\n\n'), 1500),
+  };
 }
 
 function unitClosures(project, first, last) {
@@ -779,6 +895,10 @@ function build(task, volume, chapters, project = null, rulesOnly = false) {
       }
     }
     if (!rulesOnly) {
+      const continuity = buildTrackingContinuityDigest(project, 'outline', null);
+      if (continuity) {
+        parts.push([continuity.label, continuity.text]);
+      }
       const benchDigest = buildBenchmarkPlanningDigest(project, 'outline', chapters, unitTexts);
       if (benchDigest) {
         parts.push([`主对标「${benchDigest.name}」细纲分层召回`, benchDigest.text]);
@@ -786,6 +906,12 @@ function build(task, volume, chapters, project = null, rulesOnly = false) {
     }
   }
   if (!rulesOnly && task !== 'outline') {
+    if (task === 'volume') {
+      const continuity = buildTrackingContinuityDigest(project, 'volume', volume);
+      if (continuity) {
+        parts.push([continuity.label, continuity.text]);
+      }
+    }
     const benchDigest = buildBenchmarkPlanningDigest(project, task, chapters, []);
     if (benchDigest) {
       const labelMap = { world: '宏观核心梗与关系张力召回', volume: '卷级节奏与剧情链召回' };

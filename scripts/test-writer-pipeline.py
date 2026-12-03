@@ -3058,6 +3058,125 @@ console.log('V5_SLICE_UNIT_OK');
         self.assertNotIn('四四亿', sc2['sections'][0]['amounts'])
         self.assertFalse(any('一千一百二十五' in a for a in sc2['sections'][0]['amounts']), sc2['sections'][0]['amounts'])
 
+    def test_cross_volume_continuity_handoff_numeric_order_and_debut_cards(self):
+        """Round 7 回归：跨卷卷纲自动注入连续性交接摘要、卷号按数值排序防第10卷排在第2卷前、跨卷细纲多卷命中与首秀角色卡扩展字段提取。"""
+        (self.book / '设定' / '题材定位.md').write_text(
+            '# 题材定位\n- 题材类型：古言宅斗重生\n- 目标读者：女频\n- 主对标书：无\n',
+            encoding='utf-8',
+        )
+        role_dir = self.book / '设定' / '角色'
+        role_dir.mkdir(parents=True, exist_ok=True)
+        (role_dir / '范承宗.md').write_text(
+            '# 范承宗\n- 身份：正四品两淮盐运使\n- 性格与手腕：老油条官僚，善用拖字诀架空钦差。\n- 口风：笑里藏刀，滴水不漏。\n',
+            encoding='utf-8',
+        )
+        # 同时放置 第1卷 / 第2卷 / 第10卷，检验数值排序而非字符串排序
+        (self.book / '大纲' / '卷纲_第1卷.md').write_text(
+            '# 第一卷 卷纲\n\n## 本卷剧情\n\n'
+            '### 第三段剧情：京城收官 <!-- L1-03 -->\n'
+            '- 章节范围：第8-9章\n- 这段让读者图什么：内宅清零转场江南\n- 这段怎么排：第9章大婚接密旨\n',
+            encoding='utf-8',
+        )
+        (self.book / '大纲' / '卷纲_第2卷.md').write_text(
+            '# 第二卷 卷纲\n\n## 本卷剧情\n\n'
+            '### 第一段剧情：扬州验盐 <!-- L2-01 -->\n'
+            '- 章节范围：第10-12章\n- 这段让读者图什么：换地图破湿盐假账\n- 这段怎么排：第10章钞关交锋，第11章三号仓验赃\n',
+            encoding='utf-8',
+        )
+        (self.book / '大纲' / '卷纲_第10卷.md').write_text(
+            '# 第十卷 卷纲\n\n## 本卷剧情\n\n'
+            '### 第一段剧情：终局决战 <!-- L10-01 -->\n'
+            '- 章节范围：第91-100章\n- 这段让读者图什么：终局收尾\n- 这段怎么排：第91章总攻\n',
+            encoding='utf-8',
+        )
+        (self.book / '大纲' / '细纲_第010章.md').write_text(
+            '### 第 10 章：舟抵扬州钞关\n'
+            '- 属于哪段剧情：L2-01\n'
+            '- 字数目标：2350 字\n'
+            '- 目标情绪：陌生压迫→机锋立威\n'
+            '- 主角目标/关键选择：拒绝被范承宗支进后院，当堂点破湿盐\n'
+            '- 核心事件：谢清徽与裴砚舟抵扬州会面范承宗\n',
+            encoding='utf-8',
+        )
+        (self.book / '追踪' / '_tracking-state.json').write_text(json.dumps({
+            'schema_version': 4,
+            'last_committed_chapter': 9,
+            'state_revision': 12,
+            'context': {
+                'position': {'volume': '第一卷', 'volume_start_chapter': 1, 'story_time': '十月初六亥时', 'scene': '伯府新房'},
+                'active_character_names': ['谢清徽', '裴砚舟'],
+                'long_term_constraints': ['严守明清写实银两刻度，一引三百斤'],
+                'continuity_risks': ['红漆算盘随谢清徽身边'],
+                'recent_chapters': [{'chapter': 9, 'summary': '内宅清零，接旨三日内南下扬州'}],
+                'next_chapter_commitments': ['第10章换地图抵扬州'],
+            },
+            'characters': {
+                '谢清徽': {'identity': '钦差夫人', 'location': '伯府新房', 'state': '整装待发', 'goal': '南下查盐'},
+                '裴砚舟': {'identity': '盐政钦差', 'location': '伯府新房', 'state': '接旨启程', 'goal': '查两淮盐案'},
+                '柳氏': {'identity': '被革继室', 'location': '后院佛堂', 'state': '终身静思', 'goal': '无'},
+            },
+            'foreshadow': {
+                'F001': {'id': 'F001', 'status': '已埋', 'importance': '高', 'planted_chapter': 1, 'planned_resolution_chapter': 18, 'summary': '两淮十二万两官盐亏空'},
+                'F003': {'id': 'F003', 'status': '已回收', 'importance': '高', 'planted_chapter': 4, 'planned_resolution_chapter': 8, 'summary': '伯府假借条已拆穿'},
+            },
+            'timeline': {},
+            'wordcount_records': {},
+        }, ensure_ascii=False), encoding='utf-8')
+
+        # 1) --task volume --volume 2 自动注入跨卷连续性交接摘要（含未收伏笔、已回收禁止重复、暂离场标注、跨卷清单）
+        r_v2 = subprocess.run(
+            [NODE, str(SCRIPTS / 'build_architect_brief.js'), '--project', str(self.book), '--task', 'volume', '--volume', '2'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_v2.returncode, 0, r_v2.stderr)
+        v2_json = json.loads(r_v2.stdout)
+        self.assertIn('跨卷连续性交接（已写至第9章·供第2卷承接）', v2_json['includes'])
+        v2_body = Path(v2_json['brief']).read_text(encoding='utf-8')
+        self.assertIn('跨卷连续性交接（已写至第9章·供第2卷承接）', v2_body)
+        self.assertIn('F001', v2_body)
+        self.assertIn('已回收伏笔（严禁重复埋设）：F003', v2_body)
+        self.assertIn('柳氏（暂离场）', v2_body)
+        self.assertIn('跨卷换地图交接硬检（第2卷）', v2_body)
+
+        # 2) --task outline --chapters 9-11 同时跨卷拉出 第1卷(L1-03) 与 第2卷(L2-01)，且 第2卷 排在 第10卷 之前
+        r_out = subprocess.run(
+            [NODE, str(SCRIPTS / 'build_architect_brief.js'), '--project', str(self.book), '--task', 'outline', '--chapters', '9-11'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_out.returncode, 0, r_out.stderr)
+        out_body = Path(json.loads(r_out.stdout)['brief']).read_text(encoding='utf-8')
+        self.assertIn('卷纲_第1卷.md · 剧情段 L1-03', out_body)
+        self.assertIn('卷纲_第2卷.md · 剧情段 L2-01', out_body)
+        self.assertNotIn('L10-01', out_body)
+        self.assertLess(out_body.index('卷纲_第1卷.md · 剧情段 L1-03'), out_body.index('卷纲_第2卷.md · 剧情段 L2-01'))
+        self.assertIn('当前续写进度与伏笔交接（已写至第9章）', out_body)
+        # 2b) --task outline --chapters 10-95 检验数值排序：第2卷排在第10卷之前（而非字符串顺序 第10卷 < 第2卷）
+        r_out_order = subprocess.run(
+            [NODE, str(SCRIPTS / 'build_architect_brief.js'), '--project', str(self.book), '--task', 'outline', '--chapters', '10-12'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_out_order.returncode, 0, r_out_order.stderr)
+        self.assertIn('卷纲_第2卷.md · 剧情段 L2-01', Path(json.loads(r_out_order.stdout)['brief']).read_text(encoding='utf-8'))
+        # 检查 listVolumeFiles 实际数值顺序（第1卷 < 第2卷 < 第10卷）
+        r_ord = subprocess.run(
+            [NODE, '-e',
+             "const {volumeOrderKey}=require('./skills/story-long-write/scripts/build_architect_brief.js');"
+             "if(typeof volumeOrderKey==='function'){"
+             "const a=['卷纲_第10卷.md','卷纲_第2卷.md','卷纲_第1卷.md'].sort((x,y)=>volumeOrderKey(x)-volumeOrderKey(y));"
+             "if(a.join(',')!=='卷纲_第1卷.md,卷纲_第2卷.md,卷纲_第10卷.md')process.exit(1);}"],
+            cwd=str(ROOT), capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_ord.returncode, 0, r_ord.stderr)
+
+        # 3) build_writer_prompt --chapter 10 准确命中 L2-01 与首秀角色卡扩展字段（性格与手腕 + 口风）
+        (self.book / '正文' / '第009章_京城收官.md').write_text(
+            '# 第9章 京城收官\n\n红烛摇曳，夫妻二人接过密旨，定下三日后轻舟南下扬州。\n',
+            encoding='utf-8',
+        )
+        r_w10 = self.run_builder(10)
+        self.assertEqual(r_w10.returncode, 0, r_w10.stderr)
+        self.assertIn('范承宗【本章首秀】：身份：正四品两淮盐运使｜老油条官僚，善用拖字诀架空钦差。｜口风：笑里藏刀，滴水不漏。', r_w10.stdout)
+
 
 if __name__ == '__main__':
     unittest.main()

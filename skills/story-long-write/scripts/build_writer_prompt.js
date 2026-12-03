@@ -1812,9 +1812,14 @@ function recallEntityStateContext(project, chapter, outlineText, unitBlock) {
       const m = re.exec(raw);
       return m && !/^\{.*\}$/.test(m[1].trim()) ? m[1].trim() : '';
     };
-    const identity = cand.isDebut ? (pick(/身份[：:]\s*(.+)$/m) || pick(/身份标签[：:]\s*(.+)$/m)) : '';
-    const voice = pick(/说话风格[：:]\s*(.+)$/m) || pick(/高辨识标签与说话口气[：:]\s*(.+)$/m);
-    const trait = pick(/性格与反差[：:]\s*(.+)$/m) || pick(/性格底色[：:]\s*(.+)$/m) || pick(/角色定位[：:]\s*(.+)$/m);
+    const identity = cand.isDebut ? (pick(/身份[^：:\n]{0,4}[：:]\s*(.+)$/m)) : '';
+    const voice =
+      pick(/(?:说话风格|说话方式|台词风格|口风|高辨识标签与说话口气)[：:]\s*(.+)$/m);
+    const trait =
+      pick(/性格与反差[：:]\s*(.+)$/m) ||
+      pick(/性格底色[：:]\s*(.+)$/m) ||
+      pick(/角色定位[：:]\s*(.+)$/m) ||
+      pick(/性格[^：:\n]{0,6}[：:]\s*(.+)$/m);
     const bits = [identity ? `身份：${identity}` : '', trait, voice ? `口风：${voice}` : ''].filter(Boolean);
     if (bits.length) {
       if (cand.isDebut) {
@@ -2145,7 +2150,13 @@ function build(project, chapter, report, options = {}) {
     ? fs
         .readdirSync(outlineDir)
         .filter((n) => /^卷纲_.*\.md$/.test(n))
-        .sort()
+        .sort((a, b) => {
+          const ma = /第(\d+)卷/.exec(a);
+          const mb = /第(\d+)卷/.exec(b);
+          const na = ma ? Number(ma[1]) : Number.MAX_SAFE_INTEGER;
+          const nb = mb ? Number(mb[1]) : Number.MAX_SAFE_INTEGER;
+          return na - nb || a.localeCompare(b, 'zh');
+        })
         .map((n) => path.join(outlineDir, n))
     : [];
   const volumes = volumeFiles.map((v) => readText(v) || '');
