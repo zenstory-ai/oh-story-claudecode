@@ -1467,13 +1467,6 @@ function deriveCharacterLastActiveChapter(project, state, name, snap) {
       }
     }
   }
-  if (state && state.context && Array.isArray(state.context.recent_chapters)) {
-    for (const item of state.context.recent_chapters) {
-      if (item && typeof item.summary === 'string' && item.summary.includes(name)) {
-        bump(item.chapter);
-      }
-    }
-  }
   const deltaDir = path.join(project, '追踪', '逐章记录');
   if (isDir(deltaDir)) {
     const entries = fs
@@ -1487,9 +1480,17 @@ function deriveCharacterLastActiveChapter(project, state, name, snap) {
     for (const entry of entries) {
       if (maxCh !== null && entry.ch <= maxCh) break;
       const body = readText(path.join(deltaDir, entry.file));
-      if (body && (body.includes(`- ${name}｜`) || body.includes(`- ${name}|`))) {
+      if (body && (body.includes(`- ${name}｜`) || body.includes(`- ${name}|`) || body.includes(`- ${name}：`))) {
         bump(entry.ch);
         break;
+      }
+    }
+  }
+  // 仅当结构化 timeline 与逐章记录均未命中时，才退回 recent_chapters 摘要（避免幕后提及误算作本人在场活跃）
+  if (maxCh === null && state && state.context && Array.isArray(state.context.recent_chapters)) {
+    for (const item of state.context.recent_chapters) {
+      if (item && typeof item.summary === 'string' && item.summary.includes(name)) {
+        bump(item.chapter);
       }
     }
   }

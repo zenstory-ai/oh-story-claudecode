@@ -2332,6 +2332,9 @@ console.log('V5_SLICE_UNIT_OK');
             '# 第002章 · 暗账\n## 角色变化\n- 周管事｜核心｜暗改库房底账\n',
             encoding='utf-8',
         )
+        # 回归：第 6 章摘要仅在幕后顺口提及「周管事」，绝不可把其末次活跃章误抬成第 6 章（应保持第 2 章）
+        state['context']['recent_chapters'].append({'chapter': 6, 'summary': '沈青河提醒账房把柴房里的周管事看紧些，待后续公议作证'})
+        (self.book / '追踪' / '_tracking-state.json').write_text(json.dumps(state, ensure_ascii=False), encoding='utf-8')
         (self.book / '机密.md').write_text('# 越界测试\n绝不能被越界路径读取的书外秘密。\n', encoding='utf-8')
         (self.book / '大纲' / '细纲_第001章.md').write_text(
             '### 第 1 章：对账翻盘\n'
@@ -2505,8 +2508,8 @@ console.log('V5_SLICE_UNIT_OK');
             encoding='utf-8',
         )
         (short_dir / '正文.md').write_text(
-            '###1.\n结婚七周年当天，他一贯温和地劝林知微千万别闹，要她签下三百二十万和百分之四十股权担保，她把青玉佩和温水碗装进帆布袋，手里还捏着一块木料与二两茶叶。\n\n'
-            '###2.\n三天后律师函送到，林知微把300万银行流水拍在周牧野面前，他却捧着那枚青玉佩和温水碗求饶。\n',
+            '###1.\n结婚七周年当天，他一贯温和地劝林知微千万别闹，要她签下四千八百万和百分之四十股权担保，她把青玉佩、红皮 U 盘和温水碗装进帆布袋，手里还捏着一块木料与二两茶叶。\n\n'
+            '###2.\n三天后律师函送到，林知微把300万银行流水拍在周牧野面前，掏出红皮 U 盘，他却捧着那枚青玉佩和温水碗求饶。\n',
             encoding='utf-8',
         )
 
@@ -2576,7 +2579,8 @@ console.log('V5_SLICE_UNIT_OK');
         self.assertTrue(sc['has_body'])
         self.assertEqual(sc['section_count'], 2)
         self.assertIn('林知微(1)', sc['sections'][0]['declared_names'])
-        self.assertIn('三百二十万', sc['sections'][0]['amounts'])
+        self.assertIn('四千八百万', sc['sections'][0]['amounts'])
+        self.assertNotIn('四千', sc['sections'][0]['amounts'])
         self.assertIn('百分之四十', sc['sections'][0]['amounts'])
         self.assertNotIn('一贯', sc['sections'][0]['amounts'])
         self.assertNotIn('一块', sc['sections'][0]['amounts'])
@@ -2587,6 +2591,7 @@ console.log('V5_SLICE_UNIT_OK');
         self.assertIn('三天后', sc['sections'][1]['times'])
         self.assertTrue(any(p['item'] == '青玉佩' and '###1.(装进)' in p['traces'] and '###2.(捧着)' in p['traces'] for p in sc['prop_ledger']), sc['prop_ledger'])
         self.assertTrue(any(p['item'] == '温水碗' and '###1.(装进)' in p['traces'] and '###2.(捧着)' in p['traces'] for p in sc['prop_ledger']), sc['prop_ledger'])
+        self.assertTrue(any('U 盘' in p['item'] and len(p['traces']) == 2 for p in sc['prop_ledger']), sc['prop_ledger'])
 
         # 6) 设定.md「参考的书」显式写 无/不用 时，绝不自动抓 对标/ 或 拆文库/ 强行注入
         (short_dir / '设定.md').write_text(
