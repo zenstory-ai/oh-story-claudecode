@@ -20,6 +20,7 @@ const {
   parseCsvRows,
   parseStrictInt,
 } = require("./build_chapter_index.js");
+const { validateLongOutput } = require("./validate_long_output.js");
 const {
   inspect,
   sortKeysDeep,
@@ -1412,6 +1413,12 @@ function markStageCommand(args) {
       result.warnings = [`Stage 4 推荐产物缺失或为空：${recMissing.join("、")}`];
     }
   }
+  if (args.status === "completed" && ["stage3", "stage4", "stage5", "stage6"].includes(args.stage)) {
+    const audit = validateLongOutput(root, { stage: args.stage });
+    if (audit.errors.length) {
+      result.contract_warnings = audit.errors;
+    }
+  }
   return result;
 }
 
@@ -1664,7 +1671,13 @@ function computeProseMetrics(paragraphs, authorNoteLines = 0) {
           innerLen > 0 &&
           innerLen <= 2 &&
           /^[滴啪砰咚咔哒哐哗吱嘎叮咚叮当噗咕咕哝嗡嘭嚓轰嚓嗒吱呀咯噔哐当哗啦叮铃嗡嗡咕咚咚咚啪嗒咔嚓咔哒]+$/.test(inner);
-        if (firstDialoguePos === null && innerLen > 0 && !isQuotedOnomatopoeia) {
+        const charBefore = m.index > 0 ? compact[m.index - 1] : "";
+        const isScareQuote =
+          m.index > 0 &&
+          !/[：:，,]/.test(charBefore) &&
+          !/[。！？!?…]/.test(inner) &&
+          innerLen <= 4;
+        if (firstDialoguePos === null && innerLen > 0 && !isQuotedOnomatopoeia && !isScareQuote) {
           firstDialoguePos = cumulativeChars + visibleChars(compact.slice(0, m.index)) + 1;
         }
         dialogueChars += innerLen;

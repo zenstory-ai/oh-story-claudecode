@@ -488,7 +488,13 @@ function measureShortMetrics(rawText, filePath = null, options = {}) {
         const span = m[1]
         const inner = span.slice(1, -1)
         const len = visibleChars(inner)
-        if (firstDialogueChar === null && len > 0) {
+        const charBefore = m.index > 0 ? line.slice(0, m.index).trimEnd().slice(-1) : ''
+        const isScareQuote =
+          m.index > 0 &&
+          !/[：:，,]/.test(charBefore) &&
+          !/[。！？!?…]/.test(inner) &&
+          len <= 4
+        if (firstDialogueChar === null && len > 0 && !isScareQuote) {
           firstDialogueChar = runningChars + visibleChars(line.slice(0, m.index)) + 1
         }
         quotedChars += len

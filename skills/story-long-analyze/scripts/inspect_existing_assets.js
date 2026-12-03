@@ -11,6 +11,7 @@
 const fs = require("fs");
 const path = require("path");
 const { decodeUtf8Strict, parseCsvRows, parseStrictInt, isAsciiDigits } = require("./build_chapter_index.js");
+const { validateLongOutput } = require("./validate_long_output.js");
 
 const SUMMARY_RE = /^第0*(\d+)章_摘要\.md$/;
 const GOLDEN_RE = /^第0*(\d+)章_深度拆解\.md$/;
@@ -740,6 +741,8 @@ function inspect(rootArg, expectedOverride) {
   }
 
   const [sourceHash, sourceHashPath] = readSourceHash([path.join(root, "_progress.md")]);
+  const contractAudit = validateLongOutput(root);
+  const contractWarnings = contractAudit.errors || [];
 
   const preferredByChapterObj = {};
   for (const ch of Array.from(preferredKinds.keys()).sort((a, b) => a - b)) {
@@ -794,6 +797,7 @@ function inspect(rootArg, expectedOverride) {
     chapter_mapping_blocked_chapters: mappingBlockedChapters,
     chapter_mapping_author_message: mapping ? mapping.author_message : null,
     provenance_requires_review: mixedSources || (hasAny && schema === null),
+    contract_warnings: contractWarnings,
     conflicts,
     notes: [
       "本检查只扫描传入书目目录中的上游标准路径，不扫描其他项目或磁盘。",

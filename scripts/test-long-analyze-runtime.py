@@ -1699,6 +1699,120 @@ def test_corpus_driven_long_analyze_fixes() -> None:
         require("剧情/节奏.md;剧情/情绪模块.md;剧情/README.md" in prog_text,
                 f"重复 --output 应全部保留并以分号连接：{prog_text}")
 
+        # 6) validate_long_output.js + inspect_existing_assets contract_warnings + mark-stage contract_warnings
+        long_validator = RUNTIME / "validate_long_output.js"
+        vh = run(long_validator, "--help")
+        require(vh.returncode == 0 and "用法" in vh.stdout, f"validate_long_output --help 失败：{vh.stdout}")
+
+        # On minimal dummy Stage 3 files (no EM-xxx / RH-xxx / 剧情单元清单), mark-stage emits non-blocking contract_warnings
+        ms_payload = json.loads(ms_multi.stdout)
+        require(ms_payload["ok"] is True and len(ms_payload.get("contract_warnings", [])) >= 3,
+                f"畸形 Stage 3 产物必须在 mark-stage 报非阻断 contract_warnings：{ms_payload}")
+        ins_bad = json.loads(run(INSPECT, "--root", book, "--compact").stdout)
+        require(len(ins_bad.get("contract_warnings", [])) >= 3,
+                f"inspect_existing_assets 应透出 contract_warnings：{ins_bad}")
+
+        # Build a clean L1-L6 long-analyze directory -> validate_long_output must PASS with 0 errors
+        clean_long = Path(temporary) / "clean_long"
+        (clean_long / "剧情").mkdir(parents=True)
+        (clean_long / "角色").mkdir(parents=True)
+        (clean_long / "剧情" / "故事线.md").write_text(
+            "# 故事线\n\n## 宏观骨架\n\n| 项目 | 内容 |\n|---|---|\n"
+            "| 故事核 | 穿越验尸破局 |\n| 核心梗母本 / 微创新切口 | 八成悬疑查案＋两成现代法医 |\n",
+            encoding="utf-8",
+        )
+        (clean_long / "剧情" / "情绪模块.md").write_text(
+            "# 情绪模块\n\n### EM-001 验尸破局打脸\n\n| 字段 | 内容 |\n|---|---|\n"
+            "| 读者想看什么 | 专业铁证掀翻豪强栽赃 |\n| 情绪链 | 冤压→验尸铁证→反杀 |\n"
+            "| 戏剧单元 | 公堂当众剖验翻案 |\n| 不可照搬 | 原书人名与器物 |\n",
+            encoding="utf-8",
+        )
+        (clean_long / "剧情" / "节奏.md").write_text(
+            "# 节奏\n\n| 循环ID | 章节范围 | 铺垫层 | 释放层 | 反应层 | 衔接层 |\n|---|---|---|---|---|---|\n"
+            "| RH-001 | 第1-3章 | 栽赃施压 | 验尸翻盘 | 全场哗然 | 引出幕后 |\n\n"
+            "| 触动点ID | 章节 | 触发事件 | 目标读者情绪 | 爆发点 | 余波/冷却 | 复现提示 |\n|---|---|---|---|---|---|---|\n"
+            "| TR-001 | 第3章 | 当堂验出毒针 | 爽 | 反派失声 | 官府立威 | 留情绪链 |\n",
+            encoding="utf-8",
+        )
+        (clean_long / "剧情" / "README.md").write_text(
+            "# 剧情目录\n\n## 剧情链清单\n\n| 链ID | 链名 | 包含单元 | 关联强度 | 升级 |\n|---|---|---|---|---|\n"
+            "| CH-01 | 验尸翻案链 | 单元一 | 强关联不可拆 | 从县衙到府城 |\n\n"
+            "## 剧情单元清单\n\n| 单元 | 类型 | 标签 |\n|---|---|---|\n| 单元一 | 主线 | 翻案 |\n",
+            encoding="utf-8",
+        )
+        (clean_long / "剧情" / "单元一.md").write_text(
+            "# 单元一\n\n| 项目 | 内容 |\n|---|---|\n| 概要 | 县衙验尸翻案 |\n| 因果链 | 冤案→验尸→破局 |\n",
+            encoding="utf-8",
+        )
+        (clean_long / "角色" / "角色关系.md").write_text(
+            "| 关系ID | 主体 → 客体 | 关系动作/类型 | 表面关系 | 真实关系 | 变化后状态 | 关系阵营 | 知情状态 |\n"
+            "|---|---|---|---|---|---|---|---|\n"
+            "| R1 | 陆远 → 县令 | 对峙/上下级 | 客气 | 互相试探 | 警惕 | 竞争对手 | 单方知情 |\n",
+            encoding="utf-8",
+        )
+        (clean_long / "拆文报告.md").write_text(
+            "# 拆文报告\n## 基本信息\n书名：测试\n## 核心发现\n1. 发现\n## 读者在追什么\n悬念\n"
+            "## 伏笔与冲突\n伏笔\n## 可借鉴套路\n1. 套路\n## 写法技巧\n1. 技巧\n"
+            "## 不建议模仿\n1. 避坑\n## 文风一句话\n短段冷峻\n",
+            encoding="utf-8",
+        )
+        ex = "夜雨拍打在青石板街上，他拎着油纸灯笼停在县衙后门，指尖摸到门环上尚未干透的桐油味，忽然明白昨晚那具浮尸绝非意外失足落水，而是有人刻意换了衣裳伪造现场，并将关键账册藏在了城隍庙香炉底下。"
+        (clean_long / "文风.md").write_text(
+            "# 测试 文风\n- 文风可用：是\n## 竖屏网感量化指标\n- 段长中位 22 字\n"
+            "## 高网感技法公式卡\n| 场景标签 | 技法公式 |\n|---|---|\n| 验尸 | 物证定锤 |\n"
+            "## 原文锚点片段\n"
+            f"### 片段 A — 基调：紧张｜场景：雨夜勘查\n```\n{ex}\n```\n"
+            f"### 片段 B — 基调：爽｜场景：公堂反杀\n```\n{ex}\n```\n"
+            f"### 片段 C — 基调：悬念｜场景：章末卡点\n```\n{ex}\n```\n",
+            encoding="utf-8",
+        )
+        v_clean = run(long_validator, "--json", clean_long)
+        v_clean_payload = json.loads(v_clean.stdout)
+        require(v_clean.returncode == 0 and v_clean_payload["ok"] is True and not v_clean_payload["errors"] and not v_clean_payload["warnings"],
+                f"合规长篇拆文契约校验应零错零警告通过：{v_clean.stdout}")
+
+        # 5-column TR row silently skipped by build_writer_prompt.js -> must emit TR warning
+        (clean_long / "剧情" / "节奏.md").write_text(
+            "# 节奏\n\n| 循环ID | 章节范围 | 铺垫层 | 释放层 | 反应层 | 衔接层 |\n|---|---|---|---|---|---|\n"
+            "| RH-001 | 第1-3章 | 栽赃施压 | 验尸翻盘 | 全场哗然 | 引出幕后 |\n\n"
+            "| 触动点ID | 章节 | 触发事件 | 目标读者情绪 | 爆发点 |\n|---|---|---|---|---|\n"
+            "| TR-001 | 第3章 | 当堂验出毒针 | 爽 | 反派失声 |\n",
+            encoding="utf-8",
+        )
+        v_tr_short = json.loads(run(long_validator, "--json", "--stage", "stage3", clean_long).stdout)
+        require(any("TR-xxx" in w for w in v_tr_short["warnings"]),
+                f"仅 5 列的 TR 行会被写作召回静默跳过，必须发出警告：{v_tr_short}")
+
+        # Break 单元一.md (remove | 项目 | table) + 角色关系.md (drop arrow) + 文风.md (empty fence) -> must catch all 3!
+        (clean_long / "剧情" / "单元一.md").write_text("# 单元一\n- 概要：纯列表无键值表\n", encoding="utf-8")
+        (clean_long / "角色" / "角色关系.md").write_text(
+            "| 关系ID | 主体 → 客体 | 关系动作/类型 | 表面关系 | 真实关系 | 变化后状态 |\n"
+            "|---|---|---|---|---|---|\n| R1 | 陆远与县令 | 对峙 | 客气 | 试探 | 警惕 |\n",
+            encoding="utf-8",
+        )
+        (clean_long / "文风.md").write_text(
+            "# 测试 文风\n- 文风可用：是\n## 竖屏网感量化指标\n- 22字\n## 可借鉴技巧\n- 技巧\n"
+            "### 片段 A — 基调：紧张｜场景：测试\n```\n{200–300 字连续原文}\n```\n"
+            "### 片段 B — 基调：爽｜场景：测试\n```\n\n```\n"
+            "### 片段 C — 基调：悬念｜场景：测试\n```\n短\n```\n",
+            encoding="utf-8",
+        )
+        v_broken = run(long_validator, "--json", clean_long)
+        v_broken_payload = json.loads(v_broken.stdout)
+        require(v_broken.returncode == 1 and len(v_broken_payload["errors"]) >= 3,
+                f"静默降级缺陷（无键值表单元卡/无箭头关系行/空文风切片）必须全被检出：{v_broken.stdout}")
+
+        # 7) Scare-quote nouns (`我奶是个“活神仙”`) should not falsely trigger first_dialogue_pos
+        sq_sample = Path(temporary) / "scare_quote.txt"
+        sq_sample.write_text(
+            "我奶是个“活神仙”，专门骗有钱人的钱。\n"
+            "那天晚上邻居笑着开口：“不愧是大师，这都能看出来。”\n",
+            encoding="utf-8",
+        )
+        sq_ps = json.loads(run(MANAGE, "prose-stats", "--file", sq_sample, "--format", "json").stdout)["aggregate"]
+        require(sq_ps["first_dialogue_pos"] is not None and sq_ps["first_dialogue_pos"] > 15,
+                f"句中引号词“活神仙”不应误判为首句对话字位：{sq_ps}")
+
 
 def test_short_analyze_scripts_and_validator() -> None:
     short_scripts = ROOT / "skills" / "story-short-analyze" / "scripts"
@@ -1759,6 +1873,18 @@ def test_short_analyze_scripts_and_validator() -> None:
         require(m4["detected_paywall_ratio"] < m4["sections"][2]["cumulative_ratio"],
                 f"节中插入外层第2章时付费占比应按精确行位计算而非算到该节末：{m4}")
         require("quoted_ratio" in m4["dialogue"], f"dialogue 应暴露纯引号占比 quoted_ratio：{m4['dialogue']}")
+
+        # Scare-quote noun (`“活神仙”`) should not falsely set first_dialogue_char to 5
+        sq_short = area / "scare_short.txt"
+        sq_short.write_text(
+            "1.\n我奶是个“活神仙”，专门骗有钱人。\n"
+            "那个男人笑了笑。\n"
+            "“不愧是大师，这都能看出来。”\n",
+            encoding="utf-8",
+        )
+        m_sq = json.loads(run(measure, "--json", sq_short).stdout)
+        require(m_sq["dialogue"]["first_dialogue_char"] > 20,
+                f"短篇句中引号词“活神仙”不应误判为 first_dialogue_char：{m_sq['dialogue']}")
 
         # 4) validate-short-output.js pass & fail (including fenced-code-block slice rejection)
         help_res = run(validator, "--help")
