@@ -1577,6 +1577,37 @@ function calcMedian(nums) {
   return sorted.length % 2 ? sorted[mid] : round1((sorted[mid - 1] + sorted[mid]) / 2);
 }
 
+function calcPercentile(nums, p) {
+  if (!nums.length) return 0;
+  const sorted = [...nums].sort((a, b) => a - b);
+  const idx = (sorted.length - 1) * p;
+  const lo = Math.floor(idx);
+  const hi = Math.ceil(idx);
+  if (lo === hi) return sorted[lo];
+  return round1(sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo));
+}
+
+function computeChapterTitleStats(indexRows) {
+  const titles = (indexRows || [])
+    .map((row) =>
+      String(row.title || "")
+        .replace(/^第\s*[0-9一二三四五六七八九十百千万两〇零]+\s*[章节回][\s\u3000：:、，-]*/, "")
+        .trim()
+    )
+    .filter((t) => visibleChars(t) > 0);
+  if (!titles.length) {
+    return { count: 0, median_chars: 0, mean_chars: 0, comma_split_pct: 0 };
+  }
+  const lens = titles.map((t) => visibleChars(t));
+  const commaCount = titles.filter((t) => /[，,：:]/.test(t)).length;
+  return {
+    count: titles.length,
+    median_chars: calcMedian(lens),
+    mean_chars: round1(lens.reduce((s, n) => s + n, 0) / lens.length),
+    comma_split_pct: round1((commaCount / titles.length) * 100),
+  };
+}
+
 function isSingleSentenceParagraph(para) {
   const trimmed = para.trim();
   if (!trimmed) return false;
@@ -1640,14 +1671,21 @@ function computeProseMetrics(paragraphs, authorNoteLines = 0) {
   const charCount = paraLens.reduce((sum, n) => sum + n, 0);
   let le30 = 0;
   let le50 = 0;
+  let gt60 = 0;
   let gt80 = 0;
   let singleSentence = 0;
   let dialogueChars = 0;
+  let dialogueSpans = 0;
+  let dialogueGe50Spans = 0;
+  let dialogueSpanChars = 0;
+  let bareDialogueCurRun = 0;
+  let bareDialogueMaxRun = 0;
   let bracketChars = 0;
   let exclaimCount = 0;
   let questionCount = 0;
   let emDashCount = 0;
   let ellipsisCount = 0;
+  let semicolonCount = 0;
   let firstDialoguePos = null;
   let cumulativeChars = 0;
   let narrationChars = 0;
@@ -1660,10 +1698,12 @@ function computeProseMetrics(paragraphs, authorNoteLines = 0) {
     if (!len) continue;
     if (len <= 30) le30 += 1;
     if (len <= 50) le50 += 1;
+    if (len > 60) gt60 += 1;
     if (len > 80) gt80 += 1;
     if (isSingleSentenceParagraph(para)) singleSentence += 1;
 
     const isPovHeader = POV_HEADER_LINE_RE.test(para);
+    let paraHasRealDialogue = false;
     SPEECH_SPAN_RE.lastIndex = 0;
     let m;
     while ((m = SPEECH_SPAN_RE.exec(compact)) !== null) {
@@ -1680,8 +1720,14 @@ function computeProseMetrics(paragraphs, authorNoteLines = 0) {
           !/[：:，,]/.test(charBefore) &&
           !/[。！？!?…]/.test(inner) &&
           innerLen <= 4;
-        if (firstDialoguePos === null && innerLen > 0 && !isQuotedOnomatopoeia && !isScareQuote) {
-          firstDialoguePos = cumulativeChars + visibleChars(compact.slice(0, m.index)) + 1;
+        if (innerLen > 0 && !isQuotedOnomatopoeia && !isScareQuote) {
+          if (firstDialoguePos === null) {
+            firstDialoguePos = cumulativeChars + visibleChars(compact.slice(0, m.index)) + 1;
+          }
+          paraHasRealDialogue = true;
+          dialogueSpans += 1;
+          dialogueSpanChars += innerLen;
+          if (innerLen >= 50) dialogueGe50Spans += 1;
         }
         dialogueChars += innerLen;
       } else if (m[2] && !isPovHeader) {
@@ -1690,7 +1736,14 @@ function computeProseMetrics(paragraphs, authorNoteLines = 0) {
     }
 
     const nonDialogue = compact.replace(SPEECH_SPAN_RE, "");
-    narrationChars += visibleChars(nonDialogue);
+    const nonDialogueLen = visibleChars(nonDialogue);
+    narrationChars += nonDialogueLen;
+    if (paraHasRealDialogue && nonDialogueLen === 0) {
+      bareDialogueCurRun += 1;
+      if (bareDialogueCurRun > bareDialogueMaxRun) bareDialogueMaxRun = bareDialogueCurRun;
+    } else {
+      bareDialogueCurRun = 0;
+    }
     const fpMatches = nonDialogue.match(/我/g);
     const tpMatches = nonDialogue.match(/[他她]/g);
     if (fpMatches) firstPersonCount += fpMatches.length;
@@ -1699,8 +1752,10 @@ function computeProseMetrics(paragraphs, authorNoteLines = 0) {
     const compactNoBrackets = compact.replace(/【[^】\n]*】/g, "");
     const ex = compactNoBrackets.match(/[！!]/g);
     const qu = compact.match(/[？?]/g);
+    const semi = compactNoBrackets.match(/[；;]/g);
     if (ex) exclaimCount += ex.length;
     if (qu) questionCount += qu.length;
+    if (semi) semicolonCount += semi.length;
     if (!DIVIDER_LINE_RE.test(para) && !ONOMATOPOEIA_EM_DASH_RE.test(para.trim())) {
       const dashes = nonDialogue.match(/(?<!—)——(?!—)/g);
       if (dashes) emDashCount += dashes.length;
@@ -1721,20 +1776,28 @@ function computeProseMetrics(paragraphs, authorNoteLines = 0) {
     firstPersonPerK >= 6 || (firstPersonCount >= 10 && firstPersonCount >= thirdPersonCount * 0.6)
       ? "第一人称"
       : "第三人称";
+  const medianChars = calcMedian(paraLens);
 
   return {
     char_count: charCount,
     para_count: paraCount,
-    para_median_chars: calcMedian(paraLens),
+    para_median_chars: medianChars,
+    para_p50_chars: medianChars,
+    para_p90_chars: calcPercentile(paraLens, 0.9),
     para_le_30_pct: paraCount ? round1((le30 / paraCount) * 100) : 0,
     para_le_50_pct: paraCount ? round1((le50 / paraCount) * 100) : 0,
+    para_gt_60_pct: paraCount ? round1((gt60 / paraCount) * 100) : 0,
     para_gt_80_pct: paraCount ? round1((gt80 / paraCount) * 100) : 0,
     single_sentence_para_pct: paraCount ? round1((singleSentence / paraCount) * 100) : 0,
     dialogue_ratio_pct: charCount ? round1((speechChars / charCount) * 100) : 0,
+    dialogue_mean_chars: dialogueSpans ? round1(dialogueSpanChars / dialogueSpans) : 0,
+    dialogue_ge_50_pct: dialogueSpans ? round1((dialogueGe50Spans / dialogueSpans) * 100) : 0,
+    bare_dialogue_max_run: bareDialogueMaxRun,
     exclaim_per_1k: round1(exclaimCount * per1k),
     question_per_1k: round1(questionCount * per1k),
     exclaim_question_per_1k: round1((exclaimCount + questionCount) * per1k),
     em_dash_per_10k: round1(emDashCount * per10k),
+    semicolon_per_10k: round1(semicolonCount * per10k),
     ellipsis_per_1k: round1(ellipsisCount * per1k),
     first_para_chars: paraLens[0] || 0,
     first_dialogue_pos: firstDialoguePos,
@@ -1754,13 +1817,18 @@ function formatProseStatsMarkdown(payload) {
     "| 指标 | 实测值 |",
     "|---|---|",
     `| 篇幅字数 | ${chChars} |`,
-    `| 段长中位数 | ${agg.para_median_chars} 字 |`,
-    `| ≤30 字 / ≤50 字 / >80 字段占比 | ${agg.para_le_30_pct}% / ${agg.para_le_50_pct}% / ${agg.para_gt_80_pct}% |`,
+    `| 段长 p50 / p90 | ${agg.para_p50_chars} 字 / ${agg.para_p90_chars} 字 |`,
+    `| ≤30 / ≤50 / >60 / >80 字段占比 | ${agg.para_le_30_pct}% / ${agg.para_le_50_pct}% / ${agg.para_gt_60_pct}% / ${agg.para_gt_80_pct}% |`,
     `| 单句成段率 / 对话占比 | ${agg.single_sentence_para_pct}% / ${agg.dialogue_ratio_pct}% |`,
+    `| 单句对白均长 / ≥50字对白 / 连续裸对白最长 | ${agg.dialogue_mean_chars} 字 / ${agg.dialogue_ge_50_pct}% / ${agg.bare_dialogue_max_run} 轮 |`,
     `| 人称估计 / ！+？（/千字） | ${agg.pov_guess}（第一人称代词占比 ${agg.first_person_ratio_pct}%） / ${agg.exclaim_question_per_1k}（！${agg.exclaim_per_1k} + ？${agg.question_per_1k}） |`,
-    `| 破折号（/万字） / 省略号（/千字） | ${agg.em_dash_per_10k} / ${agg.ellipsis_per_1k} |`,
+    `| 破折号（/万字） / 分号（/万字） / 省略号（/千字） | ${agg.em_dash_per_10k} / ${agg.semicolon_per_10k} / ${agg.ellipsis_per_1k} |`,
     `| 首段字数 / 首句对话字位 | ${agg.first_para_chars} 字 / ${agg.first_dialogue_pos === null ? "无对话" : `第 ${agg.first_dialogue_pos} 字`} |`,
   ];
+  if (payload.chapter_title_stats && payload.chapter_title_stats.count > 0) {
+    const ts = payload.chapter_title_stats;
+    lines.push(`| 章名风格基线（${ts.count}章） | 中位 ${ts.median_chars} 字 / 均值 ${ts.mean_chars} 字 / 逗号二分占比 ${ts.comma_split_pct}% |`);
+  }
   if (payload.author_note_warnings && payload.author_note_warnings.length) {
     lines.push("", `> 提示：已自动剥离作者有话说段落（${payload.author_note_warnings.join("；")}）`);
   }
@@ -1855,6 +1923,7 @@ function proseStatsCommand(args) {
     chapter_window: [selected[0].chapter, selected[selected.length - 1].chapter],
     chapters,
     aggregate,
+    chapter_title_stats: computeChapterTitleStats(indexRows),
     author_note_warnings: authorNoteWarnings,
   };
   payload.markdown_table = formatProseStatsMarkdown(payload);

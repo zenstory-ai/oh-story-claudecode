@@ -478,7 +478,14 @@ function measureShortMetrics(rawText, filePath = null, options = {}) {
       ? sortedLengths[mid]
       : Number(((sortedLengths[mid - 1] + sortedLengths[mid]) / 2).toFixed(1)))
   const meanParaChars = paraLengths.length === 0 ? 0 : Number((bodyChars / paraLengths.length).toFixed(1))
+  const rawMeanPara = paraLengths.length === 0 ? 0 : bodyChars / paraLengths.length
+  const paraStddev = paraLengths.length === 0
+    ? 0
+    : Math.sqrt(paraLengths.reduce((sum, n) => sum + (n - rawMeanPara) ** 2, 0) / paraLengths.length)
+  const paragraphCv = rawMeanPara === 0 ? 0 : Number((paraStddev / rawMeanPara).toFixed(4))
   const maxParaChars = sortedLengths.length === 0 ? 0 : sortedLengths[sortedLengths.length - 1]
+  const le15Count = paraLengths.filter((n) => n <= 15).length
+  const le15Ratio = paraLengths.length === 0 ? 0 : Number((le15Count / paraLengths.length).toFixed(4))
   const shortPara30Count = paraLengths.filter((n) => n <= 30).length
   const shortPara30Ratio = paraLengths.length === 0 ? 0 : Number((shortPara30Count / paraLengths.length).toFixed(4))
   const longPara80Count = paraLengths.filter((n) => n > 80).length
@@ -650,7 +657,10 @@ function measureShortMetrics(rawText, filePath = null, options = {}) {
       count: paraLengths.length,
       median_chars: medianParaChars,
       mean_chars: meanParaChars,
+      paragraph_cv: paragraphCv,
       max_chars: maxParaChars,
+      le_15_count: le15Count,
+      le_15_ratio: le15Ratio,
       short_30_count: shortPara30Count,
       short_30_ratio: shortPara30Ratio,
       over_80_count: longPara80Count,
@@ -727,7 +737,7 @@ function formatMarkdownTable(m) {
     '|------|--------|------|',
     `| 总字数 | ${m.total_chars} 字 | 不含节号与独立分隔符（含节号 ${m.raw_visible_chars} 字）；${leadNote} |`,
     `| 节数与体量 | ${secSummary} | ${dualNote} |`,
-    `| 段长中位 | ${m.paragraphs.median_chars} 字（≤30 字段占 ${pct(m.paragraphs.short_30_ratio)}，>80 字段占 ${pct(m.paragraphs.over_80_ratio)}，最长 ${m.paragraphs.max_chars} 字） | 竖屏短段度 |`,
+    `| 段长中位 | ${m.paragraphs.median_chars} 字（≤15 字极短段 ${pct(m.paragraphs.le_15_ratio)}，≤30 字 ${pct(m.paragraphs.short_30_ratio)}，>80 字 ${pct(m.paragraphs.over_80_ratio)}，最长 ${m.paragraphs.max_chars} 字，弹性 CV ${m.paragraphs.paragraph_cv}） | 竖屏短段度与节奏弹性 |`,
     `| 单句成段率 | ${pct(m.paragraphs.single_sentence_rate)} | 共 ${m.paragraphs.count} 段 |`,
     `| 对话占比 | ${pct(m.dialogue.ratio)}（≤15字短对白占 ${pct(m.dialogue.short_15_ratio)}，引号：${m.dialogue.quote_style}） | ${m.dialogue.bracket_chars > 0 ? `含【】心声/弹幕 ${m.dialogue.bracket_chars} 字` : '纯引号对白'} |`,
     `| 叙述人称 | ${m.pov.label} | 叙述「我」${m.pov.first_person_per_k}/千字 |`,

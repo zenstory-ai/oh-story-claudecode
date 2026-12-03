@@ -1951,6 +1951,45 @@ def test_corpus_driven_long_analyze_fixes() -> None:
             else:
                 require(agg == baseline_agg, f"{vname} prose-stats 指标应与 UTF-8 LF 基线一致：{agg} vs {baseline_agg}")
 
+        # 13) Descriptive prose-stats Phase II metrics (p50/p90, >60%, dialogue mean/ge50, bare run, semicolon/10k, chapter_title_stats)
+        desc_root = Path(temporary) / "desc_prose_stats"
+        (desc_root / "原文").mkdir(parents=True)
+        long_speech = "这一段是超过五十个汉字的长对白演讲台词用来专门检验单句对白均长与五十字以上长对白占比指标是否能够精准统计出来并且不会漏记任何一个可见字符。"
+        long_para = "这是一个超过六十字的叙述长段用来准确验证六十字符长段占比以及第九十分位段长指标在不同长短段落混合情况下的精确计算结果与分号统计；同时带有中文分号。"
+        desc_novel = (
+            "第1章 夜半来客\n\n"
+            "风停了。\n\n"
+            "“你来了？”\n\n"
+            "“来了。”\n\n"
+            "“带东西了吗？”\n\n"
+            "“带了。”\n\n"
+            f"“{long_speech}”\n\n"
+            f"{long_para}\n\n"
+            "第2章 暗室，分账\n\n"
+            "灯忽明忽暗……他叹了口气。\n\n"
+            "第3章 炉灰问规\n\n"
+            "“走吧。”\n"
+        )
+        desc_raw = desc_root / "原文" / "原文.txt"
+        desc_raw.write_text(desc_novel, encoding="utf-8")
+        require(run(INDEX, "--source", desc_raw, "--output", desc_root / "chapter_index.csv", "--locator-path", "原文/原文.txt").returncode == 0,
+                "desc_prose_stats 建索引失败")
+        ps_desc = json.loads(run(MANAGE, "prose-stats", "--root", desc_root, "--chapters", "1-3").stdout)
+        d_agg = ps_desc["aggregate"]
+        require(d_agg["para_p50_chars"] == d_agg["para_median_chars"] and d_agg["para_p90_chars"] > d_agg["para_p50_chars"],
+                f"p50/p90 段长异常：{d_agg}")
+        require(d_agg["para_gt_60_pct"] > 0 and d_agg["semicolon_per_10k"] > 0,
+                f">60字占比或分号密度未检出：{d_agg}")
+        require(d_agg["bare_dialogue_max_run"] == 5,
+                f"连续5段纯裸对白应计 bare_dialogue_max_run=5：{d_agg}")
+        require(d_agg["dialogue_mean_chars"] > 10 and d_agg["dialogue_ge_50_pct"] > 0,
+                f"单句对白均长与 ≥50 字占比异常：{d_agg}")
+        ts = ps_desc["chapter_title_stats"]
+        require(ts["count"] == 3 and ts["median_chars"] == 4 and abs(ts["comma_split_pct"] - 33.3) < 0.2,
+                f"章名风格基线计算异常：{ts}")
+        require("段长 p50 / p90" in ps_desc["markdown_table"] and "章名风格基线" in ps_desc["markdown_table"],
+                f"prose-stats markdown 应包含 p50/p90 与章名基线：{ps_desc['markdown_table']}")
+
 
 def test_short_analyze_scripts_and_validator() -> None:
     short_scripts = ROOT / "skills" / "story-short-analyze" / "scripts"
@@ -2164,6 +2203,25 @@ def test_short_analyze_scripts_and_validator() -> None:
         v_bom = run(validator, "--json", bom_dir)
         require(v_bom.returncode == 0 and json.loads(v_bom.stdout)["ok"] is True,
                 f"UTF-8 BOM+CRLF 短篇产物目录应通过 validate-short-output.js：{v_bom.stdout}{v_bom.stderr}")
+
+        # 6) Short paragraph elasticity metrics: paragraph_cv and le_15_ratio
+        cv_file = area / "short_cv.txt"
+        cv_file.write_text(
+            "1.\n十个字极短重击段测试。\n\n"
+            "这是四十个字左右的中等长度段落专门用来与极短段拉开明显的段长方差与弹性系数测试用的。\n\n"
+            "2.\n短句重击。\n\n"
+            "再补一个四十个字左右的中等长度段落确保段长变异系数大于零且极短段占比严格等于二分之一。\n",
+            encoding="utf-8",
+        )
+        m_cv = json.loads(run(measure, "--json", cv_file).stdout)
+        require(
+            m_cv["paragraphs"]["le_15_count"] == 2
+            and m_cv["paragraphs"]["le_15_ratio"] == 0.5
+            and m_cv["paragraphs"]["paragraph_cv"] > 0.4,
+            f"短篇 paragraph_cv 与 le_15_ratio 计算异常：{m_cv['paragraphs']}",
+        )
+        md_cv = run(measure, "--markdown", cv_file).stdout
+        require("≤15 字极短段" in md_cv and "弹性 CV" in md_cv, f"短篇 markdown 表应输出 ≤15 字极短段与弹性 CV：{md_cv}")
 
 
 if __name__ == "__main__":
