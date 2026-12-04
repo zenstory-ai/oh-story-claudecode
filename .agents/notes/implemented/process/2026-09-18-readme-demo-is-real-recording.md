@@ -8,13 +8,13 @@ README 瘦身前是 543 行说明文字，没有一处让读者看到 skill 真�
 
 ## Decision
 
-- README 顶部（中英）嵌入一段**真实录屏**：tmux 100×24 里的 Claude Code 会话，asciinema 录 cast，在 cast 层做分段倍速与跳切（`retime`），agg 渲染，Remotion 只加片头片尾与底部角标。删掉 ≥ 1 分钟处角标写「跳过 · 实际 mm:ss」，倍速处写「×N · 实际 mm:ss」，静帧写「定格」。
-- **仓库 demo 跟视频走，不反过来**：`demo/长篇/让你管账号，你高燃混剪炸全网` 的第 21 章、细纲、追踪状态、`.deslop-whitelist`、新角色卡，全部原样同步自录制那次会话的产物（`sync_run_to_demo.py` 只复制 `大纲/ 设定/ 正文/ 追踪/`），README 里引用的数字（2068 / 2300、F057/F058）与回写 diff 也取自同一次运行。补录会话改动的文件同样同步。
-- 视频托管在 GitHub user-attachments（PR 评论里发布一次即可匿名可达），仓库不含任何视频文件；README 用 `<video src=…>`，`poster` / `width` 在 GitHub 上会被 sanitizer 剥掉，不写。
-- 录制环境固定：项目层 `.claude/settings.json` 钉死简体回复、停用无关 plugin、清空 statusLine、免提示权限；录前把上一次录影的副本目录移出书稿父目录。
-- 视频只回答网文作者的四个顾虑（这是给我的 / 不难 / 它读过我的书 / 写出来能看 / 我说了算），不演门禁术语；教学交给 README 正文「看看它的输出」。
+- README 顶部（中英）嵌入一段**真实录屏**：在干净中性目录（如 `/tmp/oh-story-demo/...`）用 tmux + asciinema 录下真实编程 Agent 会话，在 cast 层做分段倍速与跳切（`retime`），`agg` 渲染终端，搭配真实浏览器录制的本地工作台片段，用 `ffmpeg`（或 Remotion）只加片头片尾与底部角标。删掉 ≥ 1 分钟处角标写「跳过 · 实际 mm:ss」，倍速处写「×N · 实际 mm:ss」，静帧写「定格」。
+- **仓库 demo 跟视频走，不反过来**：`demo/长篇/让你管账号，你高燃混剪炸全网` 的续写章节、细纲、追踪状态、`.deslop-whitelist`、新角色卡，全部原样同步自录制那次会话的产物（只复制 `大纲/ 设定/ 正文/ 追踪/` 及 `.story/排纲笔记/`），README 里引用的数字与回写 diff 也取自同一次运行。v0.13.1 补录会话改用 Antigravity CLI（`agy`，Gemini 4 Neon High）实跑第 22 章《他没回来》（2308 / 目标 2300，`state_revision` 2 → 3，F054 回收、F057 揭示）并同步录制本地工作台 v0.13.1 真浏览器操作。
+- 视频托管在 GitHub user-attachments（PR 评论里发布一次即可匿名可达），仓库不含任何视频文件；README 用裸链接 `https://github.com/user-attachments/assets/…`（#529 起从 `<video>` 标签切回裸链接以恢复 GitHub 原生播放器）。
+- 录制环境固定：在无个人路径泄露的中性目录录制，脱敏账号邮箱，录前清理无关副本目录。
+- 视频只回答网文作者的四个顾虑（这是给我的 / 不难 / 它读过我的书 / 写出来能看 / 我说了算），不演门禁术语；教学交给 README 正文「看看实际效果」。
 
-来源：#434
+来源：#434（v0.13.1 事实同步于 2026-12-04）
 
 ## Alternatives considered
 
@@ -30,4 +30,4 @@ README 瘦身前是 543 行说明文字，没有一处让读者看到 skill 真�
 
 ## Verification
 
-`python3 skills/story-long-write/scripts/tracking_commit.py check --project demo/长篇/让你管账号，你高燃混剪炸全网` → `last_committed_chapter 21, state_revision 1`；`storyctl.py chapter check --chapter 21` → 2068/2300 internal_pass；GitHub 渲染的 README 含 `<video src="https://github.com/user-attachments/assets/…">`，匿名 HEAD 302。
+`node skills/story-long-write/scripts/tracking_commit.js check --project demo/长篇/让你管账号，你高燃混剪炸全网 --strict` → `last_committed_chapter 22, state_revision 3, warnings [], drift_warnings []`；`node skills/story-long-write/scripts/storyctl.js chapter check --project demo/长篇/让你管账号，你高燃混剪炸全网 --chapter 22 --plain` → 2308/2300 internal_pass、0 命中；GitHub 渲染的 README 含裸链接 `https://github.com/user-attachments/assets/…`，匿名 302。
