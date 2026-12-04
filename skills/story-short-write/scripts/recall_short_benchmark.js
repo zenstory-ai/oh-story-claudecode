@@ -289,6 +289,149 @@ function compactLines(block, maxLines = 6, maxChars = 260) {
   return trimCap(lines.join('\n'), maxChars);
 }
 
+function isScenePlaceholder(val) {
+  const t = String(val || '').trim();
+  if (!t) return true;
+  if (/^[-—–…·./]+$/.test(t)) return true;
+  if (/^\{[^}]*\}$/.test(t) || /\{[^}]{1,40}\}/.test(t)) return true;
+  if (/^\[(?:待补充|待填写|待补全|待完善|待填|示例|TODO|TBD)\]$/i.test(t)) return true;
+  if (/^(?:待填|待补|示例|样本|占位|暂无|N\/A|TODO|TBD)/i.test(t)) return true;
+  return false;
+}
+
+function parseCnNumber(raw) {
+  const map = { 零: 0, 〇: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+  const s = String(raw || '').trim();
+  if (!s) return null;
+  if (/^\d+$/.test(s)) return Number(s);
+  let total = 0;
+  let cur = 0;
+  for (const ch of s) {
+    if (ch === '百') {
+      total += (cur || 1) * 100;
+      cur = 0;
+    } else if (ch === '十') {
+      total += (cur || 1) * 10;
+      cur = 0;
+    } else if (Object.prototype.hasOwnProperty.call(map, ch)) {
+      cur = map[ch];
+    } else {
+      return null;
+    }
+  }
+  total += cur;
+  return total > 0 ? total : null;
+}
+
+function parseSectionNumber(sceneLabel) {
+  const s = String(sceneLabel || '').trim();
+  if (!s) return null;
+  const arabic = /第\s*(\d+)\s*[节章幕回]/.exec(s);
+  if (arabic) return Number(arabic[1]);
+  const cn = /第\s*([一二两三四五六七八九十百零〇]+)\s*[节章幕回]/.exec(s);
+  if (cn) return parseCnNumber(cn[1]);
+  const lead = /^(\d+)\s*[.、·\-—]/.exec(s);
+  if (lead) return Number(lead[1]);
+  return null;
+}
+
+function parseSceneProgression(content) {
+  if (!content) return [];
+  const sec = extractSection(content, /^核心场面信息展开(?:\s|$|（|\()/);
+  if (!sec) return [];
+  const lines = sec.split('\n');
+  const rows = [];
+  let inFence = false;
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i].trim();
+    if (/^```/.test(line)) {
+      inFence = !inFence;
+      i += 1;
+      continue;
+    }
+    if (
+      !inFence &&
+      line.startsWith('|') &&
+      i + 1 < lines.length &&
+      /^\|?[\s:|-]+\|[\s:|-]*$/.test(lines[i + 1].trim()) &&
+      lines[i + 1].includes('-')
+    ) {
+      const parseRow = (rowLine) =>
+        rowLine
+          .trim()
+          .replace(/^\|+|\|+$/g, '')
+          .split('|')
+          .map((c) => c.trim());
+      const header = parseRow(line);
+      i += 2;
+      while (i < lines.length && lines[i].trim().startsWith('|')) {
+        const cells = parseRow(lines[i]);
+        if (header.length >= 5 && cells.length >= 5 && cells.slice(0, 5).every((c) => !isScenePlaceholder(c))) {
+          rows.push({
+            scene: cells[0],
+            signal: cells[1],
+            initial_reaction: cells[2],
+            pressure: cells[3],
+            reveal: cells[4],
+          });
+        }
+        i += 1;
+      }
+      continue;
+    }
+    i += 1;
+  }
+  return rows;
+}
+
+function formatSceneProgressionRow(row) {
+  if (!row) return '';
+  return trimCap(
+    `- **${row.scene}**：苗头「${row.signal}」→ 初反应「${row.initial_reaction}」→ 加压「${row.pressure}」→ 掀牌与二次反应「${row.reveal}」`,
+    220
+  );
+}
+
+function selectSceneProgressionForStage(rows, stage) {
+  if (!Array.isArray(rows) || !rows.length) return null;
+  if (rows.length === 1) return rows[0];
+  const nums = rows.map((r) => parseSectionNumber(r.scene));
+  const validNums = nums.filter((n) => n !== null);
+  const maxNum = validNums.length ? Math.max(...validNums) : null;
+  const midIdx = Math.floor(rows.length / 2);
+
+  let bestRow = rows[0];
+  let bestScore = -Infinity;
+  rows.forEach((row, idx) => {
+    const label = row.scene || '';
+    const num = nums[idx];
+    let score = 0;
+    if (stage === 'opening') {
+      if (/导语|开篇|开头|开局|起手|序章|首节|入局/.test(label)) score += 4;
+      if (num !== null && num <= 2) score += num === 1 ? 3.5 : 3;
+      if (/高潮|清算|尾声|结局|终局|收尾/.test(label)) score -= 3;
+      score -= idx * 0.01;
+    } else if (stage === 'mid') {
+      if (/中段|卡点|付费|交锋|压迫|加压|拉扯|对质|转折|蓄压|升级/.test(label)) score += 4;
+      if (num !== null && num >= 3 && num <= 6) score += 3;
+      if (/导语|开篇|开头|起手|尾声|结局|终局|收尾/.test(label)) score -= 2;
+      score -= Math.abs(idx - midIdx) * 0.01;
+    } else if (stage === 'climax') {
+      if (/高潮|清算|尾声|结局|终局|打脸|反转|收尾|掀牌|爆发|大结局/.test(label)) score += 4;
+      if (num !== null && num >= 7) score += 3.5;
+      else if (num !== null && maxNum !== null && num === maxNum && num >= 4) score += 3;
+      if (/导语|开篇|开头|起手|首节/.test(label)) score -= 3;
+      score += idx * 0.01;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestRow = row;
+    }
+  });
+  return bestRow;
+}
+
 function parseVoiceSlices(craftText) {
   if (!craftText) return [];
   const sec = extractSection(craftText, /^原文语感切片/);
@@ -450,6 +593,11 @@ function buildPlanPayload(primary, secondaries, projectGenrePack) {
     plot_nodes_skeleton: compressPlotNodes(nodes, 20),
   };
 
+  const sceneProgressionRows = parseSceneProgression(craft).slice(0, 3);
+  if (sceneProgressionRows.length) {
+    sections.scene_progression = sceneProgressionRows.map(formatSceneProgressionRow).join('\n');
+  }
+
   const secondarySummaries = secondaries.map((sec) => {
     const secReport = readUtf8(path.join(sec.dir, '拆文报告.md')) || '';
     const reuse = compactLines(extractSection(secReport, /^可复用结构/), 2, 160);
@@ -496,6 +644,9 @@ function buildDraftPayload(primary, stage, projectGenrePack) {
     compactLines(extractSection(craft, /^避坑提醒/), 4, 320) ||
     compactLines(extractSection(report, /^(?:源文短板|不建议模仿)/), 4, 420);
 
+  const sceneRows = parseSceneProgression(craft);
+  const selectedScene = selectSceneProgressionForStage(sceneRows, stage);
+
   return {
     benchmark: primary.name,
     stage,
@@ -505,6 +656,7 @@ function buildDraftPayload(primary, stage, projectGenrePack) {
     use_benchmark_slice: Boolean(sameGenre && matchedSlice && matchedSlice.text),
     slice: sameGenre ? matchedSlice : null,
     rhythm_hint: !sameGenre && matchedSlice ? matchedSlice.rhythm_note : null,
+    scene_progression: selectedScene,
     techniques,
     pitfalls,
     guardrail: '只学断段、口语网感、情绪与对白推拉；严禁复用原书人名、物件、台词或桥段顺序。',
@@ -737,6 +889,7 @@ function renderPlanText(plan) {
   pushSec('反转与报应机制', s.reversal);
   pushSec('人物反差与关系演变', s.characters);
   pushSec('主结构与可复用结构', [s.main_structure, s.reusable_structures].filter(Boolean).join('\n'));
+  pushSec('核心场面信息展开', s.scene_progression);
   pushSec('精简情节节点', s.plot_nodes_skeleton);
   pushSec('源文短板与避坑提醒', s.pitfalls);
   if (plan.secondaries.length) {
@@ -774,6 +927,9 @@ function renderDraftText(draft) {
     );
   } else {
     lines.push('', '- 提示：对标 `写作手法.md` 未找到对应切片，请改用流派包 4–5 节或从 `原文/` 补抽。');
+  }
+  if (draft.scene_progression) {
+    lines.push('', `## 核心场面信息展开参考\n${formatSceneProgressionRow(draft.scene_progression)}`);
   }
   if (draft.techniques) lines.push('', `## 核心手法参考\n${draft.techniques}`);
   if (draft.pitfalls) lines.push('', `## 避坑提醒（不建议模仿）\n${draft.pitfalls}`);
@@ -908,6 +1064,8 @@ module.exports = {
   mapGenreDetected,
   locateBenchmarkDir,
   parseVoiceSlices,
+  parseSceneProgression,
+  selectSceneProgressionForStage,
   compressPlotNodes,
   buildPlanPayload,
   buildDraftPayload,

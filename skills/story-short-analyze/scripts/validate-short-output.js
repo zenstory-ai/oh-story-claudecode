@@ -46,6 +46,97 @@ function readUtf8(filePath) {
   return fs.readFileSync(filePath, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
 }
 
+function isScenePlaceholder(val) {
+  const t = String(val || '').trim()
+  if (!t) return true
+  if (/^[-—–…·./]+$/.test(t)) return true
+  if (/^\{[^}]*\}$/.test(t) || /\{[^}]{1,40}\}/.test(t)) return true
+  if (/^\[(?:待补充|待填写|待补全|待完善|待填|示例|TODO|TBD)\]$/i.test(t)) return true
+  if (/^(?:待填|待补|示例|样本|占位|暂无|N\/A|TODO|TBD)/i.test(t)) return true
+  return false
+}
+
+function extractMarkdownSection(text, headingRe) {
+  if (!text) return { found: false, body: '' }
+  const lines = text.split('\n')
+  let inFence = false
+  let start = -1
+  let level = 4
+  for (let i = 0; i < lines.length; i += 1) {
+    const trimmed = lines[i].trim()
+    if (/^```/.test(trimmed)) {
+      inFence = !inFence
+      continue
+    }
+    if (inFence) continue
+    const m = /^(#{1,6})\s+(.+)$/.exec(trimmed)
+    if (m && headingRe.test(m[2].trim())) {
+      start = i + 1
+      level = m[1].length
+      break
+    }
+  }
+  if (start < 0) return { found: false, body: '' }
+  const out = []
+  inFence = false
+  for (let i = start; i < lines.length; i += 1) {
+    const trimmed = lines[i].trim()
+    if (/^```/.test(trimmed)) {
+      inFence = !inFence
+      out.push(lines[i])
+      continue
+    }
+    if (!inFence) {
+      const m = /^(#{1,6})\s+/.exec(trimmed)
+      if (m && m[1].length <= level) break
+    }
+    out.push(lines[i])
+  }
+  return { found: true, body: out.join('\n').trim() }
+}
+
+function parseMarkdownTables(text) {
+  if (!text) return []
+  const lines = text.split('\n')
+  const tables = []
+  let inFence = false
+  let i = 0
+  while (i < lines.length) {
+    const line = lines[i].trim()
+    if (/^```/.test(line)) {
+      inFence = !inFence
+      i += 1
+      continue
+    }
+    if (
+      !inFence &&
+      line.startsWith('|') &&
+      i + 1 < lines.length &&
+      /^\|?[\s:|-]+\|[\s:|-]*$/.test(lines[i + 1].trim()) &&
+      lines[i + 1].includes('-')
+    ) {
+      const parseRow = (rowLine) =>
+        rowLine
+          .trim()
+          .replace(/^\|+|\|+$/g, '')
+          .split('|')
+          .map((c) => c.trim())
+      const header = parseRow(line)
+      const rows = []
+      i += 2
+      while (i < lines.length && lines[i].trim().startsWith('|')) {
+        const cells = parseRow(lines[i])
+        if (cells.some(Boolean)) rows.push(cells)
+        i += 1
+      }
+      tables.push({ header, rows })
+      continue
+    }
+    i += 1
+  }
+  return tables
+}
+
 function validateShortOutput(dirPath) {
   const root = path.resolve(dirPath)
   const errors = []
@@ -188,6 +279,24 @@ function validateShortOutput(dirPath) {
     }
     if (/\{(?:待分析师统计|语义定位|付费断点位置|明账清算)/.test(craft)) {
       errors.push('写作手法.md 仍残留未填写的模板占位符')
+    }
+
+    // Optional backward-compatible check: 核心场面信息展开 (0 err / 0 warn when absent)
+    const sceneSec = extractMarkdownSection(craft, /^核心场面信息展开(?:\s|$|（|\()/)
+    if (sceneSec.found) {
+      const sceneTables = parseMarkdownTables(sceneSec.body).filter((t) => t.header.length >= 5)
+      if (!sceneTables.length) {
+        errors.push('写作手法.md 「核心场面信息展开」缺少 ≥5 列 Markdown 表格（须含场面、苗头/异常、误判或初步反应、加压/阻滞、掀牌与二次反应）')
+      } else {
+        const validRows = sceneTables
+          .flatMap((t) => t.rows)
+          .filter((r) => r.length >= 5 && r.slice(0, 5).every((c) => !isScenePlaceholder(c)))
+        if (validRows.length < 1) {
+          errors.push('写作手法.md 「核心场面信息展开」缺少至少 1 行有效 5 列非占位数据')
+        } else if (validRows.length > 4) {
+          warnings.push(`写作手法.md 「核心场面信息展开」共 ${validRows.length} 场，建议仅挑全文最关键 1–3 场（勿逐节罗列）`)
+        }
+      }
     }
   }
 

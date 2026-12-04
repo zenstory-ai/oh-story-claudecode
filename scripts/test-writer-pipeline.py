@@ -3440,6 +3440,293 @@ console.log('V5_SLICE_UNIT_OK');
         self.assertEqual(sc_bare['section_count'], 2)
         self.assertTrue(any(p['item'] == '玉佩' and len(p['traces']) == 2 for p in sc_bare['prop_ledger']), sc_bare)
 
+    def test_scene_progression_and_unit_handoff_recall(self):
+        """Issue #227 & #228 回归：核心场面信息展开（长短篇抽取/路由/跨题材/旧库静默）与长篇剧情链期待交接透传。"""
+        # ---- 1) 长篇：build_writer_prompt.js + build_architect_brief.js ----
+        bench = self.book / '对标' / '军账权谋标杆'
+        (bench / '剧情').mkdir(parents=True, exist_ok=True)
+        (bench / '角色').mkdir(parents=True, exist_ok=True)
+        (bench / '拆文报告.md').write_text(
+            '# 拆文报告：军账权谋标杆\n\n## 基本信息\n题材：历史架空权谋\n\n## 核心发现\n- 铁账翻案。\n',
+            encoding='utf-8',
+        )
+        (bench / '剧情' / '故事线.md').write_text(
+            '# 故事线\n\n## 故事框架\n| 项目 | 内容 |\n|---|---|\n| 核心卖点与换新点 | 军账破局 |\n',
+            encoding='utf-8',
+        )
+        (bench / '剧情' / 'README.md').write_text(
+            '# 剧情目录\n\n## 剧情链清单\n'
+            '| 链ID | 链名 | 包含单元（按序） | 是否可拆 | 跨单元怎么升级 | 期待交接方式 |\n'
+            '|---|---|---|---|---|---|\n'
+            '| CH-01 | 边关军账链 | 营帐验账 → 朝堂清算 | 不可拆散 | 从边镇副将升到中枢权贵 | 爽点余波引新麻烦（查账立功惊动兵部旧党派钦差追查） |\n'
+            '| CH-02 | 盐铁暗线 | 码头查盐 → 盐运司对质 | 可单用 | 从私盐查到官商勾结 | 带旧钩进新线（上段缴获的半枚盐引指向江南旧案） |\n\n'
+            '## 剧情单元清单\n'
+            '| 剧情单元 | 类型 | 桥段标签 | 章节范围与体量 | 所属剧情链 | 情绪起伏 | 结局变化 | 使用前提 |\n'
+            '|---|---|---|---|---|---|---|---|\n'
+            '| `营帐验账.md` | 主线 | 查账打脸 | 第1-3章 | CH-01 | 压迫→反杀 | 夺回粮权 | 公开对账 |\n'
+            '| `码头查盐.md` | 支线 | 暗访破局 | 第4-6章 | CH-02 | 怀疑→反制 | 截获盐船 | 港口感知 |\n',
+            encoding='utf-8',
+        )
+        (bench / '剧情' / '营帐验账.md').write_text(
+            '# 营帐验账\n\n| 项目 | 内容 |\n|---|---|\n| 概要 | 当堂核验军粮火漆账册反杀副将 |\n',
+            encoding='utf-8',
+        )
+        (bench / '剧情' / '码头查盐.md').write_text(
+            '# 码头查盐\n\n| 项目 | 内容 |\n|---|---|\n| 概要 | 夜查盐船识破假印 |\n',
+            encoding='utf-8',
+        )
+        (bench / '剧情' / '情绪模块.md').write_text(
+            '# 情绪模块\n\n### EM-001 验账反杀\n| 字段 | 内容 |\n|---|---|\n'
+            '| 读者想看什么 | 铁证翻盘 |\n| 情绪链 | 憋屈→亮证→反杀 |\n| 戏剧单元 | 对质亮档 |\n| 可替换项 | 账本→契约 |\n| 不可照搬 | 原书人名 |\n',
+            encoding='utf-8',
+        )
+        rhythm_with_scenes = (
+            '# 节奏\n\n## 爽点循环索引\n'
+            '| 循环ID | 章节范围 | 铺垫层 | 释放层 | 反应层 | 衔接层 |\n|---|---|---|---|---|---|\n'
+            '| RH-001 | 第1-3章 | 栽赃亏空 | 亮原档反杀 | 全营失声 | 牵出京官 |\n\n'
+            '## 核心场面信息展开\n\n'
+            '| 场面（章位/节位） | 苗头/异常 | 误判或初步反应 | 加压/阻滞 | 掀牌与二次反应 |\n'
+            '|---|---|---|---|---|\n'
+            '| {第N章·占位示例} | {异样} | {轻视} | {反咬} | {亮牌} |\n'
+            '| 第1章·城门盘查 | 守卒暗中调换路引 | 县尉轻视外乡书生 | 差役拔刀逼交银钱 | 亮出御赐鱼符，县尉跪地改口全城传开 |\n'
+            '| 第3章·营帐验账 | 粮册封漆色泽偏新 | 副将嗤笑文官不懂兵事 | 亲兵拔刀堵门催签画押 | 亮出兵部骑缝原档，副将冷汗直流全营改口 |\n'
+            '| 第9章·朝堂弹劾 | 御史提前截走证人 | 权贵以为死无对证 | 殿前连上三道问罪折 | 呈上驿站签收底簿，主审当场改判扣押主谋 |\n'
+        )
+        (bench / '剧情' / '节奏.md').write_text(rhythm_with_scenes, encoding='utf-8')
+        (bench / '文风.md').write_text(
+            '# 文风\n- 文风可用：是\n\n### 片段 A — 基调：权谋对质\n```text\n营帐油灯噼啪作响，他把火漆原档推过案头，副将端杯的手顿时僵住。\n```\n',
+            encoding='utf-8',
+        )
+        (self.book / '设定' / '题材定位.md').write_text(
+            '# 题材定位\n- 题材类型：历史架空权谋\n- 目标读者：男频\n- 主对标书：军账权谋标杆\n',
+            encoding='utf-8',
+        )
+        (self.book / '大纲' / '细纲_第001章.md').write_text(
+            '### 第 1 章：营帐核账\n- 属于哪段剧情：L1-01\n- 字数目标：2200 字\n'
+            '- 目标情绪：压迫→反杀\n- 主角目标/关键选择：识破粮册封漆伪造并在营帐验账反杀副将\n'
+            '- 核心事件：识破粮册封漆伪造并在营帐验账反杀副将\n',
+            encoding='utf-8',
+        )
+
+        # 1a) 直接验证 extractBenchmarkSceneProgression（过滤占位行 + outlineHint 关键词优先 + maxItems）
+        probe_sp = subprocess.run(
+            [
+                NODE, '-e',
+                'const m = require(process.argv[1]);'
+                'const all = m.extractBenchmarkSceneProgression(process.argv[2], { outlineHint: "营帐验账 粮册封漆 副将" });'
+                'const top2 = m.extractBenchmarkSceneProgression(process.argv[2], { outlineHint: "朝堂弹劾 御史", maxItems: 2 });'
+                'process.stdout.write(JSON.stringify({ all, top2 }));',
+                str(SCRIPTS / 'build_writer_prompt.js'), str(bench),
+            ],
+            capture_output=True, encoding='utf-8', check=True,
+        )
+        sp_data = json.loads(probe_sp.stdout)
+        self.assertEqual(len(sp_data['all']), 3)
+        self.assertEqual(sp_data['all'][0]['scene'], '第3章·营帐验账')
+        self.assertEqual(len(sp_data['top2']), 2)
+        self.assertEqual(sp_data['top2'][0]['scene'], '第9章·朝堂弹劾')
+
+        # 1b) build_writer_prompt.js 同题材正向注入 + 写作硬底线四拍与轻松过渡章豁免
+        r_wp_same = self.run_builder(1)
+        self.assertEqual(r_wp_same.returncode, 0, r_wp_same.stderr)
+        self.assertIn('核心场面信息展开（第3章·营帐验账）', r_wp_same.stdout)
+        self.assertIn('亮出兵部骑缝原档', r_wp_same.stdout)
+        self.assertIn('关键重场按四拍演透', r_wp_same.stdout)
+        self.assertIn('轻松日常或过渡章豁免', r_wp_same.stdout)
+
+        # 1c) build_architect_brief.js: outline 注入 ≤2 场且不重复，world/volume 不注入；#228 期待交接透传进 volume & outline
+        r_world = subprocess.run(
+            [NODE, str(SCRIPTS / 'build_architect_brief.js'), '--project', str(self.book), '--task', 'world'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_world.returncode, 0, r_world.stderr)
+        world_txt = Path(json.loads(r_world.stdout)['brief']).read_text(encoding='utf-8')
+        self.assertNotIn('核心场面信息展开', world_txt)
+
+        r_vol = subprocess.run(
+            [NODE, str(SCRIPTS / 'build_architect_brief.js'), '--project', str(self.book), '--task', 'volume', '--volume', '1'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_vol.returncode, 0, r_vol.stderr)
+        vol_txt = Path(json.loads(r_vol.stdout)['brief']).read_text(encoding='utf-8')
+        self.assertNotIn('核心场面信息展开', vol_txt)
+        self.assertIn('期待交接：爽点余波引新麻烦（查账立功惊动兵部旧党派钦差追查）', vol_txt)
+        self.assertIn('期待交接：带旧钩进新线（上段缴获的半枚盐引指向江南旧案）', vol_txt)
+
+        r_out = subprocess.run(
+            [NODE, str(SCRIPTS / 'build_architect_brief.js'), '--project', str(self.book), '--task', 'outline', '--chapters', '1-3'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_out.returncode, 0, r_out.stderr)
+        out_txt = Path(json.loads(r_out.stdout)['brief']).read_text(encoding='utf-8')
+        self.assertIn('### 主对标核心场面信息展开参考', out_txt)
+        sp_block = out_txt.split('### 主对标核心场面信息展开参考', 1)[1].split('\n### ', 1)[0]
+        sp_bullets = [ln for ln in sp_block.splitlines() if ln.startswith('- ')]
+        self.assertEqual(len(sp_bullets), 2, sp_bullets)
+        self.assertNotIn('核心场面信息展开（', out_txt)  # includeSceneProgression:false 防重复
+        self.assertIn('期待交接：爽点余波引新麻烦', out_txt)
+
+        # 1d) 跨题材主对标：隔离文风切片，但保留核心场面信息展开结构拍子
+        (self.book / '设定' / '题材定位.md').write_text(
+            '# 题材定位\n- 题材类型：都市高武异能\n- 目标读者：男频\n- 主对标书：军账权谋标杆\n',
+            encoding='utf-8',
+        )
+        r_wp_cross = self.run_builder(1)
+        self.assertEqual(r_wp_cross.returncode, 0, r_wp_cross.stderr)
+        self.assertIn('主对标文风隔离', r_wp_cross.stdout)
+        self.assertNotIn('营帐油灯噼啪作响', r_wp_cross.stdout)
+        self.assertIn('核心场面信息展开（第3章·营帐验账）', r_wp_cross.stdout)
+
+        # 1e) 旧库（无 核心场面信息展开 & 旧 5 列 剧情链清单无期待交接列）：静默跳过、无空标题
+        (bench / '剧情' / '节奏.md').write_text(
+            '# 节奏\n\n## 爽点循环索引\n'
+            '| 循环ID | 章节范围 | 铺垫层 | 释放层 | 反应层 | 衔接层 |\n|---|---|---|---|---|---|\n'
+            '| RH-001 | 第1-3章 | 栽赃亏空 | 亮原档反杀 | 全营失声 | 牵出京官 |\n',
+            encoding='utf-8',
+        )
+        (bench / '剧情' / 'README.md').write_text(
+            '# 剧情目录\n\n## 剧情链清单\n'
+            '| 链ID | 链名 | 包含单元（按序） | 关联强度 | 跨单元升级逻辑 |\n|---|---|---|---|---|\n'
+            '| CH-01 | 边关军账链 | 营帐验账 → 朝堂清算 | 强关联不可拆 | 从边镇升至朝堂 |\n\n'
+            '## 剧情单元清单\n| 剧情单元 | 类型 | 桥段标签 | 章节范围与体量 | 所属剧情链 |\n|---|---|---|---|---|\n'
+            '| `营帐验账.md` | 主线 | 查账打脸 | 第1-3章 | CH-01 |\n',
+            encoding='utf-8',
+        )
+        r_wp_leg = self.run_builder(1)
+        self.assertEqual(r_wp_leg.returncode, 0, r_wp_leg.stderr)
+        self.assertNotIn('核心场面信息展开', r_wp_leg.stdout)
+        r_out_leg = subprocess.run(
+            [NODE, str(SCRIPTS / 'build_architect_brief.js'), '--project', str(self.book), '--task', 'outline', '--chapters', '1-3'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_out_leg.returncode, 0, r_out_leg.stderr)
+        out_leg_txt = Path(json.loads(r_out_leg.stdout)['brief']).read_text(encoding='utf-8')
+        self.assertNotIn('核心场面信息展开', out_leg_txt)
+        self.assertNotIn('期待交接：', out_leg_txt)
+
+        # ---- 2) 短篇：recall_short_benchmark.js ----
+        short_scripts = ROOT / 'skills/story-short-write/scripts'
+        s_proj = Path(self.tmp.name) / '短篇场面展开测试'
+        s_bench = s_proj / '对标' / '短篇场面标杆'
+        s_bench.mkdir(parents=True, exist_ok=True)
+        (s_bench / '_meta.json').write_text(json.dumps({
+            'version': '2.1', 'word_count': 9600, 'genre_detected': '世情打脸',
+            'structure_counts': {'beats': 5, 'hooks': 6, 'setup_clues': 2, 'character_archetypes': 2, 'reusable_structures': 2, 'reversal_type': '信息反转'},
+            'voice_metrics': {'median_para_chars': 20, 'single_sentence_para_rate': 0.85, 'dialogue_ratio': 0.35, 'first_dialogue_char': 80, 'hook_rate': 0.8, 'ending_type': '明账清算'},
+        }, ensure_ascii=False), encoding='utf-8')
+        (s_bench / '拆文报告.md').write_text('# 拆文报告\n\n### 故事核\n婆婆吞房款，儿媳当众亮公证流水。\n', encoding='utf-8')
+        (s_bench / '情节节点.md').write_text('N1 **开局逼签**：位置第1节\n', encoding='utf-8')
+        craft_base = (
+            '# 写作手法\n\n#### 原文语感切片\n'
+            '**切片 1｜开门见山导语**\n> 家宴刚开席婆婆就宣布房子归小叔子。\n- 节奏注：首句立赌注。\n\n'
+            '**切片 2｜对话交锋**\n> “你嫁进来没花钱？”我摊开转账单。\n- 节奏注：短句封死。\n\n'
+            '**切片 3｜高潮清算**\n> 律师宣读公证原件，全家瞬间失声。\n- 节奏注：明账清算。\n\n'
+            '#### 核心手法拆解\n**手法总计**：5 项 | 核心手法 Top3：明账反击 / 短对白 / 动作收尾\n'
+        )
+        craft_with_scenes = (
+            craft_base + '\n#### 核心场面信息展开\n\n'
+            '| 场面（章位/节位） | 苗头/异常 | 误判或初步反应 | 加压/阻滞 | 掀牌与二次反应 |\n'
+            '|---|---|---|---|---|\n'
+            '| {第N节·占位行} | {异样} | {轻视} | {反咬} | {亮牌} |\n'
+            '| 第1节·开局立局家宴 | 婆婆刻意隐瞒拆迁协议金额 | 亲戚笑话我爱计较 | 小叔子把放弃书拍在面前逼签 | 亮出购房首付凭证，亲戚瞬间闭嘴 |\n'
+            '| 第4节·中段付费卡点 | 婆家偷偷带中介看房 | 丈夫以为我还在忍让 | 婆婆反咬我私吞家用并换门锁 | 亮出房产抵押告知函，中介掉头就走 |\n'
+            '| 第7节·连环逼宫 | 小叔子伪造借条上门 | 对方笃定我怕闹大 | 拉亲友堵门直播施压 | 当众连线银行核对流水，围观倒戈 |\n'
+            '| 第8节·高潮明账清算 | 法庭上婆家拒不认账 | 对方赌我拿不出原始转账 | 婆婆哭闹装病拖延宣判 | 呈交公证处全套流水原件，婆家败诉改口求饶 |\n'
+        )
+        (s_bench / '写作手法.md').write_text(craft_with_scenes, encoding='utf-8')
+        (s_proj / '设定.md').write_text(
+            '## 短篇核心框架\n### 基本信息\n- 标题（暂定）：测试短篇\n'
+            '### 参考的书\n| 书名 | 主要参考 / 顺带参考 | 同题材 / 不同题材 | 能学的写法 |\n|---|---|---|---|\n'
+            '| 短篇场面标杆 | 主要参考 | 同题材 | 节奏与场面展开 |\n'
+            '## 构思要点\n- 题材：世情打脸\n',
+            encoding='utf-8',
+        )
+
+        # 2a) parseSceneProgression 过滤占位行，正确解析 4 条
+        probe_short = subprocess.run(
+            [
+                NODE, '-e',
+                'const fs = require("fs"); const m = require(process.argv[1]);'
+                'const rows = m.parseSceneProgression(fs.readFileSync(process.argv[2], "utf8"));'
+                'process.stdout.write(JSON.stringify(rows));',
+                str(short_scripts / 'recall_short_benchmark.js'), str(s_bench / '写作手法.md'),
+            ],
+            capture_output=True, encoding='utf-8', check=True,
+        )
+        parsed_short = json.loads(probe_short.stdout)
+        self.assertEqual(len(parsed_short), 4)
+        self.assertEqual(parsed_short[0]['scene'], '第1节·开局立局家宴')
+
+        # 2b) plan 最多 3 条 + 文本输出含小节标题
+        r_sp_plan = subprocess.run(
+            [NODE, str(short_scripts / 'recall_short_benchmark.js'), '--stage', 'plan', '--project', str(s_proj), '--json'],
+            capture_output=True, encoding='utf-8', check=True,
+        )
+        sp_plan_json = json.loads(r_sp_plan.stdout)
+        plan_sp_lines = [ln for ln in sp_plan_json['sections']['scene_progression'].splitlines() if ln.strip()]
+        self.assertEqual(len(plan_sp_lines), 3, plan_sp_lines)
+        r_sp_plan_txt = subprocess.run(
+            [NODE, str(short_scripts / 'recall_short_benchmark.js'), '--stage', 'plan', '--project', str(s_proj)],
+            capture_output=True, encoding='utf-8', check=True,
+        ).stdout
+        self.assertIn('## 核心场面信息展开', r_sp_plan_txt)
+
+        # 2c) opening / mid / climax 精准选 1 行
+        for stg, expected_scene in [
+            ('opening', '第1节·开局立局家宴'),
+            ('mid', '第4节·中段付费卡点'),
+            ('climax', '第8节·高潮明账清算'),
+        ]:
+            r_stg = subprocess.run(
+                [NODE, str(short_scripts / 'recall_short_benchmark.js'), '--stage', stg, '--project', str(s_proj), '--json'],
+                capture_output=True, encoding='utf-8', check=True,
+            )
+            stg_json = json.loads(r_stg.stdout)
+            self.assertEqual(stg_json['scene_progression']['scene'], expected_scene)
+            r_stg_txt = subprocess.run(
+                [NODE, str(short_scripts / 'recall_short_benchmark.js'), '--stage', stg, '--project', str(s_proj)],
+                capture_output=True, encoding='utf-8', check=True,
+            ).stdout
+            self.assertIn('## 核心场面信息展开参考', r_stg_txt)
+            self.assertIn(expected_scene, r_stg_txt)
+
+        # 2d) 跨题材短篇对标：跳过原文切片，但保留 scene_progression
+        (s_proj / '设定.md').write_text(
+            (s_proj / '设定.md').read_text(encoding='utf-8').replace('- 题材：世情打脸', '- 题材：悬疑'),
+            encoding='utf-8',
+        )
+        r_s_cross = subprocess.run(
+            [NODE, str(short_scripts / 'recall_short_benchmark.js'), '--stage', 'climax', '--project', str(s_proj), '--json'],
+            capture_output=True, encoding='utf-8', check=True,
+        )
+        s_cross = json.loads(r_s_cross.stdout)
+        self.assertFalse(s_cross['use_benchmark_slice'])
+        self.assertIsNone(s_cross['slice'])
+        self.assertEqual(s_cross['scene_progression']['scene'], '第8节·高潮明账清算')
+
+        # 2e) 旧短篇库缺节：plan & opening 静默跳过，无空标题
+        (s_bench / '写作手法.md').write_text(craft_base, encoding='utf-8')
+        r_s_leg_plan = subprocess.run(
+            [NODE, str(short_scripts / 'recall_short_benchmark.js'), '--stage', 'plan', '--project', str(s_proj), '--json'],
+            capture_output=True, encoding='utf-8', check=True,
+        )
+        self.assertNotIn('scene_progression', json.loads(r_s_leg_plan.stdout)['sections'])
+        r_s_leg_plan_txt = subprocess.run(
+            [NODE, str(short_scripts / 'recall_short_benchmark.js'), '--stage', 'plan', '--project', str(s_proj)],
+            capture_output=True, encoding='utf-8', check=True,
+        ).stdout
+        self.assertNotIn('## 核心场面信息展开', r_s_leg_plan_txt)
+        r_s_leg_open = subprocess.run(
+            [NODE, str(short_scripts / 'recall_short_benchmark.js'), '--stage', 'opening', '--project', str(s_proj), '--json'],
+            capture_output=True, encoding='utf-8', check=True,
+        )
+        self.assertIsNone(json.loads(r_s_leg_open.stdout)['scene_progression'])
+        r_s_leg_open_txt = subprocess.run(
+            [NODE, str(short_scripts / 'recall_short_benchmark.js'), '--stage', 'opening', '--project', str(s_proj)],
+            capture_output=True, encoding='utf-8', check=True,
+        ).stdout
+        self.assertNotIn('## 核心场面信息展开参考', r_s_leg_open_txt)
+
 
 if __name__ == '__main__':
     unittest.main()

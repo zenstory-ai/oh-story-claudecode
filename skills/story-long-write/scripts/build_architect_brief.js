@@ -24,6 +24,7 @@ const {
   cleanBulletLines,
   trimCap,
   scoreOverlap,
+  extractBenchmarkSceneProgression,
   extractBenchmarkPlotRecall,
   extractBenchmarkStyleMetrics,
   extractSecondaryBenchmarkHints,
@@ -474,8 +475,9 @@ function parseBenchmarkPlotCatalog(benchDir) {
       const memIdx = pickCol(header, /包含|成员|单元|顺序/, idIdx >= 0 ? 2 : 1);
       const spanIdx = header.findIndex((h) => /章节|范围|跨度/.test(h));
       const strIdx = header.findIndex((h) => /(?:关联)?强度|是否可拆|可拆性|关联度/.test(h) && !/理由/.test(h));
-      const escExplicit = header.findIndex((h, idx) => idx !== strIdx && /升级|推进|不可拆|理由/.test(h));
-      const escIdx = escExplicit >= 0 ? escExplicit : (header.length > 4 && strIdx !== 4 ? 4 : -1);
+      const handoffIdx = header.findIndex((h, idx) => idx !== strIdx && /交接|期待/.test(h));
+      const escExplicit = header.findIndex((h, idx) => idx !== strIdx && idx !== handoffIdx && /升级|推进|不可拆|理由/.test(h));
+      const escIdx = escExplicit >= 0 ? escExplicit : (header.length > 4 && strIdx !== 4 && handoffIdx !== 4 ? 4 : -1);
       const escHeader = escIdx >= 0 ? header[escIdx] || '' : '';
       let seq = 0;
       for (const r of rows) {
@@ -483,6 +485,8 @@ function parseBenchmarkPlotCatalog(benchDir) {
         if (r.length >= 4 && keyCell && !/^\{.*\}$/.test(keyCell)) {
           seq += 1;
           const escVal = (escIdx >= 0 ? r[escIdx] : '') || '';
+          const rawHandoff = (handoffIdx >= 0 ? r[handoffIdx] : '') || '';
+          const handoffVal = /^\{.*\}$/.test(rawHandoff) ? '' : rawHandoff;
           let strengthVal = strIdx >= 0 ? r[strIdx] || '' : '';
           if (!strengthVal && /不可拆/.test(escHeader) && escVal) {
             strengthVal = '不可拆散';
@@ -496,6 +500,7 @@ function parseBenchmarkPlotCatalog(benchDir) {
             span: spanIdx >= 0 ? r[spanIdx] || '' : '',
             strength: strengthVal,
             escalation: escVal,
+            handoff: handoffVal,
           });
         }
       }
@@ -729,7 +734,11 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
     if (chains.length) {
       const chainLines = chains.slice(0, 5).map((c) => {
         const strong = /强关联|不可拆/.test(c.strength) ? '【不可拆散】' : `[${c.strength || '可单用'}]`;
-        return `- ${c.id} ${c.name} ${strong}：${c.members}${c.escalation ? `（升级：${trimCap(c.escalation, 70)}）` : ''}`;
+        const detailBits = [
+          c.escalation ? `升级：${trimCap(c.escalation, 90)}` : '',
+          c.handoff ? `期待交接：${trimCap(c.handoff, 90)}` : '',
+        ].filter(Boolean);
+        return `- ${c.id} ${c.name} ${strong}：${c.members}${detailBits.length ? `（${detailBits.join('｜')}）` : ''}`;
       });
       blocks.push(`### 连环剧情清单（剧情/README.md）\n${chainLines.join('\n')}`);
     }
@@ -803,11 +812,19 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
         unitBlocks.push(line);
         if (u.chain) {
           const matchedChain = chains.find((c) => u.chain.includes(c.id) || (c.name && u.chain.includes(c.name)));
-          if (matchedChain && /强关联|不可拆/.test(matchedChain.strength) && !surfacedChains.has(matchedChain.id)) {
-            surfacedChains.add(matchedChain.id);
-            unitBlocks.push(
-              `  ↳ 所属【不可拆散】剧情链 ${matchedChain.id}「${matchedChain.name}」：顺序 ${matchedChain.members}（${trimCap(matchedChain.escalation, 90)}）`
-            );
+          if (matchedChain && !surfacedChains.has(matchedChain.id)) {
+            const isStrong = /强关联|不可拆/.test(matchedChain.strength);
+            if (isStrong || matchedChain.handoff) {
+              surfacedChains.add(matchedChain.id);
+              const tag = isStrong ? '【不可拆散】' : `[${matchedChain.strength || '可单用'}]`;
+              const detailBits = [
+                matchedChain.escalation ? trimCap(matchedChain.escalation, 90) : '',
+                matchedChain.handoff ? `期待交接：${trimCap(matchedChain.handoff, 90)}` : '',
+              ].filter(Boolean);
+              unitBlocks.push(
+                `  ↳ 所属${tag}剧情链 ${matchedChain.id}「${matchedChain.name}」：顺序 ${matchedChain.members}${detailBits.length ? `（${detailBits.join('｜')}）` : ''}`
+              );
+            }
           }
         }
       }
@@ -815,9 +832,14 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
         blocks.push(`### 本批可参考的对标剧情单元与前后衔接\n${unitBlocks.join('\n')}`);
       }
     }
-    const plotRecall = extractBenchmarkPlotRecall(primary.dir, first, queryHint);
+    const plotRecall = extractBenchmarkPlotRecall(primary.dir, first, queryHint, { includeSceneProgression: false });
     if (plotRecall) {
       blocks.push(`### 本批匹配情绪模块与节奏参考\n${plotRecall.text}`);
+    }
+    const sceneProgRows = extractBenchmarkSceneProgression(primary.dir, { outlineHint: queryHint, maxItems: 2 });
+    if (sceneProgRows.length) {
+      const spLines = sceneProgRows.map((s) => `- ${s.scene}：${trimCap(s.summary, 220)}`);
+      blocks.push(`### 主对标核心场面信息展开参考（只借四拍递进结构，严禁照搬桥段）\n${spLines.join('\n')}`);
     }
     if (!crossInfo.cross) {
       const styleRaw = readText(path.join(primary.dir, '文风.md')) || '';
@@ -1082,4 +1104,4 @@ if (require.main === module) {
   process.exitCode = main();
 }
 
-module.exports = { build, templateBlock, parseRange, sliceGenrePack, main };
+module.exports = { build, templateBlock, parseRange, sliceGenrePack, parseBenchmarkPlotCatalog, main };

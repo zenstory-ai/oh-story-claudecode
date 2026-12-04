@@ -1473,6 +1473,7 @@ def main() -> int:
     test_locator_path_normalization_and_prose_stats_index_hint()
     test_corpus_driven_long_analyze_fixes()
     test_short_analyze_scripts_and_validator()
+    test_scene_progression_validators_long_and_short()
     print("OK: single-state long-analyze runtime regressions passed")
     return 0
 
@@ -2323,6 +2324,232 @@ def test_short_analyze_scripts_and_validator() -> None:
         lv_trav = run(RUNTIME / "validate_long_output.js", "--json", "--stage", "stage3", lv_dir)
         require(lv_trav.returncode == 1 and "越出 剧情/ 目录" in lv_trav.stdout,
                 f"越界单元路径必须被拦截：{lv_trav.stdout}")
+
+
+def test_scene_progression_validators_long_and_short() -> None:
+    """Issue #227: 长短篇校验器对「核心场面信息展开」向后兼容与边界门禁回归。"""
+    long_validator = RUNTIME / "validate_long_output.js"
+    short_validator = ROOT / "skills" / "story-short-analyze" / "scripts" / "validate-short-output.js"
+
+    with tempfile.TemporaryDirectory(prefix="scene-prog-validators-") as temporary:
+        area = Path(temporary)
+
+        # ---- 1) 长篇 validate_long_output.js (stage3) ----
+        long_dir = area / "long_scene_prog"
+        (long_dir / "剧情").mkdir(parents=True)
+        (long_dir / "剧情" / "故事线.md").write_text(
+            "# 故事线\n\n## 故事框架\n| 项目 | 内容 |\n|---|---|\n"
+            "| 框架类型 | 权谋 |\n| 核心卖点与换新点 | 八成朝堂翻案＋两成军账核查 |\n",
+            encoding="utf-8",
+        )
+        (long_dir / "剧情" / "情绪模块.md").write_text(
+            "# 情绪模块\n\n### EM-001 朝堂验账反杀\n| 字段 | 内容 |\n|---|---|\n"
+            "| 读者想看什么 | 铁账当庭反杀 |\n| 情绪链 | 压迫→亮账→反杀 |\n"
+            "| 戏剧单元 | 逼供→亮红章账册→群臣变色 |\n| 不可照搬 | 原书人名 |\n",
+            encoding="utf-8",
+        )
+        (long_dir / "剧情" / "README.md").write_text(
+            "# 剧情目录\n\n## 剧情链清单\n"
+            "| 链ID | 链名 | 包含单元（按序） | 是否可拆 | 跨单元怎么升级 | 期待交接方式 |\n"
+            "|---|---|---|---|---|---|\n"
+            "| CH-01 | 边关军账链 | 查账翻盘 → 入京清算 | 不可拆散 | 从边镇升至朝堂 | 爽点余波引新麻烦（查账立功引来御史台反扑） |\n\n"
+            "## 剧情单元清单\n| 剧情单元 | 类型 | 桥段标签 |\n|---|---|---|\n| 查账翻盘 | 主线 | 验账反杀 |\n",
+            encoding="utf-8",
+        )
+        (long_dir / "剧情" / "查账翻盘.md").write_text(
+            "# 查账翻盘\n\n| 项目 | 内容 |\n|---|---|\n| 概要 | 当庭核账反杀 |\n| 因果链 | 查账→亮证→定罪 |\n",
+            encoding="utf-8",
+        )
+        base_rhythm = (
+            "# 节奏\n\n| 循环ID | 章节范围 | 铺垫层 | 释放层 | 反应层 | 衔接层 |\n|---|---|---|---|---|---|\n"
+            "| RH-001 | 第1-3章 | 军粮亏空栽赃 | 当众亮原档反杀 | 全营变色 | 牵出京中大员 |\n\n"
+            "| 触动点ID | 章节 | 触发事件 | 目标读者情绪 | 爆发点 | 余波/冷却 | 复现提示 |\n|---|---|---|---|---|---|---|\n"
+            "| TR-001 | 第3章 | 当堂晒出火漆底账 | 爽 | 副将失声 | 军心倒向主角 | 留四拍层次 |\n"
+        )
+        rh_path = long_dir / "剧情" / "节奏.md"
+
+        # 1a) 旧库缺节 -> 0 err / 0 warn
+        rh_path.write_text(base_rhythm, encoding="utf-8")
+        res_legacy = json.loads(run(long_validator, "--json", "--stage", "stage3", long_dir).stdout)
+        require(res_legacy["ok"] is True and not res_legacy["errors"] and not res_legacy["warnings"],
+                f"长篇旧库缺核心场面信息展开应 0 err / 0 warn：{res_legacy}")
+
+        # 1b) 合法 1–3 行 -> PASS 0 err / 0 warn
+        rh_path.write_text(
+            base_rhythm + "\n## 核心场面信息展开\n\n"
+            "| 场面（章位/节位） | 苗头/异常 | 误判或初步反应 | 加压/阻滞 | 掀牌与二次反应 |\n"
+            "|---|---|---|---|---|\n"
+            "| 第3章·营帐对账 | 粮册封漆色泽偏新 | 副将嗤笑主角不懂军务 | 亲兵堵门催签画押 | 亮出兵部骑缝原档，副将冷汗直流全营改口 |\n"
+            "| 第9章·朝堂弹劾 | 御史提早截走证人 | 权贵以为死无对证 | 殿前连压三道问罪折 | 呈上沿途驿站签收簿，主审当场改判扣人 |\n",
+            encoding="utf-8",
+        )
+        res_ok = json.loads(run(long_validator, "--json", "--stage", "stage3", long_dir).stdout)
+        require(res_ok["ok"] is True and not res_ok["errors"] and not res_ok["warnings"],
+                f"长篇合法 2 行核心场面信息展开应 0 err / 0 warn：{res_ok}")
+
+        # 1c) 缺列（仅 4 列） -> blocking error
+        rh_path.write_text(
+            base_rhythm + "\n## 核心场面信息展开\n\n"
+            "| 场面 | 苗头 | 反应 | 结果 |\n|---|---|---|---|\n"
+            "| 第3章·营帐对账 | 封漆偏新 | 副将嗤笑 | 亮档反杀 |\n",
+            encoding="utf-8",
+        )
+        res_4col = json.loads(run(long_validator, "--json", "--stage", "stage3", long_dir).stdout)
+        require(res_4col["ok"] is False and any("≥5 列" in e for e in res_4col["errors"]),
+                f"长篇核心场面信息展开缺列必须报 blocking error：{res_4col}")
+
+        # 1d) 空表（无数据行） -> blocking error
+        rh_path.write_text(
+            base_rhythm + "\n## 核心场面信息展开\n\n"
+            "| 场面（章位/节位） | 苗头/异常 | 误判或初步反应 | 加压/阻滞 | 掀牌与二次反应 |\n"
+            "|---|---|---|---|---|\n",
+            encoding="utf-8",
+        )
+        res_empty = json.loads(run(long_validator, "--json", "--stage", "stage3", long_dir).stdout)
+        require(res_empty["ok"] is False and any("有效非占位数据" in e for e in res_empty["errors"]),
+                f"长篇核心场面信息展开空表必须报 blocking error：{res_empty}")
+
+        # 1e) 占位行（{...} / 待填 / TBD / 示例） -> blocking error
+        rh_path.write_text(
+            base_rhythm + "\n## 核心场面信息展开\n\n"
+            "| 场面（章位/节位） | 苗头/异常 | 误判或初步反应 | 加压/阻滞 | 掀牌与二次反应 |\n"
+            "|---|---|---|---|---|\n"
+            "| {第N章·场面名} | {异样} | {轻视} | {反咬} | {掀牌} |\n"
+            "| 第3章·示例 | 待填 | TBD | 示例 | — |\n",
+            encoding="utf-8",
+        )
+        res_stub = json.loads(run(long_validator, "--json", "--stage", "stage3", long_dir).stdout)
+        require(res_stub["ok"] is False and any("有效非占位数据" in e for e in res_stub["errors"]),
+                f"长篇核心场面信息展开仅占位行必须报 blocking error：{res_stub}")
+
+        # 1f) >4 行（5 行有效数据） -> ok: True + non-blocking warning
+        five_rows = "\n".join(
+            f"| 第{i}章·重场{i} | 发现异常账目{i} | 对手轻视敷衍{i} | 派人设卡施压{i} | 亮出铁证反转全场{i} |"
+            for i in range(1, 6)
+        )
+        rh_path.write_text(
+            base_rhythm + "\n## 核心场面信息展开\n\n"
+            "| 场面（章位/节位） | 苗头/异常 | 误判或初步反应 | 加压/阻滞 | 掀牌与二次反应 |\n"
+            "|---|---|---|---|---|\n" + five_rows + "\n",
+            encoding="utf-8",
+        )
+        res_many = json.loads(run(long_validator, "--json", "--stage", "stage3", long_dir).stdout)
+        require(
+            res_many["ok"] is True
+            and not res_many["errors"]
+            and any("5 行" in w and "1–3 场" in w for w in res_many["warnings"]),
+            f"长篇核心场面信息展开 >4 行应报 non-blocking warning：{res_many}",
+        )
+
+        # ---- 2) 短篇 validate-short-output.js ----
+        short_dir = area / "short_scene_prog"
+        (short_dir / "原文").mkdir(parents=True)
+        (short_dir / "原文" / "原文.txt").write_text("1.\n正文。\n", encoding="utf-8")
+        (short_dir / "拆文报告.md").write_text(
+            "### 故事核\n一句话\n### 结构划分\n表\n### 五维评估\n表\n### 可复用结构\n1. 手法\n",
+            encoding="utf-8",
+        )
+        (short_dir / "情节节点.md").write_text(
+            "N1 **开局**：位置第1节\nN2 **卡点**：位置第3节\nN3 **清算**：位置第7节\n",
+            encoding="utf-8",
+        )
+        (short_dir / "_meta.json").write_text(json.dumps({
+            "version": "2.1", "word_count": 9200, "genre_detected": "世情打脸",
+            "created_at": "2026-12-04T00:00:00Z", "stages_completed": [2, 3, 4, 5, 6],
+            "last_stage_in_progress": None,
+            "structure_counts": {
+                "beats": 5, "hooks": 6, "setup_clues": 2,
+                "character_archetypes": 2, "reusable_structures": 2, "reversal_type": "信息反转",
+            },
+            "voice_metrics": {
+                "median_para_chars": 20, "single_sentence_para_rate": 0.85,
+                "dialogue_ratio": 0.35, "first_dialogue_char": 80,
+                "hook_rate": 0.75, "ending_type": "明账清算",
+            },
+        }, ensure_ascii=False), encoding="utf-8")
+        s_quote = "客厅里亲戚都围着婆婆夸她处事公道，我没急着争辩，只把公证过的房产契约和十二年全款转账流水翻到签名页拍在茶几上，小叔子手里的茶杯当场晃洒了半杯，满屋瞬间静得落针可闻。"
+        base_craft = (
+            "#### 量化网感体检表\n| 指标 | 实测值 |\n|---|---|\n| 字数 | 9200 |\n\n"
+            "#### 原文语感切片\n"
+            f"**切片 1｜开门见山导语**\n> {s_quote}\n"
+            f"**切片 2｜对话交锋**\n> {s_quote}\n"
+            f"**切片 3｜高潮清算**\n> {s_quote}\n\n"
+            "#### 核心手法拆解\n| 维度 | 位置 |\n|---|---|\n| 账单反杀 | 第7节 |\n"
+        )
+        craft_path = short_dir / "写作手法.md"
+
+        # 2a) 旧库缺节 -> 0 err / 0 warn
+        craft_path.write_text(base_craft, encoding="utf-8")
+        sr_legacy = json.loads(run(short_validator, "--json", short_dir).stdout)
+        require(sr_legacy["ok"] is True and not sr_legacy["errors"] and not sr_legacy["warnings"],
+                f"短篇旧库缺核心场面信息展开应 0 err / 0 warn：{sr_legacy}")
+
+        # 2b) 合法 1–3 行（含 ### / #### 兼容） -> PASS 0 err / 0 warn
+        craft_path.write_text(
+            base_craft + "\n#### 核心场面信息展开\n\n"
+            "| 场面（章位/节位） | 苗头/异常 | 误判或初步反应 | 加压/阻滞 | 掀牌与二次反应 |\n"
+            "|---|---|---|---|---|\n"
+            "| 第1节·家宴分房 | 婆婆避开房产证只谈口头承诺 | 亲戚哄笑我太计较 | 小叔子直接递来放弃声明逼签 | 亮出购房全款流水，全场静默婆婆改口求情 |\n"
+            "| 第7节·公堂清算 | 律师迟迟不拿原件 | 对方笃定我手里没实证 | 当众倒打一耙污蔑伪造 | 调出公证处备案原档，对方失态改口认赔 |\n",
+            encoding="utf-8",
+        )
+        sr_ok = json.loads(run(short_validator, "--json", short_dir).stdout)
+        require(sr_ok["ok"] is True and not sr_ok["errors"] and not sr_ok["warnings"],
+                f"短篇合法 2 行核心场面信息展开应 0 err / 0 warn：{sr_ok}")
+
+        # 2c) 缺列（4 列） -> blocking error
+        craft_path.write_text(
+            base_craft + "\n#### 核心场面信息展开\n\n"
+            "| 场面 | 苗头 | 反应 | 结果 |\n|---|---|---|---|\n"
+            "| 第1节·家宴 | 避开产证 | 亲戚哄笑 | 亮流水反杀 |\n",
+            encoding="utf-8",
+        )
+        sr_4col = json.loads(run(short_validator, "--json", short_dir).stdout)
+        require(sr_4col["ok"] is False and any("≥5 列" in e for e in sr_4col["errors"]),
+                f"短篇核心场面信息展开缺列必须报 blocking error：{sr_4col}")
+
+        # 2d) 空表 -> blocking error
+        craft_path.write_text(
+            base_craft + "\n### 核心场面信息展开\n\n"
+            "| 场面（章位/节位） | 苗头/异常 | 误判或初步反应 | 加压/阻滞 | 掀牌与二次反应 |\n"
+            "|---|---|---|---|---|\n",
+            encoding="utf-8",
+        )
+        sr_empty = json.loads(run(short_validator, "--json", short_dir).stdout)
+        require(sr_empty["ok"] is False and any("非占位数据" in e for e in sr_empty["errors"]),
+                f"短篇核心场面信息展开空表必须报 blocking error：{sr_empty}")
+
+        # 2e) 占位行 -> blocking error
+        craft_path.write_text(
+            base_craft + "\n#### 核心场面信息展开\n\n"
+            "| 场面（章位/节位） | 苗头/异常 | 误判或初步反应 | 加压/阻滞 | 掀牌与二次反应 |\n"
+            "|---|---|---|---|---|\n"
+            "| {第N节·场面名} | {开场先露的异样} | {轻视} | {反咬} | {亮牌} |\n"
+            "| 示例场 | 待填 | TBD | 暂无 | — |\n",
+            encoding="utf-8",
+        )
+        sr_stub = json.loads(run(short_validator, "--json", short_dir).stdout)
+        require(sr_stub["ok"] is False and any("非占位数据" in e for e in sr_stub["errors"]),
+                f"短篇核心场面信息展开仅占位行必须报 blocking error：{sr_stub}")
+
+        # 2f) >4 行（5 行有效数据） -> ok: True + non-blocking warning
+        s_five = "\n".join(
+            f"| 第{i}节·重场{i} | 察觉异常账目{i} | 婆婆轻视嗤笑{i} | 小叔子逼签施压{i} | 拍出公证流水翻盘{i} |"
+            for i in range(1, 6)
+        )
+        craft_path.write_text(
+            base_craft + "\n#### 核心场面信息展开\n\n"
+            "| 场面（章位/节位） | 苗头/异常 | 误判或初步反应 | 加压/阻滞 | 掀牌与二次反应 |\n"
+            "|---|---|---|---|---|\n" + s_five + "\n",
+            encoding="utf-8",
+        )
+        sr_many = json.loads(run(short_validator, "--json", short_dir).stdout)
+        require(
+            sr_many["ok"] is True
+            and not sr_many["errors"]
+            and any("5 场" in w and "1–3 场" in w for w in sr_many["warnings"]),
+            f"短篇核心场面信息展开 >4 行应报 non-blocking warning：{sr_many}",
+        )
 
 
 if __name__ == "__main__":
