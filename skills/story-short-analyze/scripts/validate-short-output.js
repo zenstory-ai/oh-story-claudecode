@@ -1,0 +1,258 @@
+#!/usr/bin/env node
+/**
+ * Deterministic Stage 6 contract validator for story-short-analyze outputs.
+ *
+ * Verifies required files, `_meta.json` v2.1 schema & enum values, `写作手法.md`
+ * required sections/slices, and `情节节点.md` node headers so downstream
+ * `story-short-write` never consumes broken or incomplete analysis artifacts.
+ *
+ * Usage:
+ *   node scripts/validate-short-output.js [--json] <analysis-dir>
+ *
+ * Exit: 0 = pass, 1 = validation failures found, 2 = invalid arguments.
+ */
+
+'use strict'
+
+const fs = require('fs')
+const path = require('path')
+
+const VALID_GENRES = new Set([
+  '追妻火葬场', '总裁豪门', '世情打脸', '宅斗宫斗', '年代重生打脸',
+  '脑洞设定流', '复仇打脸', '甜宠', '男频都市反杀', '双男主',
+  '悬疑', '校园青春暗恋', '仙侠奇幻末世', '通用短篇',
+])
+
+const VALID_REVERSAL_TYPES = new Set([
+  '视角反转', '身份反转', '动机反转', '时间线反转', '信息反转', '认知反转', '无反转',
+])
+
+const VALID_ENDING_TYPES = new Set([
+  '明账清算', '火葬场追悔', 'HE发糖', '细思极恐留白', '克制回甘', '开放式',
+])
+
+const USAGE = '用法: node scripts/validate-short-output.js [--json] <拆文目录>\n'
+
+function isNonEmptyFile(filePath) {
+  try {
+    const st = fs.statSync(filePath)
+    return st.isFile() && st.size > 0
+  } catch {
+    return false
+  }
+}
+
+function readUtf8(filePath) {
+  return fs.readFileSync(filePath, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
+}
+
+function validateShortOutput(dirPath) {
+  const root = path.resolve(dirPath)
+  const errors = []
+  const warnings = []
+
+  if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) {
+    return { ok: false, root, errors: [`目录不存在：${root}`], warnings }
+  }
+
+  // 1) Required files
+  const requiredFiles = ['拆文报告.md', '情节节点.md', '写作手法.md', '_meta.json']
+  for (const name of requiredFiles) {
+    if (!isNonEmptyFile(path.join(root, name))) {
+      errors.push(`缺少或为空的必交文件：${name}`)
+    }
+  }
+  const origDir = path.join(root, '原文')
+  const hasOrig = fs.existsSync(origDir) && fs.statSync(origDir).isDirectory() &&
+    fs.readdirSync(origDir).some((n) => isNonEmptyFile(path.join(origDir, n)))
+  if (!hasOrig) {
+    warnings.push('原文/ 目录缺少源文件备份')
+  }
+
+  // 2) _meta.json schema & enums
+  const metaPath = path.join(root, '_meta.json')
+  let meta = null
+  if (isNonEmptyFile(metaPath)) {
+    try {
+      meta = JSON.parse(readUtf8(metaPath))
+    } catch (err) {
+      errors.push(`_meta.json 无法解析为 JSON：${err.message}`)
+    }
+  }
+
+  if (meta && typeof meta === 'object' && !Array.isArray(meta)) {
+    const version = String(meta.version || '')
+    if (!/^2\.\d+$/.test(version)) {
+      errors.push(`_meta.json.version 须为 2.x（当前：${JSON.stringify(meta.version)}）`)
+    }
+    if (!Number.isInteger(meta.word_count) || meta.word_count <= 0) {
+      errors.push(`_meta.json.word_count 须为正整数（当前：${JSON.stringify(meta.word_count)}）`)
+    }
+    if (!VALID_GENRES.has(meta.genre_detected)) {
+      errors.push(`_meta.json.genre_detected 不在合法 14 类枚举内（当前：${JSON.stringify(meta.genre_detected)}）`)
+    }
+    if (!Array.isArray(meta.stages_completed) || ![2, 3, 4, 5, 6].every((s) => meta.stages_completed.includes(s))) {
+      errors.push(`_meta.json.stages_completed 须包含 [2,3,4,5,6]（当前：${JSON.stringify(meta.stages_completed)}）`)
+    }
+    if (meta.last_stage_in_progress !== null && meta.last_stage_in_progress !== undefined) {
+      errors.push(`_meta.json.last_stage_in_progress 完工后须为 null（当前：${JSON.stringify(meta.last_stage_in_progress)}）`)
+    }
+
+    const sc = meta.structure_counts
+    if (!sc || typeof sc !== 'object' || Array.isArray(sc)) {
+      errors.push('_meta.json 缺少 structure_counts 对象')
+    } else {
+      if (!Number.isInteger(sc.beats) || sc.beats < 1) {
+        errors.push(`structure_counts.beats 须为 ≥1 整数（当前：${JSON.stringify(sc.beats)}）`)
+      }
+      for (const k of ['hooks', 'setup_clues', 'character_archetypes', 'reusable_structures']) {
+        if (!Number.isInteger(sc[k]) || sc[k] < 0) {
+          errors.push(`structure_counts.${k} 须为非负整数（当前：${JSON.stringify(sc[k])}）`)
+        }
+      }
+      if (!VALID_REVERSAL_TYPES.has(sc.reversal_type)) {
+        errors.push(`structure_counts.reversal_type 不在合法枚举内（当前：${JSON.stringify(sc.reversal_type)}）`)
+      }
+    }
+
+    const isV21Plus = /^2\.([1-9]\d*)$/.test(version)
+    const vm = meta.voice_metrics
+    if (!vm || typeof vm !== 'object' || Array.isArray(vm)) {
+      if (isV21Plus) errors.push('_meta.json v2.1+ 缺少必填对象 voice_metrics')
+      else warnings.push('旧版 _meta.json 2.0 未包含 voice_metrics')
+    } else {
+      if (typeof vm.median_para_chars !== 'number' || vm.median_para_chars <= 0) {
+        errors.push(`voice_metrics.median_para_chars 须为正数（当前：${JSON.stringify(vm.median_para_chars)}）`)
+      }
+      for (const rateKey of ['single_sentence_para_rate', 'dialogue_ratio', 'hook_rate']) {
+        if (typeof vm[rateKey] !== 'number' || vm[rateKey] < 0 || vm[rateKey] > 1) {
+          errors.push(`voice_metrics.${rateKey} 须在 0~1 之间（当前：${JSON.stringify(vm[rateKey])}）`)
+        }
+      }
+      if (vm.first_dialogue_char !== null && (!Number.isInteger(vm.first_dialogue_char) || vm.first_dialogue_char < 1)) {
+        errors.push(`voice_metrics.first_dialogue_char 须为正整数或 null（当前：${JSON.stringify(vm.first_dialogue_char)}）`)
+      }
+      if (!VALID_ENDING_TYPES.has(vm.ending_type)) {
+        errors.push(`voice_metrics.ending_type 不在合法枚举内（当前：${JSON.stringify(vm.ending_type)}）`)
+      }
+    }
+  }
+
+  // 3) 写作手法.md required sections & 3 slices
+  const craftPath = path.join(root, '写作手法.md')
+  if (isNonEmptyFile(craftPath)) {
+    const craft = readUtf8(craftPath)
+    for (const heading of ['量化网感体检表', '原文语感切片', '核心手法拆解']) {
+      if (!new RegExp(`^#{2,4}\\s+${heading}`, 'm').test(craft)) {
+        errors.push(`写作手法.md 缺少必有小节「${heading}」`)
+      }
+    }
+    const sliceMatches = craft.match(/^\*\*切片\s*[123]\s*[｜|]/gm) || []
+    if (sliceMatches.length < 3) {
+      errors.push(`写作手法.md 原文语感切片不足 3 段（检出 ${sliceMatches.length} 段，须含 **切片 1/2/3｜...**）`)
+    } else {
+      const sliceBlocks = []
+      let curSlice = null
+      for (const rawLine of craft.split('\n')) {
+        const line = rawLine.trim()
+        const sm = /^\*\*切片\s*(\d+)\s*[｜|]([^*]+)\*\*/.exec(line)
+        if (sm) {
+          if (curSlice) sliceBlocks.push(curSlice)
+          curSlice = { index: Number(sm[1]), quoteChars: 0, hasFence: false }
+          continue
+        }
+        if (/^#{2,4}\s+/.test(line)) {
+          if (curSlice) {
+            sliceBlocks.push(curSlice)
+            curSlice = null
+          }
+          continue
+        }
+        if (!curSlice) continue
+        if (/^```/.test(line)) {
+          curSlice.hasFence = true
+        } else if (/^>\s?/.test(line)) {
+          const body = line.replace(/^>\s?/, '').trim()
+          if (body && !/^\{.*\}$/.test(body) && !/^示范点[：:]/.test(body)) {
+            curSlice.quoteChars += Array.from(body.replace(/\s+/g, '')).length
+          }
+        }
+      }
+      if (curSlice) sliceBlocks.push(curSlice)
+      for (const blk of sliceBlocks.slice(0, 3)) {
+        if (blk.quoteChars < 60) {
+          const fenceHint = blk.hasFence ? '（请用 > 引用块摘录原文，勿用 ``` 代码围栏，否则下游召回脚本无法读取）' : ''
+          errors.push(`写作手法.md 切片 ${blk.index} 缺少有效 > 原文引用内容（仅 ${blk.quoteChars} 字，须 ≥60 字连续原文）${fenceHint}`)
+        }
+      }
+    }
+    if (/\{(?:待分析师统计|语义定位|付费断点位置|明账清算)/.test(craft)) {
+      errors.push('写作手法.md 仍残留未填写的模板占位符')
+    }
+  }
+
+  // 4) 情节节点.md node headers
+  const nodesPath = path.join(root, '情节节点.md')
+  if (isNonEmptyFile(nodesPath)) {
+    const nodes = readUtf8(nodesPath)
+    const nodeHits = nodes.match(/^N\d+\s+\*\*[^*]+\*\*[：:]/gm) || []
+    if (nodeHits.length < 3) {
+      errors.push(`情节节点.md 检出有效节点过少（${nodeHits.length} 条，须按 N1 **事件**： 格式记录）`)
+    }
+  }
+
+  // 5) 拆文报告.md core sections
+  const reportPath = path.join(root, '拆文报告.md')
+  if (isNonEmptyFile(reportPath)) {
+    const report = readUtf8(reportPath)
+    for (const heading of ['故事核', '结构划分', '五维评估', '可复用结构']) {
+      if (!new RegExp(`^#{2,4}\\s+${heading}`, 'm').test(report)) {
+        errors.push(`拆文报告.md 缺少必有小节「${heading}」`)
+      }
+    }
+  }
+
+  return { ok: errors.length === 0, root, errors, warnings }
+}
+
+function main(argv) {
+  if (argv.includes('--help') || argv.includes('-h')) {
+    process.stdout.write(USAGE)
+    return 0
+  }
+  let wantJson = false
+  const positional = []
+  for (const arg of argv) {
+    if (arg === '--json') wantJson = true
+    else if (arg.startsWith('--')) {
+      process.stderr.write(`未知参数: ${arg}\n${USAGE}`)
+      return 2
+    } else {
+      positional.push(arg)
+    }
+  }
+  if (positional.length !== 1) {
+    process.stderr.write(`需要且仅需要 1 个拆文目录路径。\n${USAGE}`)
+    return 2
+  }
+  const result = validateShortOutput(positional[0])
+  if (wantJson) {
+    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`)
+  } else if (result.ok) {
+    process.stdout.write(`PASS: ${result.root}${result.warnings.length ? ` (warnings: ${result.warnings.join('; ')})` : ''}\n`)
+  } else {
+    process.stdout.write(`FAIL: ${result.root}\n` + result.errors.map((e) => `- ${e}`).join('\n') + '\n')
+  }
+  return result.ok ? 0 : 1
+}
+
+if (require.main === module) {
+  process.exitCode = main(process.argv.slice(2))
+}
+
+module.exports = {
+  VALID_GENRES,
+  VALID_REVERSAL_TYPES,
+  VALID_ENDING_TYPES,
+  validateShortOutput,
+}

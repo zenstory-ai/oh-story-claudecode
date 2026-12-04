@@ -19,12 +19,12 @@ node "{story-long-analyze skill 根}/scripts/manage_analysis_run.js" digest --ro
 
 底层文件推断按三级标：`A 明确`（资料直给）、`B 强推断`（多细节共同支持）、`C 暂定`（证据不足待核）；作者报告不写字母，按 author-facing 说人话。
 
-Stage 3–5 产物落盘后再标完成（Stage 3 需 `节奏.md` 与 `情绪模块.md` 齐备；Stage 4 需至少 1 份角色档案与 1 份设定；Stage 5 需主报告）：
+Stage 3–5 产物写完后再标完成（Stage 3 需 `节奏.md` 与 `情绪模块.md` 齐备；Stage 4 需至少 1 份角色档案与 1 份设定；Stage 5 需主报告；可多次传 `--output` 登记主产物，脚本会同步检查产物格式并报 `contract_warnings`）：
 
 ```text
-node "{story-long-analyze skill 根}/scripts/manage_analysis_run.js" mark-stage --root "{拆文目录}" --stage stage3 --output "剧情/节奏.md"
+node "{story-long-analyze skill 根}/scripts/manage_analysis_run.js" mark-stage --root "{拆文目录}" --stage stage3 --output "剧情/节奏.md" --output "剧情/情绪模块.md"
 ```
 
 ## 事实保真
 
-不凭常识补齐资料未给信息：力量等级、数值、距离、势力数、台词归属、出场章均须可回指批次证据或旧成果，查不到改写「原文未明确/旧资料未提供」或删除；相邻实体属性、等级、台词、统计数字不串用；落盘后抽查核对。
+不凭常识补齐资料未给信息：力量等级、数值、距离、势力数、台词归属、出场章均须可回指批次证据或旧成果，查不到改写「原文未明确/旧资料未提供」或删除；相邻实体属性、等级、台词、统计数字不串用；写完后抽查核对。

@@ -2,7 +2,7 @@
 
 ## 状态与脚本
 
-运行脚本：`build_chapter_index.js`（机械章界与 hash）、`inspect_existing_assets.js`（只读查成果与缺口）、`manage_analysis_run.js`（计划、提交、拆批、恢复、标阶段、`digest` 与 `prose-stats` 量化体检）；Stage 4 另用 `render_relation_chart.py` 画关系图。带 `author_message` 按 [author-facing.md](author-facing.md) 转述，不贴 JSON 或错误码。
+运行脚本：`build_chapter_index.js`（机械章界与 hash）、`inspect_existing_assets.js`（只读查成果与缺口）、`manage_analysis_run.js`（计划、提交、拆批、恢复、标阶段、`digest` 与 `prose-stats` 量化体检）、`validate_long_output.js`（检查 Stage 3–6 产物是否齐全且能被写作脚本正常读取）；Stage 4 另用 `render_relation_chart.py` 画关系图。带 `author_message` 按 [author-facing.md](author-facing.md) 转述，不贴 JSON 或错误码。
 
 `chapter_index.csv` 是章界唯一依据；运行状态唯一落在 `_progress.md` 的 `story-long-analyze:runtime-state` 受管区；`_analysis_cache/` 存恢复证据；既有 `schema_version: 2` 原值保留。计划只打标准输出。
 
@@ -42,7 +42,7 @@ node "{story-long-analyze skill 根}/scripts/manage_analysis_run.js" commit \
 
 ## 5. 失败、拆批、恢复与阶段标记
 
-输出不完整不提交；批次过大或连续失败先 `split`（可加 `--at`）再重 `plan`；缓存已全但摘要/进度未落盘则 `repair-progress`。各阶段落盘后跑 `mark-stage`（Stage 1 含黄金三章、快速预览与 `_style-sample.txt`；Stage 3–5 见 [synthesis-inputs.md](synthesis-inputs.md)；Stage 6 见 [style-profile-generator.md](style-profile-generator.md)）：
+输出不完整不提交；批次过大或连续失败先 `split`（可加 `--at`）再重 `plan`；缓存已全但摘要/进度未保存则 `repair-progress`。各阶段写完保存后跑 `mark-stage`（Stage 1 含黄金三章、快速预览与 `_style-sample.txt`；Stage 3–5 见 [synthesis-inputs.md](synthesis-inputs.md)；Stage 6 见 [style-profile-generator.md](style-profile-generator.md)）：
 
 ```text
 node "{story-long-analyze skill 根}/scripts/manage_analysis_run.js" split --root "{拆文目录}" --batch-id "RAW-4-6"
@@ -65,7 +65,7 @@ node "{story-long-analyze skill 根}/scripts/manage_analysis_run.js" mark-stage 
 
 拆完逐项核对，通过再按 [author-facing.md](author-facing.md)「全部拆完」汇报（检查不写进汇报）：
 
-- 重跑检查器与计划器：完整项目为 `direct_use`，本次 `continue` 无待处理批次；
+- 重跑检查器、计划器与产物格式体检（`node "{story-long-analyze skill 根}/scripts/validate_long_output.js" "{拆文目录}"`）：完整项目为 `direct_use`、`contract_warnings` 为空，本次 `continue` 无待处理批次；
 - 完整管道及续跑确认 `拆文报告.md`「文风一句话」已按 `文风.md` 补齐（单补文风不改旧报告）；
 - 受保护旧产物未被改写，既有 `schema_version` 未变；新投影字段可被导入与写作读取；
 - 回填 `选题决策.md` 时只改题材匹配行。

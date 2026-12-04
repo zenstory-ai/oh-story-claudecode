@@ -209,7 +209,7 @@ function sliceGenrePack(rawText, wantedNums, options = {}) {
 }
 
 function parseArgs(argv) {
-  const opts = { stage: '', genre: '', project: '', file: '', json: false };
+  const opts = { stage: '', genre: '', project: '', file: '', json: false, noExamples: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--stage' && argv[i + 1]) opts.stage = argv[++i];
@@ -220,6 +220,7 @@ function parseArgs(argv) {
     else if (arg.startsWith('--project=')) opts.project = arg.slice('--project='.length);
     else if (arg === '--file' && argv[i + 1]) opts.file = argv[++i];
     else if (arg.startsWith('--file=')) opts.file = arg.slice('--file='.length);
+    else if (arg === '--no-examples') opts.noExamples = true;
     else if (arg === '--json') opts.json = true;
     else if (arg === '-h' || arg === '--help') opts.help = true;
   }
@@ -230,7 +231,7 @@ function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help || !STAGE_SECTIONS[opts.stage]) {
     const usage =
-      '用法: node slice-genre-pack.js --stage plan|write [--genre <题材> | --project <短篇目录> | --file <路径>] [--json]';
+      '用法: node slice-genre-pack.js --stage plan|write [--genre <题材> | --project <短篇目录> | --file <路径>] [--no-examples] [--json]';
     if (opts.help) {
       console.log(usage);
       process.exit(0);
@@ -266,7 +267,8 @@ function main() {
   }
 
   const rawText = fs.readFileSync(packPath, 'utf8');
-  const sliced = sliceGenrePack(rawText, STAGE_SECTIONS[opts.stage]);
+  const wantedNums = opts.stage === 'write' && opts.noExamples ? [4] : STAGE_SECTIONS[opts.stage];
+  const sliced = sliceGenrePack(rawText, wantedNums);
 
   if (opts.json) {
     console.log(
@@ -278,6 +280,7 @@ function main() {
           pack: packName,
           path: packPath,
           matched_by: matchedBy,
+          no_examples: Boolean(opts.noExamples),
           ...sliced,
         },
         null,
@@ -287,7 +290,12 @@ function main() {
     return;
   }
 
-  const label = opts.stage === 'plan' ? '1–3 节：故事线/常见剧情/人物设计' : '4–5 节：正文技巧/案例片段';
+  const label =
+    opts.stage === 'plan'
+      ? '1–3 节：故事线/常见剧情/人物设计'
+      : opts.noExamples
+        ? '4 节：正文技巧（已跳过案例片段）'
+        : '4–5 节：正文技巧/案例片段';
   const header = sliced.sliced
     ? `<!-- genre-pack: ${packName}.md (${label}; ${sliced.slice_nws}/${sliced.full_nws} NWS, -${sliced.saved_pct}%) -->`
     : `<!-- genre-pack: ${packName}.md (non-v5 fallback: full text) -->`;

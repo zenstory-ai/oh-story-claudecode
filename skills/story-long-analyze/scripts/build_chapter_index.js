@@ -114,7 +114,15 @@ function decodeSource(raw) {
 }
 
 function physicalLines(text) {
-  // Split on LF only so CSV line numbers agree with grep -n and editors.
+  // Split on LF when present so CSV line numbers agree with grep -n and editors;
+  // fall back to CR split only for legacy CR-only files containing zero LF.
+  if (!text.includes("\n") && text.includes("\r")) {
+    const crLines = text.split("\r");
+    if (crLines.length && crLines[crLines.length - 1] === "") {
+      crLines.pop();
+    }
+    return crLines;
+  }
   const lines = text.split("\n");
   if (lines.length && lines[lines.length - 1] === "") {
     lines.pop();
@@ -229,6 +237,12 @@ function headingCandidates(lines) {
     const english = ENGLISH_RE.exec(line);
     const match = chapter || english;
     if (match) {
+      if (chapter && chapter.groups.title !== undefined) {
+        const rawAfter = chapter.groups.title;
+        if (rawAfter && !/^[\s:：、.．\-—【《「（(]/.test(rawAfter) && /[。”」』]$/.test(stripped)) {
+          continue;
+        }
+      }
       const rawChapter = match.groups.number;
       const value = parseNumber(rawChapter);
       const rawTitle = chapter
@@ -249,6 +263,10 @@ function headingCandidates(lines) {
     }
     const special = SPECIAL_RE.exec(line);
     if (special) {
+      const hasBody = Boolean((special.groups.title || "").trim());
+      if (hasBody && (stripped.endsWith("。") || stripped.endsWith("……"))) {
+        continue;
+      }
       const label = special.groups.label;
       explicit.push({
         line: lineNumber,
@@ -276,7 +294,10 @@ function headingCandidates(lines) {
       });
     }
   }
-  if (!explicit.length) return numericCandidates;
+  if (!explicit.length) {
+    if (numericCandidates.length) return numericCandidates;
+    return trailingNumberArcCandidates(lines);
+  }
   if (!numericCandidates.length) return explicit;
   // Preserve mixed-format numeric headings (e.g. Chapter 3 -> 4. 标题) only when they
   // continue the explicit numbering sequence without colliding with existing chapter numbers.
@@ -300,6 +321,48 @@ function headingCandidates(lines) {
   }
   merged.sort((a, b) => a.line - b.line);
   return merged;
+}
+
+function trailingNumberArcCandidates(lines) {
+  // Last-resort fallback for unnumbered arc-style novels (e.g. quick-transmigration
+  // titles like `快穿世界一1`, `快穿世界一2`) when zero standard headings exist.
+  const raw = [];
+  const ARC_RE = /^\s*(?:#{1,6}\s+)?(?<prefix>[^\s。！？!?"“”'‘’《》【】\[\]（）()]{2,24}?)\s*(?<number>[0-9]{1,4})\s*$/;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    const stripped = line.trim();
+    if (!stripped || codepointLength(stripped) > 30) continue;
+    if (/[，、；：。！？!?“”"'（）()]/.test(stripped)) continue;
+    const m = ARC_RE.exec(stripped);
+    if (!m) continue;
+    const prefix = m.groups.prefix;
+    const num = parseInt(m.groups.number, 10);
+    if (!/[\u4e00-\u9fff]/.test(prefix) || num < 1 || num > 9999) continue;
+    raw.push({
+      line: i + 1,
+      heading_kind: "arc_trailing_number",
+      source_chapter: String(num),
+      number_value: num,
+      volume_number: null,
+      volume: "",
+      title: stripped,
+      prefix,
+    });
+  }
+  if (raw.length < 3) return [];
+  // Keep only candidates separated by prose (median line gap >= 15) and where prefixes share repeats
+  const gaps = [];
+  for (let i = 1; i < raw.length; i += 1) gaps.push(raw[i].line - raw[i - 1].line);
+  if (!gaps.length || median(gaps) < 15) return [];
+  // Require at least 3 candidates whose trailing 3-char stem repeats across chapters (handles minor prefix drift)
+  const stemCounts = new Map();
+  for (const item of raw) {
+    const stem = [...item.prefix].slice(-3).join("");
+    stemCounts.set(stem, (stemCounts.get(stem) || 0) + 1);
+  }
+  const maxStem = Math.max(...stemCounts.values());
+  if (maxStem < 3) return [];
+  return raw.map(({ prefix, ...rest }) => rest);
 }
 
 function identityKey(candidate) {
@@ -348,8 +411,14 @@ function dropLeadingToc(candidates) {
 }
 
 function dropAdjacentDuplicateHeadings(candidates, lines) {
+  const keyCounts = new Map();
+  for (const cand of candidates) {
+    const k = identityKey(cand);
+    keyCounts.set(k, (keyCounts.get(k) || 0) + 1);
+  }
   const deduplicated = [];
-  for (const candidate of candidates) {
+  for (let idx = 0; idx < candidates.length; idx += 1) {
+    const candidate = candidates[idx];
     if (deduplicated.length) {
       const previous = deduplicated[deduplicated.length - 1];
       const gap = candidate.line - previous.line;
@@ -376,7 +445,8 @@ function dropAdjacentDuplicateHeadings(candidates, lines) {
           !prevBare &&
           candBare &&
           candidate.volume_number === previous.volume_number &&
-          candidate.number_value !== previous.number_value + 1
+          (candidate.number_value !== previous.number_value + 1 ||
+            (keyCounts.get(identityKey(candidate)) || 0) > 1)
         ) {
           continue;
         }

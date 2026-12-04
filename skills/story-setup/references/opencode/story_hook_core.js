@@ -916,8 +916,6 @@ function formatPreWriteAdvisory(warnings) {
 // 收尾标点集与深扫 oracle check-degeneration.js 的 findTruncation 对齐（[。！？!?…~～—”"’'』」）)】}》.]）：
 // 】/}/》/）是章尾系统面板、微信短讯、书名号或括号收束符，不该被判「疑似截断」。
 const TERMINAL = new Set(Array.from("。！？…”』」）)!?.~～—】］]}》\"’'"))
-// 保留导出以兼容 adapter。
-const QUOTE_OPENERS = new Set(["「", "“", "‘", "『", '"'])
 const SOFT_PATTERNS = [
   // 型号后缀（AI语言模型/AI助手/人工智能语言模型/AI模型/AI大模型）必须可选吃掉：否则前视断言
   // 紧跟在「AI」后面看到的是「语」/「助」/「模」，最典型的退化开场整类漏检。
@@ -1447,8 +1445,7 @@ function isProsePath(absolute) {
   }
   if (parent !== "正文" || !/^第.*章.*\.md$/.test(base)) return false
   const book = path.dirname(path.dirname(absolute))
-  // 大纲/追踪/设定 must be directories; 设定.md a file — matches the bash oracle
-  // check-prose-after-write.sh (`[ -d 大纲 ] || … || [ -f 设定.md ]`).
+  // 大纲/追踪/设定 must be directories; 设定.md a file (unified across all 5 Node hook hosts).
   return ["大纲", "追踪", "设定"].some((name) => existingDir(path.join(book, name))) || fs.existsSync(path.join(book, "设定.md"))
 }
 
@@ -1631,8 +1628,7 @@ function isGitCommitCommand(command) {
   const valueOptions = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--super-prefix", "--config-env"])
   // Flatten subshell/brace grouping to spaces so `(git commit)` / `{ git commit; }` still expose
   // the git verb; split on separators; skip leading shell wrappers and control words
-  // (then/do/else/elif) so a commit inside if/for/while is detected. Mirrors the Claude bash
-  // oracle validate-story-commit.sh and codex is_git_commit_command.
+  // (then/do/else/elif) so a commit inside if/for/while is detected consistently across all 5 hook hosts.
   for (const rawSegment of String(command).replace(/\r/g, "").replace(/[(){}]/g, " ").split(/[;&|\n]+/)) {
     const words = shellWords(rawSegment)
     let i = 0
@@ -1660,14 +1656,12 @@ function isGitCommitCommand(command) {
 const SETTING_NON_CHARACTER_FILES = new Set(["关系.md", "题材定位.md", "全书梗概.md", "题材正文提示卡.md", "文风.md", "世界规则.md", "世界观.md", "金手指.md", "背景设定.md"])
 
 // 只查角色卡：整棵 设定/ 一刀切会让每次碰设定的提交都刷一屏假警告，把同框的
-// 「正文硬编码角色属性」真警告埋掉。判定口径与 validate-story-commit.sh / opencode
-// pre-commit.sh 的 case 分支一一对齐（bash↔js↔py 四端同口径，别单边改回一刀切）：
+// 「正文硬编码角色属性」真警告埋掉。五端单 Node 核统一按以下三条分支判定（别单边改回一刀切）：
 // ① 设定/角色|人物 子目录内的文件 → 角色卡；
 // ② 其余 设定/<子目录>/ → 整目录跳过（世界观/势力/报告/原理/人物关系 等）；
 // ③ 设定/ 直属的扁平文件 → 除已知项目级设定件外都算角色卡（主角.md/配角.md/反派.md 等自定义命名）。
-// bash 的 `*` 跨 `/` 匹配，`设定/角色/*|*/设定/角色/*` 等价于「路径里存在某个 设定 目录段满足该
-// 分支」，所以两趟扫描（先全路径找分支①，再全路径找分支②）而不是只看第一个 设定 段就定分支——
-// 后者在 设定/其他/设定/角色/x.md 这类嵌套路径上会与 bash 判定分叉。
+// 采用两趟扫描（先全路径找分支①，再全路径找分支②）而不是只看第一个 设定 段就定分支，
+// 确保在 设定/其他/设定/角色/x.md 这类嵌套路径上仍能准确命中角色卡目录。
 function isCharacterSheetPath(relative) {
   const segments = relative.split("/")
   const last = segments.length - 1
@@ -1859,7 +1853,6 @@ module.exports = {
   discoverIncompleteAnalyses,
   detectStoryGaps,
   TERMINAL,
-  QUOTE_OPENERS,
   SOFT_PATTERNS,
   HARD_PATTERNS,
   skippableLine,

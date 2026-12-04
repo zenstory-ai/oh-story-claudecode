@@ -19,15 +19,35 @@ const path = require('path')
 const CHAPTER_HEADING_RE = /^###\s*第[一二三四五六七八九十百千万两〇零0-9]+[章节回](?:[\s\u3000].{0,40})?$/
 const NUMERIC_HEADING_RE = /^###\s*\d+\.?$/
 const MD_SUBHEADING_RE = /^###\s*[^\s#].{0,40}$/
-const PLAIN_CHAPTER_RE = /^第[一二三四五六七八九十百千万两〇零0-9]+[章节回](?:[\s\u3000].{0,30})?$/
+const PLAIN_CHAPTER_RE = /^第[一二三四五六七八九十百千万两〇零0-9]+[章节回](?:[\s\u3000：:、，].{0,30})?$/
 const CN_NUMERIC_RE = /^([一二三四五六七八九十百]+)[、.．](?:\s*.{0,30})?$/
-const DOT_NUMERIC_RE = /^(\d{1,2})\.$/
+const DOT_NUMERIC_RE = /^(\d{1,2})[.、]$/
 const BARE_NUMERIC_RE = /^(\d{1,2})$/
+const SPECIAL_SECTION_RE = /^(?:#{1,4}\s*)?(?:番外|楔子|序章|引子|尾声|后记)(?:[\s\u3000：:、·—-][^。！？]{0,24})?$/
 const LEAD_SEP_RE = /^(?:(?:…\s*){2,}|(?:\.\s*){3,}|(?:·\s*){3,}|[—\-]{2,}|0?1\.?)$/
 const INLINE_LEAD_END_RE = /(?:…{2,}|\.{3,}|·{3,})$/
 const DIVIDER_LINE_RE = /^(?:[—\-]{2,}|(?:…\s*){2,}|(?:\.\s*){3,}|(?:·\s*){3,}|[*_=~]{3,})$/
-const STRUCTURAL_LINE_RE = /^#{1,6}(?:\s|\S)|^-{3,}$|^[*_=~]{3,}$/
 const POV_HEADER_LINE_RE = /^\s*【[^】]{1,20}(?:视角|番外|后记|尾声)(?:[（(][^）)】]{1,16}[）)])?】\s*$/
+
+function isStructuralLine(trimmed) {
+  if (!trimmed) return false
+  if (/^-{3,}$|^[*_=~]{3,}$/.test(trimmed)) return true
+  if (/^#{1,6}(?:\s|\S)/.test(trimmed)) {
+    // Protect social-media hashtags like #热搜词条# from being stripped as Markdown headings
+    if (/^#[^#\s][^#\n]*#/.test(trimmed)) return false
+    return true
+  }
+  return false
+}
+
+function decodeSource(rawBuf) {
+  const start = rawBuf.length >= 3 && rawBuf[0] === 0xef && rawBuf[1] === 0xbb && rawBuf[2] === 0xbf ? 3 : 0
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(rawBuf.subarray(start))
+  } catch {
+    return new TextDecoder('gb18030', { fatal: true }).decode(rawBuf)
+  }
+}
 
 function visibleChars(text) {
   return Array.from(String(text || '')).filter((ch) => !/\s/u.test(ch)).length
@@ -81,9 +101,13 @@ function normalizeText(raw) {
 
 function isSequentialNumeric(candidates) {
   if (candidates.length < 2) return false
-  let prev = 0
+  if (candidates.length === 2) {
+    return candidates[0].num <= 2 && candidates[1].num === candidates[0].num + 1
+  }
+  let prev = candidates[0].num
   let hits = 0
-  for (const item of candidates) {
+  for (let i = 1; i < candidates.length; i++) {
+    const item = candidates[i]
     if (item.num === prev + 1) {
       hits++
       prev = item.num
@@ -91,7 +115,7 @@ function isSequentialNumeric(candidates) {
       prev = item.num
     }
   }
-  return hits >= Math.max(1, Math.floor(candidates.length * 0.6))
+  return hits >= Math.max(2, Math.floor((candidates.length - 1) * 0.6))
 }
 
 function detectSections(cleanLines) {
@@ -103,6 +127,7 @@ function detectSections(cleanLines) {
     'cn-numeric': [],
     'dot-numeric': [],
     'bare-numeric': [],
+    'special-section': [],
   }
 
   cleanLines.forEach((raw, index) => {
@@ -118,6 +143,8 @@ function detectSections(cleanLines) {
       groups['plain-chapter'].push({ line: index + 1, marker: s, style: 'plain-chapter' })
     } else if (CN_NUMERIC_RE.test(s)) {
       groups['cn-numeric'].push({ line: index + 1, marker: s, style: 'cn-numeric' })
+    } else if (SPECIAL_SECTION_RE.test(s)) {
+      groups['special-section'].push({ line: index + 1, marker: s, style: 'special-section' })
     } else {
       const dm = s.match(DOT_NUMERIC_RE)
       if (dm) {
@@ -136,17 +163,33 @@ function detectSections(cleanLines) {
   const innerNumeric = validDot.length >= validBare.length ? validDot : validBare
 
   let primary = []
+  let outerMarkers = []
   let style = 'none'
   let dualNumbering = { detected: false, outer_count: 0, inner_count: 0 }
+  let duplicateLeadMarker = null
+
+  // Handle repeated leading `1` separating an embedded lead from Section 1 (common on Dianzhong/Qimao)
+  let cleanInnerNumeric = innerNumeric
+  if (cleanInnerNumeric.length >= 3 && cleanInnerNumeric[0].num === 1 && cleanInnerNumeric[1].num === 1) {
+    let betweenChars = 0
+    for (let i = cleanInnerNumeric[0].line; i < cleanInnerNumeric[1].line - 1; i++) {
+      const t = cleanLines[i].trim()
+      if (t && !isStructuralLine(t) && !DIVIDER_LINE_RE.test(t)) betweenChars += visibleChars(t)
+    }
+    if (betweenChars > 0 && betweenChars <= 750) {
+      duplicateLeadMarker = cleanInnerNumeric[0]
+      cleanInnerNumeric = cleanInnerNumeric.slice(1)
+    }
+  }
 
   if (groups['chapter-heading'].length >= 2) {
     primary = groups['chapter-heading']
     style = 'chapter-heading'
-    if (innerNumeric.length >= 2) {
+    if (cleanInnerNumeric.length >= 2) {
       dualNumbering = {
         detected: true,
         outer_count: primary.length,
-        inner_count: innerNumeric.length,
+        inner_count: cleanInnerNumeric.length,
       }
     }
   } else if (groups['numeric-heading'].length >= 2) {
@@ -155,29 +198,38 @@ function detectSections(cleanLines) {
   } else if (groups['md-subheading'].length >= 2) {
     primary = groups['md-subheading']
     style = 'md-subheading'
-    if (innerNumeric.length >= 2) {
+    if (cleanInnerNumeric.length >= 2) {
       dualNumbering = {
         detected: true,
         outer_count: primary.length,
-        inner_count: innerNumeric.length,
+        inner_count: cleanInnerNumeric.length,
       }
     }
   } else if (groups['plain-chapter'].length >= 2) {
     primary = groups['plain-chapter']
     style = 'plain-chapter'
-    if (innerNumeric.length >= 2) {
+    if (cleanInnerNumeric.length >= 2) {
       dualNumbering = {
         detected: true,
         outer_count: primary.length,
-        inner_count: innerNumeric.length,
+        inner_count: cleanInnerNumeric.length,
       }
     }
   } else if (groups['cn-numeric'].length >= 2) {
     primary = groups['cn-numeric']
     style = 'cn-numeric'
-  } else if (innerNumeric.length >= 2) {
-    primary = innerNumeric
-    style = innerNumeric[0].style
+  } else if (cleanInnerNumeric.length >= 2) {
+    primary = [...cleanInnerNumeric]
+    style = cleanInnerNumeric[0].style
+    // Mixed Ch1 heading (e.g. `第一章` followed by `2`, `3`, ..., `9`)
+    const leadingCh1 = groups['plain-chapter'][0] || groups['chapter-heading'][0]
+    if (leadingCh1 && leadingCh1.line < primary[0].line) {
+      if (primary[0].num === 2) {
+        primary.unshift(leadingCh1)
+      } else {
+        outerMarkers = [leadingCh1]
+      }
+    }
   } else if (groups['chapter-heading'].length === 1) {
     primary = groups['chapter-heading']
     style = 'chapter-heading'
@@ -192,34 +244,76 @@ function detectSections(cleanLines) {
     style = 'plain-chapter'
   }
 
-  return { markers: primary, style, dualNumbering, innerNumeric }
+  // When a platform wraps a multi-section short story in 2-3 coarse free/paid chapters (e.g. Heiyan/Qimao),
+  // promote the inner numbered sections as primary narrative sections while recording outer wrappers.
+  let detectedPaywallAfterSection = null
+  let detectedPaywallLine = null
+  let pendingPaywallSplitLine = null
+  if (dualNumbering.detected && dualNumbering.outer_count <= 3 && dualNumbering.inner_count >= dualNumbering.outer_count * 2) {
+    outerMarkers = primary
+    primary = cleanInnerNumeric
+    style = `${style}+${cleanInnerNumeric[0].style}`
+    if (outerMarkers.length === 2) {
+      pendingPaywallSplitLine = outerMarkers[1].line
+    }
+  }
+
+  // Attach leading prologue (楔子/序章/引子) and trailing extra (番外/尾声/后记) headings
+  if (primary.length >= 2 && groups['special-section'].length > 0) {
+    const firstLine = primary[0].line
+    const lastLine = primary[primary.length - 1].line
+    const extras = groups['special-section'].filter((sp) => sp.line < firstLine || sp.line > lastLine)
+    if (extras.length > 0) {
+      primary = [...primary, ...extras].sort((a, b) => a.line - b.line)
+    }
+  }
+
+  // Compute paywall section index after prologue/extra headings are merged so indices match final sections[]
+  if (pendingPaywallSplitLine !== null) {
+    let lastBefore = 0
+    for (let i = 0; i < primary.length; i++) {
+      if (primary[i].line < pendingPaywallSplitLine) lastBefore = i + 1
+    }
+    if (lastBefore >= 1 && lastBefore < primary.length) {
+      detectedPaywallAfterSection = lastBefore
+      detectedPaywallLine = pendingPaywallSplitLine
+    }
+  }
+
+  return {
+    markers: primary,
+    outerMarkers,
+    duplicateLeadMarker,
+    style,
+    dualNumbering,
+    innerNumeric: cleanInnerNumeric,
+    detectedPaywallAfterSection,
+    detectedPaywallLine,
+  }
 }
 
-function isProseLine(trimmed, markerLineSet) {
-  if (!trimmed) return false
-  if (STRUCTURAL_LINE_RE.test(trimmed)) return false
-  if (DIVIDER_LINE_RE.test(trimmed)) return false
-  if (markerLineSet && markerLineSet.has(trimmed)) return false
-  return true
-}
+function detectLead(cleanLines, markers, outerMarkers = [], duplicateLeadMarker = null) {
+  const outerLineSet = new Set(outerMarkers.map((m) => m.line - 1))
+  if (duplicateLeadMarker) outerLineSet.add(duplicateLeadMarker.line - 1)
 
-function detectLead(cleanLines, markers) {
   const scanEmbedded = (startIdx, endIdx) => {
     const hasLaterProse = (afterIdx) => {
       for (let j = afterIdx + 1; j < endIdx; j++) {
+        if (outerLineSet.has(j)) continue
         const t = cleanLines[j].trim()
-        if (t && !STRUCTURAL_LINE_RE.test(t) && !DIVIDER_LINE_RE.test(t)) return true
+        if (t && !isStructuralLine(t) && !DIVIDER_LINE_RE.test(t)) return true
       }
       return false
     }
     let chars = 0
     let seenProse = false
     for (let i = startIdx; i < endIdx; i++) {
+      if (outerLineSet.has(i)) continue
       const s = cleanLines[i].trim()
       if (!s) continue
-      if (STRUCTURAL_LINE_RE.test(s)) continue
+      if (isStructuralLine(s)) continue
       if (seenProse && LEAD_SEP_RE.test(s)) {
-        if (chars > 0 && chars <= 600) {
+        if (chars > 0 && chars <= 750) {
           return {
             placement: 'ch1-top-embedded',
             chars,
@@ -233,33 +327,38 @@ function detectLead(cleanLines, markers) {
       seenProse = true
       const inlineEnd = s.match(INLINE_LEAD_END_RE)
       chars += visibleChars(s)
-      if (inlineEnd && chars > 0 && chars <= 600 && hasLaterProse(i)) {
-        return {
-          placement: 'ch1-top-embedded',
-          chars,
-          separator: inlineEnd[0],
-          separator_line: null,
+      if (inlineEnd && chars >= 80 && chars <= 600 && hasLaterProse(i)) {
+        const nextLineBlank = i + 1 < endIdx && cleanLines[i + 1].trim() === ''
+        if (nextLineBlank) {
+          return {
+            placement: 'ch1-top-embedded',
+            chars,
+            separator: inlineEnd[0],
+            separator_line: null,
+          }
         }
       }
-      if (chars > 650) break
+      if (chars > 800) break
     }
     return null
   }
 
   if (markers.length >= 1) {
-    // 1) Check before first section marker (Zhihu style)
+    // 1) Check before first section marker (Zhihu style, or outer Ch1 / duplicate-1 wrapped lead)
     const preLines = []
     for (let i = 0; i < markers[0].line - 1; i++) {
+      if (outerLineSet.has(i)) continue
       const s = cleanLines[i].trim()
-      if (!s || STRUCTURAL_LINE_RE.test(s) || DIVIDER_LINE_RE.test(s)) continue
+      if (!s || isStructuralLine(s) || DIVIDER_LINE_RE.test(s)) continue
       // Skip bare book title line like 《书名》 on line 1 when followed by nothing else
       if (/^《[^》]{1,40}》$/.test(s) && preLines.length === 0) continue
       preLines.push(s)
     }
     const preChars = visibleChars(preLines.join('\n'))
     if (preChars > 0) {
+      const wrappedByOuter = outerLineSet.size > 0
       return {
-        placement: 'before-first-marker',
+        placement: wrappedByOuter ? 'ch1-top-embedded' : 'before-first-marker',
         chars: preChars,
         separator: markers[0].marker,
         separator_line: markers[0].line,
@@ -308,10 +407,21 @@ function measureShortMetrics(rawText, filePath = null, options = {}) {
   const rawLines = normalized.split('\n')
   const cleanLines = stripHtmlCommentsFromLines(rawLines)
 
-  const { markers, style, dualNumbering, innerNumeric } = detectSections(cleanLines)
-  const lead = detectLead(cleanLines, markers)
+  const {
+    markers,
+    outerMarkers,
+    duplicateLeadMarker,
+    style,
+    dualNumbering,
+    innerNumeric,
+    detectedPaywallAfterSection,
+    detectedPaywallLine,
+  } = detectSections(cleanLines)
+  const lead = detectLead(cleanLines, markers, outerMarkers, duplicateLeadMarker)
 
   const markerLineIndices = new Set(markers.map((m) => m.line - 1))
+  for (const m of outerMarkers) markerLineIndices.add(m.line - 1)
+  if (duplicateLeadMarker) markerLineIndices.add(duplicateLeadMarker.line - 1)
   // If dual numbering exists (e.g. Heiyan ###第1章 + inner 1. 2.), also exclude inner numeric marker lines from prose stats
   if (dualNumbering.detected) {
     for (const m of innerNumeric) markerLineIndices.add(m.line - 1)
@@ -328,7 +438,7 @@ function measureShortMetrics(rawText, filePath = null, options = {}) {
     for (let i = start; i < end; i++) {
       if (markerLineIndices.has(i)) continue
       const s = cleanLines[i].trim()
-      if (!s || STRUCTURAL_LINE_RE.test(s) || DIVIDER_LINE_RE.test(s)) continue
+      if (!s || isStructuralLine(s) || DIVIDER_LINE_RE.test(s)) continue
       chars += visibleChars(s)
     }
     return { index: idx + 1, marker: entry.marker, line: entry.line, chars }
@@ -345,7 +455,7 @@ function measureShortMetrics(rawText, filePath = null, options = {}) {
   cleanLines.forEach((raw, idx) => {
     if (markerLineIndices.has(idx)) return
     const s = raw.trim()
-    if (!s || STRUCTURAL_LINE_RE.test(s) || DIVIDER_LINE_RE.test(s)) return
+    if (!s || isStructuralLine(s) || DIVIDER_LINE_RE.test(s)) return
     if (idx <= 2 && /^《[^》]{1,40}》$/.test(s)) return
     proseEntries.push({ idx, line: s })
   })
@@ -355,6 +465,16 @@ function measureShortMetrics(rawText, filePath = null, options = {}) {
   const paraLengths = proseLines.map((line) => visibleChars(line)).filter((n) => n > 0)
   const bodyChars = paraLengths.reduce((sum, n) => sum + n, 0)
 
+  // Annotate each section with exact cumulative body chars & ratio (including leading pre-marker text)
+  sections.forEach((sec, idx) => {
+    const endLineIdx = idx + 1 < markers.length ? markers[idx + 1].line - 1 : cleanLines.length
+    const cumChars = proseEntries
+      .filter(({ idx: lineIdx }) => lineIdx < endLineIdx)
+      .reduce((sum, { line }) => sum + visibleChars(line), 0)
+    sec.cumulative_chars = cumChars
+    sec.cumulative_ratio = bodyChars === 0 ? 0 : Number((cumChars / bodyChars).toFixed(4))
+  })
+
   const sortedLengths = [...paraLengths].sort((a, b) => a - b)
   const mid = Math.floor(sortedLengths.length / 2)
   const medianParaChars = sortedLengths.length === 0
@@ -363,7 +483,14 @@ function measureShortMetrics(rawText, filePath = null, options = {}) {
       ? sortedLengths[mid]
       : Number(((sortedLengths[mid - 1] + sortedLengths[mid]) / 2).toFixed(1)))
   const meanParaChars = paraLengths.length === 0 ? 0 : Number((bodyChars / paraLengths.length).toFixed(1))
+  const rawMeanPara = paraLengths.length === 0 ? 0 : bodyChars / paraLengths.length
+  const paraStddev = paraLengths.length === 0
+    ? 0
+    : Math.sqrt(paraLengths.reduce((sum, n) => sum + (n - rawMeanPara) ** 2, 0) / paraLengths.length)
+  const paragraphCv = rawMeanPara === 0 ? 0 : Number((paraStddev / rawMeanPara).toFixed(4))
   const maxParaChars = sortedLengths.length === 0 ? 0 : sortedLengths[sortedLengths.length - 1]
+  const le15Count = paraLengths.filter((n) => n <= 15).length
+  const le15Ratio = paraLengths.length === 0 ? 0 : Number((le15Count / paraLengths.length).toFixed(4))
   const shortPara30Count = paraLengths.filter((n) => n <= 30).length
   const shortPara30Ratio = paraLengths.length === 0 ? 0 : Number((shortPara30Count / paraLengths.length).toFixed(4))
   const longPara80Count = paraLengths.filter((n) => n > 80).length
@@ -395,7 +522,13 @@ function measureShortMetrics(rawText, filePath = null, options = {}) {
         const span = m[1]
         const inner = span.slice(1, -1)
         const len = visibleChars(inner)
-        if (firstDialogueChar === null && len > 0) {
+        const charBefore = m.index > 0 ? line.slice(0, m.index).trimEnd().slice(-1) : ''
+        const isScareQuote =
+          m.index > 0 &&
+          !/[：:，,]/.test(charBefore) &&
+          !/[。！？!?…]/.test(inner) &&
+          len <= 4
+        if (firstDialogueChar === null && len > 0 && !isScareQuote) {
           firstDialogueChar = runningChars + visibleChars(line.slice(0, m.index)) + 1
         }
         quotedChars += len
@@ -487,6 +620,20 @@ function measureShortMetrics(rawText, filePath = null, options = {}) {
     }
   }
 
+  const detectedPaywallChars =
+    detectedPaywallLine !== null && bodyChars > 0
+      ? proseEntries
+          .filter(({ idx }) => idx < detectedPaywallLine - 1)
+          .reduce((sum, { line }) => sum + visibleChars(line), 0)
+      : null
+  const detectedPaywallRatio =
+    detectedPaywallChars !== null && bodyChars > 0
+      ? Number((detectedPaywallChars / bodyChars).toFixed(4))
+      : detectedPaywallAfterSection !== null && sections[detectedPaywallAfterSection - 1]
+        ? sections[detectedPaywallAfterSection - 1].cumulative_ratio
+        : null
+  const quotedRatio = bodyChars > 0 ? Number((quotedChars / bodyChars).toFixed(4)) : 0
+
   return {
     schema_version: 1,
     file: filePath ? path.resolve(filePath) : null,
@@ -499,6 +646,13 @@ function measureShortMetrics(rawText, filePath = null, options = {}) {
     subsequent_avg_chars: subsequentAvgChars,
     sections,
     ...(paywall ? { paywall, paywall_char_ratio: paywallCharRatio } : {}),
+    ...(detectedPaywallAfterSection !== null
+      ? {
+          detected_paywall_after_section: detectedPaywallAfterSection,
+          detected_paywall_chars: detectedPaywallChars,
+          detected_paywall_ratio: detectedPaywallRatio,
+        }
+      : {}),
     lead: {
       placement: lead.placement,
       chars: lead.chars,
@@ -508,7 +662,10 @@ function measureShortMetrics(rawText, filePath = null, options = {}) {
       count: paraLengths.length,
       median_chars: medianParaChars,
       mean_chars: meanParaChars,
+      paragraph_cv: paragraphCv,
       max_chars: maxParaChars,
+      le_15_count: le15Count,
+      le_15_ratio: le15Ratio,
       short_30_count: shortPara30Count,
       short_30_ratio: shortPara30Ratio,
       over_80_count: longPara80Count,
@@ -517,6 +674,7 @@ function measureShortMetrics(rawText, filePath = null, options = {}) {
     },
     dialogue: {
       quoted_chars: quotedChars,
+      quoted_ratio: quotedRatio,
       bracket_chars: bracketChars,
       speech_chars: speechChars,
       ratio: dialogueRatio,
@@ -573,7 +731,9 @@ function formatMarkdownTable(m) {
   const firstDial = m.dialogue.first_dialogue_char !== null ? `第 ${m.dialogue.first_dialogue_char} 字` : '无引号对话'
   const paywallCell = m.paywall && m.paywall.valid && m.paywall_char_ratio !== null
     ? `第 ${m.paywall.section} 节末（实测累计正文 ${m.paywall.cumulative_chars} 字，占 ${pct(m.paywall_char_ratio)}）`
-    : '{付费断点位置}'
+    : (m.detected_paywall_after_section && m.detected_paywall_ratio !== null
+      ? `外层章界在第 ${m.detected_paywall_after_section} 节末（占 ${pct(m.detected_paywall_ratio)}）`
+      : '{付费断点位置}')
 
   const lines = [
     '#### 量化网感体检表',
@@ -582,7 +742,7 @@ function formatMarkdownTable(m) {
     '|------|--------|------|',
     `| 总字数 | ${m.total_chars} 字 | 不含节号与独立分隔符（含节号 ${m.raw_visible_chars} 字）；${leadNote} |`,
     `| 节数与体量 | ${secSummary} | ${dualNote} |`,
-    `| 段长中位 | ${m.paragraphs.median_chars} 字（≤30 字段占 ${pct(m.paragraphs.short_30_ratio)}，>80 字段占 ${pct(m.paragraphs.over_80_ratio)}，最长 ${m.paragraphs.max_chars} 字） | 竖屏短段度 |`,
+    `| 段长中位 | ${m.paragraphs.median_chars} 字（≤15 字极短段 ${pct(m.paragraphs.le_15_ratio)}，≤30 字 ${pct(m.paragraphs.short_30_ratio)}，>80 字 ${pct(m.paragraphs.over_80_ratio)}，最长 ${m.paragraphs.max_chars} 字，段长起伏度 ${m.paragraphs.paragraph_cv}） | 短段比例与长短起伏 |`,
     `| 单句成段率 | ${pct(m.paragraphs.single_sentence_rate)} | 共 ${m.paragraphs.count} 段 |`,
     `| 对话占比 | ${pct(m.dialogue.ratio)}（≤15字短对白占 ${pct(m.dialogue.short_15_ratio)}，引号：${m.dialogue.quote_style}） | ${m.dialogue.bracket_chars > 0 ? `含【】心声/弹幕 ${m.dialogue.bracket_chars} 字` : '纯引号对白'} |`,
     `| 叙述人称 | ${m.pov.label} | 叙述「我」${m.pov.first_person_per_k}/千字 |`,
@@ -646,7 +806,13 @@ function main(argv) {
     process.stderr.write(`文件不存在或不可读: ${target}\n`)
     return 1
   }
-  const text = fs.readFileSync(target, 'utf8')
+  let text
+  try {
+    text = decodeSource(fs.readFileSync(target))
+  } catch {
+    process.stderr.write(`文件编码不支持（仅支持 UTF-8 / GB18030）: ${target}\n`)
+    return 1
+  }
   const metrics = measureShortMetrics(text, target, { paywallSection })
 
   if (wantJson && !wantMd) {
@@ -665,6 +831,8 @@ if (require.main === module) {
 
 module.exports = {
   visibleChars,
+  decodeSource,
+  isStructuralLine,
   detectSections,
   detectLead,
   isSingleSentencePara,

@@ -17,15 +17,6 @@ function expandUser(rawPath) {
   return value;
 }
 
-function lstatSafe(targetPath) {
-  try {
-    return fs.lstatSync(targetPath);
-  } catch (err) {
-    if (err && (err.code === "ENOENT" || err.code === "ENOTDIR")) return null;
-    throw err;
-  }
-}
-
 function canonicalPath(rawPath) {
   let absPath = path.resolve(expandUser(rawPath));
   const parts = [];
