@@ -278,7 +278,7 @@ flowchart LR
 | `story-import` | `/story-import` `/导入小说` | 逆向导入 · 把已有书稿整理为可续写的标准目录 |
 | `story-review` | `/story-review` `/审查` | 多视角审稿 · full / lean / solo 三档模式 + 番茄/起点/知乎评分标准 |
 | `story-publish` | `/story-publish` | 发布准备 · 根据设定和大纲整理书名、简介与标签（当前适配番茄） |
-| `story-cover` | `/story-cover` `/封面` | 封面生成 · 输出封面提示词或调用 GPT-Image-2 出图（Codex 内置额度 / API） |
+| `story-cover` | `/story-cover` `/封面` | 封面生成 · 输出封面提示词或调用 GPT-Image-2.6 出图（Codex 内置额度 / API） |
 | `browser-cdp` | `/browser-cdp` | 浏览器操控 · 复用本机浏览器登录态抓取榜单数据 |
 
 > 本地检查区分硬底线与文风提示：退化截断、未闭合注释与机械标点硬伤直接阻断，`story-deslop` 的句式规则标为需复核（`review_required`，长篇可改写或附理由 `--ack` 放行）与建议项（`advisory`），按实际读感取舍；朱雀等外部检测工具仅作自测参考。
