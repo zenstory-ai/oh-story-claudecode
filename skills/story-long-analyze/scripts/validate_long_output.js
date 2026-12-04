@@ -64,10 +64,20 @@ function visibleChars(str) {
 }
 
 const STUB_PLACEHOLDER_RE = /(?:^|[\s>])\[(?:待补充|待填写|待补全|待完善|TODO|TBD)\](?:[\s]|$)/m;
+const SCENE_PLACEHOLDER_RE =
+  /^(?:\{[^}]*\}|\[(?:待补充|待填写|待补全|待完善|待填|示例|TODO|TBD)\]|(?:待填|待补|示例|TODO|TBD)|…+|\.{3,}|[-—–]+)$/i;
 
 function isPlaceholder(val) {
   const t = String(val || "").trim();
   return !t || /^\{[^}]+\}$/.test(t) || /^\[(?:待补充|待填写|待补全|待完善|TODO|TBD)\]$/.test(t);
+}
+
+function isScenePlaceholderCell(val) {
+  const t = String(val || "").trim();
+  if (!t) return true;
+  if (isPlaceholder(t) || SCENE_PLACEHOLDER_RE.test(t)) return true;
+  if (/\{[^}]+\}/.test(t)) return true;
+  return false;
 }
 
 function extractMarkdownSection(text, headingRe) {
@@ -244,6 +254,23 @@ function validateStage3(root, errors, warnings, checked) {
       if (badTrRows > 0) errors.push(`剧情/节奏.md 有 ${badTrRows} 行 TR-xxx 不足 7 列，build_writer_prompt.js 将静默跳过`);
       if (rhCount === 0 && badRhRows === 0) warnings.push("剧情/节奏.md 未检出 RH-xxx（≥6列）爽点循环表格行");
       if (trCount === 0 && badTrRows === 0) warnings.push("剧情/节奏.md 未检出 TR-xxx（≥7列）情绪触动点表格行（build_writer_prompt.js 将静默跳过）");
+    }
+    const hasSceneProgHeading = /^#{2,3}\s+核心场面信息展开(?:\s|$|（|\()/m.test(rhText);
+    if (hasSceneProgHeading) {
+      const spSec = extractMarkdownSection(rhText, /^核心场面信息展开(?:\s|$|（|\()/);
+      const spTables = parseMarkdownTables(spSec).filter((t) => t.header.length >= 5);
+      if (!spTables.length) {
+        errors.push("剧情/节奏.md 存在「## 核心场面信息展开」但缺少 ≥5 列 Markdown 表格");
+      } else {
+        const validRows = spTables
+          .flatMap((t) => t.rows)
+          .filter((r) => r.length >= 5 && r.slice(0, 5).every((c) => !isScenePlaceholderCell(c)));
+        if (!validRows.length) {
+          errors.push("剧情/节奏.md 「## 核心场面信息展开」缺少至少 1 行有效非占位数据（需填满 5 列，不可留占位符）");
+        } else if (validRows.length > 4) {
+          warnings.push(`剧情/节奏.md 「## 核心场面信息展开」共 ${validRows.length} 行（建议仅挑全书最关键 1–3 场，避免逐章罗列）`);
+        }
+      }
     }
   }
 

@@ -1015,10 +1015,13 @@ def check_deslop_handoff(repo: Repo) -> list[str]:
 
 LONG_VALIDATOR = "skills/story-long-analyze/scripts/validate_long_output.js"
 LONG_ARCHITECT = "skills/story-long-write/scripts/build_architect_brief.js"
+LONG_OUTLINE_FLOW = "skills/story-long-write/references/flow-outline.md"
 LONG_STAGE4 = "skills/story-long-analyze/references/stage4-characters-settings.md"
 SHORT_VALIDATOR = "skills/story-short-analyze/scripts/validate-short-output.js"
 SHORT_BENCH_RECALL = "skills/story-short-write/scripts/recall_short_benchmark.js"
 SHORT_GENRE_STYLE_DIR = "skills/story-short-write/references/genre-styles"
+SCENE_PROGRESSION_COLS = ("场面（章位/节位）", "苗头/异常", "误判或初步反应", "加压/阻滞", "掀牌与二次反应")
+UNIT_HANDOFF_TYPES = ("带旧钩进新线", "爽点余波引新麻烦")
 
 
 def _extract_js_string_array(source: str, const_name: str) -> list[str]:
@@ -1088,6 +1091,41 @@ def check_long_l1_l6_pipeline_contracts(repo: Repo) -> list[str]:
     for token in ("常用场景写法", "高网感技法公式卡", "分层模仿建议", "不建议模仿"):
         if token not in writer:
             failures.append(f"{LONG_WRITER_PROMPT}: 未消费 L6 文风契约项「{token}」")
+
+    # 4b) #227 核心场面信息展开（5 列白话表）与长篇校验/召回脚本对齐
+    rhythm_tpl = fenced_block_after(stage3, RHYTHM_TEMPLATE_HEADING)
+    sp_sec = section_body(rhythm_tpl, "核心场面信息展开")
+    if not sp_sec:
+        failures.append(f"{STAGE3}: 节奏.md 模板缺少「## 核心场面信息展开」小节")
+    else:
+        sp_headers = table_header_cells(sp_sec)
+        for col in SCENE_PROGRESSION_COLS:
+            if col not in sp_headers:
+                failures.append(f"{STAGE3}: 「核心场面信息展开」5 列表缺少列「{col}」")
+    for rel, src in (
+        (LONG_VALIDATOR, validator),
+        (LONG_WRITER_PROMPT, writer),
+        (LONG_ARCHITECT, architect),
+    ):
+        if "核心场面信息展开" not in src:
+            failures.append(f"{rel}: 未对齐「核心场面信息展开」关键字")
+
+    # 4c) #228 剧情链清单两种跨单元期待交接标准在拆文与排纲文档对齐
+    opening_plan = repo.text(LONG_SETUP)
+    volume_tpl = tagged_block(opening_plan, "卷纲")
+    outline_flow = repo.text(LONG_OUTLINE_FLOW)
+    if "期待交接方式" not in stage3:
+        failures.append(f"{STAGE3}: 剧情链清单缺少「期待交接方式」列")
+    if "期待交接" not in architect:
+        failures.append(f"{LONG_ARCHITECT}: 未透传剧情链清单的「期待交接」信息")
+    for handoff in UNIT_HANDOFF_TYPES:
+        if handoff not in stage3:
+            failures.append(f"{STAGE3}: 剧情链清单缺少跨单元期待交接口径「{handoff}」")
+        if handoff not in volume_tpl:
+            failures.append(f"{LONG_SETUP}: 卷纲模板单元卡缺少跨单元期待交接口径「{handoff}」")
+    for cue in ("未落地旧钩", "爽点余波"):
+        if cue not in outline_flow:
+            failures.append(f"{LONG_OUTLINE_FLOW}: 跨单元/换卷自检缺少「{cue}」")
 
     # 5) 端到端冒烟：一份通过 validate_long_output.js 的合成 L1–L6 拆文样本，写作侧必须能完整召回
     if not repo.overrides:
@@ -1309,6 +1347,22 @@ def check_short_l1_l6_pipeline_contracts(repo: Repo) -> list[str]:
         if heading not in recall_js:
             failures.append(f"{SHORT_BENCH_RECALL}: 未消费拆文报告必有小节「{heading}」")
 
+    # 3b) #227 短篇核心场面信息展开（5 列白话表）与校验/召回/输出口径对齐
+    short_sp_sec = section_body(stage46, "核心场面信息展开")
+    if not short_sp_sec:
+        failures.append(f"{SHORT_STAGE46}: 写作手法.md 模板缺少「#### 核心场面信息展开」小节")
+    else:
+        short_sp_headers = table_header_cells(short_sp_sec)
+        for col in SCENE_PROGRESSION_COLS:
+            if col not in short_sp_headers:
+                failures.append(f"{SHORT_STAGE46}: 「核心场面信息展开」5 列表缺少列「{col}」")
+    for rel, src in ((SHORT_VALIDATOR, validator), (SHORT_BENCH_RECALL, recall_js)):
+        if "核心场面信息展开" not in src:
+            failures.append(f"{rel}: 未对齐「核心场面信息展开」关键字")
+    stage4_line = re.search(r"^- \*\*Stage 4\*\*：.*$", contract, re.M)
+    if not stage4_line or "[WARN]" not in stage4_line.group(0) or "核心场面信息展开" not in stage4_line.group(0).split("[WARN]", 1)[1]:
+        failures.append(f"{SHORT_CONTRACT}: Stage 4 应在 `[WARN]`（而非 `[BLOCK]`）中声明「核心场面信息展开」")
+
     # 4) 端到端冒烟：一份通过 validate-short-output.js 的合成 v2.1 短篇样本，recall_short_benchmark.js 必须精准召回
     if not repo.overrides:
         node = shutil.which("node")
@@ -1478,6 +1532,13 @@ NEGATIVE_CASES = (
      "'通用短篇',", "'科幻机甲', '通用短篇',", "科幻机甲"),
     ("短篇召回脚本漏映射世情打脸", SHORT_BENCH_RECALL,
      "[['世情打脸', '世情'], '世情打脸'],", "", "世情打脸"),
+    ("长篇节奏模板改了核心场面信息展开标题", STAGE3,
+     "## 核心场面信息展开", "## 关键场面拆解", "核心场面信息展开"),
+    ("短篇写作手法模板改了核心场面信息展开列头", SHORT_STAGE46,
+     "| 场面（章位/节位） | 苗头/异常 | 误判或初步反应 | 加压/阻滞 | 掀牌与二次反应 |",
+     "| 场面 | 苗头 | 误判 | 加压 | 掀牌 |", "场面（章位/节位）"),
+    ("长篇卷纲文档丢了带旧钩进新线口径", LONG_SETUP,
+     "带旧钩进新线", "旧钩续线", "带旧钩进新线"),
 )
 
 

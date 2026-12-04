@@ -1195,7 +1195,52 @@ function pickEmField(body, label) {
   return '';
 }
 
-function extractBenchmarkPlotRecall(benchDir, chapter, outlineHint) {
+function isSceneProgressionPlaceholder(val) {
+  const t = String(val || '').trim();
+  if (!t) return true;
+  if (PLACEHOLDER_RE.test(t)) return true;
+  if (/\{[^}]+\}/.test(t)) return true;
+  if (/^(?:\[(?:待补充|待填写|待补全|待完善|待填|示例|TODO|TBD)\]|(?:待填|待补|示例|TODO|TBD)|[-—–]+)$/i.test(t)) {
+    return true;
+  }
+  return false;
+}
+
+function extractBenchmarkSceneProgression(benchmarkDir, options = {}) {
+  if (!benchmarkDir) return [];
+  const opts = typeof options === 'string' ? { outlineHint: options } : (options || {});
+  const outlineHint = String(opts.outlineHint || opts.hint || '');
+  const maxItems =
+    Number.isInteger(opts.maxItems) && opts.maxItems > 0
+      ? opts.maxItems
+      : Number.isInteger(opts.limit) && opts.limit > 0
+        ? opts.limit
+        : null;
+  const rhPath = path.join(benchmarkDir, '剧情', '节奏.md');
+  const rhText = readText(rhPath);
+  if (!rhText) return [];
+  const spSec = extractMarkdownSection(rhText, /^核心场面信息展开(?:\s|$|（|\()/);
+  if (!spSec) return [];
+  const items = [];
+  for (const { header, rows } of parseMarkdownTables(spSec)) {
+    if (header.length < 5) continue;
+    for (const r of rows) {
+      if (r.length < 5) continue;
+      const cells = r.slice(0, 5).map((c) => String(c || '').trim());
+      if (cells.some((c) => isSceneProgressionPlaceholder(c))) continue;
+      const [scene, cue, misread, pressure, reveal] = cells;
+      const summary = `苗头：${cue} → 误判/初步反应：${misread} → 加压/阻滞：${pressure} → 掀牌与二次反应：${reveal}`;
+      const score = outlineHint ? scoreOverlap(cells.join(' '), outlineHint) : 0;
+      items.push({ scene, cue, misread, pressure, reveal, summary, score, _idx: items.length });
+    }
+  }
+  if (!items.length) return [];
+  items.sort((a, b) => (b.score - a.score) || (a._idx - b._idx));
+  const cleaned = items.map(({ _idx, ...rest }) => rest);
+  return maxItems ? cleaned.slice(0, maxItems) : cleaned;
+}
+
+function extractBenchmarkPlotRecall(benchDir, chapter, outlineHint, options = {}) {
   if (!benchDir) return null;
   const out = [];
   const tags = [];
@@ -1321,6 +1366,14 @@ function extractBenchmarkPlotRecall(benchDir, chapter, outlineHint) {
           out.push(`  信息推进参考：${trimCap(infoRows[0].summary, 160)}`);
           tags.push('信息推进');
         }
+      }
+    }
+    if (!options || options.includeSceneProgression !== false) {
+      const sceneRows = extractBenchmarkSceneProgression(benchDir, { outlineHint, maxItems: 1 });
+      if (sceneRows.length) {
+        const bestScene = sceneRows[0];
+        out.push(`  核心场面信息展开（${bestScene.scene}）：${trimCap(bestScene.summary, 240)}`);
+        tags.push('核心场面展开');
       }
     }
   }
@@ -2601,7 +2654,8 @@ function build(project, chapter, report, options = {}) {
     '——— 写作硬底线 ———\n' +
       '1. 叙述保住人物内心盘算和自然口语（多用 20–35 字短段和单句成段，少写超 60 字的大段和书面分号，善用 ？/…… 做出真人说话的语气停顿），别写成只报动作不见心思的流水清单，别连刷「因为/毕竟/所以」解释句，也别用旁白贴人设标签。\n' +
       '2. 短对话直接交锋（交锋时可连着来 3–6 轮不加旁白的短对话，忌 ≥50 字的演讲式长台词），别每句台词都硬塞端杯、摸袖口、看表盘等动作，也别让所有角色都套用「没抬头/声音不高/半拍/指节」这类面无表情的固定动作。\n' +
-      '3. 只留改局势或露破绽的关键道具和证物（非商战/资源类故事别堆账单流水和密集数字，每场抓 1–2 个决定胜负的关键实数就行），删掉没用的材质、服饰、天气光影和声效摆设；反派要按私心反咬设阻，别走过场；道具经手、时间账目与生活/行业常识要前后对得上。',
+      '3. 只留改局势或露破绽的关键道具和证物（非商战/资源类故事别堆账单流水和密集数字，每场抓 1–2 个决定胜负的关键实数就行），删掉没用的材质、服饰、天气光影和声效摆设；反派要按私心反咬设阻，别走过场；道具经手、时间账目与生活/行业常识要前后对得上。\n' +
+      '4. 关键重场按四拍演透（苗头/异常 → 误判或初步反应 → 加压/阻滞 → 掀牌与二次反应），别两句直奔结果；轻松日常或过渡章豁免，不强行加戏拉长。',
     '检查分工：写手负责编排、内容覆盖和格式自检；主会话质量阶段负责语义去味及最终文件扫描，写手不重复整轮去味。',
     '本次照你的铁律 1-8 与被调用协议执行（细纲边界、正文形状、新增物三级、交付三附件均以你的定义为准）。',
     `字数目标按细纲执行；整章一次写完，直接写到最终输出路径（临时文件只放 ${chapterWorkDir(project, chapter)}，不写 /tmp）；不拆逐点配额、不自测字数。`
@@ -2754,6 +2808,7 @@ module.exports = {
   cleanBulletLines,
   trimCap,
   scoreOverlap,
+  extractBenchmarkSceneProgression,
   extractBenchmarkPlotRecall,
   extractBenchmarkStyleMetrics,
   extractSecondaryBenchmarkHints,
