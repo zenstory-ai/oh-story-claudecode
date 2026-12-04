@@ -73,11 +73,11 @@ Every example below comes from real skill runs (plus one hand-built AI-flavored 
 
 ### The continuity card: staying consistent across hundreds of chapters
 
-Using the author's own serial as an example: `/story-import` turned 20 published chapters into a continuable project, producing this `追踪/上下文.md` continuity card right before chapter 21. Before drafting, only the state needed for the chapter—alongside its chapter outline, relevant world settings, and active character cards—goes to the writer rather than dumping the entire card into the prompt:
+Using the author's own serial as an example: after `/story-import` turned 20 published chapters into a continuable project and chapter 21 was written, here is `追踪/上下文.md` right before chapter 22. Before drafting, only the state needed for the chapter—alongside its chapter outline, relevant world settings, and active character cards—goes to the writer rather than dumping the entire card into the prompt:
 
 ```markdown
 ## Current position
-- Chapter 20 · Volume 1 · Story time: the day after "如愿" passed 100M views
+- Chapter 21 · Volume 1 · Story time: the second night after "如愿" passed 100M views
 
 ## Standing constraints
 - Propaganda payoffs must land through the work's real effect, reach data and bystander reaction —
@@ -86,53 +86,54 @@ Using the author's own serial as an example: `/story-import` turned 20 published
   reader-known until the prose reveals it.
 
 ## Live foreshadowing
-- F016｜Zhong Jiajia is not an ordinary intern reporter｜planted ch.7｜payoff TBD｜high
-- F049｜Wu Wei has received a criminal summons; the legal outcome has not landed｜planted ch.18｜high
-- F054｜A veteran invited Jiang Chen to hear his story — an entry point for later work｜planted ch.20｜high
+- F054｜Tan Shouyi has sent his address; Jiang Chen will visit tomorrow｜planted ch.20｜payoff ch.22｜high
+- F057｜Tan Shouyi has a story "fifty years long that no one has heard to the end"; contents unrevealed｜planted ch.21｜payoff ch.22｜high
+- F055｜Backing track for "离别开出花" chosen for task three; melody played, lyrics unwritten｜planted ch.20｜payoff ch.25｜high
 
 ## Promises for the next chapter
-- Write the ch.21 blueprint first, then pick up the veteran's invitation, the new backing track
-  and the piano skill.
+- Jiang Chen asks for leave, travels to the neighbouring city to hear Tan Shouyi's full story and records it; F057 revealed.
 ```
 
 **Author-truth and reader-known are tracked separately** so characters never know secrets early or spoil unrevealed clues. Full file: [`demo/长篇/.../追踪/上下文.md`](demo/长篇/让你管账号，你高燃混剪炸全网/追踪/上下文.md)
 
-### Chapter 21 end to end: outline, draft, and state write-back
+### Chapter 22 end to end: outline, draft, and state write-back
 
-The video at the top records this exact run—everything `/story-long-write 写第21章` produced and checked in one pass:
+The video at the top records `/story-long-write 写第22章` in Antigravity CLI (`agy` · Gemini 4 Neon) along with the v0.13.1 local workbench—everything produced and checked in one pass:
 
 ```text
-Blueprint       细纲_第021章.md              tracking said "no blueprint for ch.21", so the skill wrote one first: story arc position, target emotion, protagonist goal/key choice, scene split, and a 3–4 row three-column plot table
-Chapter check   storyctl.js chapter check   ready · 2068 chars / target 2300
+Blueprint       细纲_第022章.md              plain three-column outline: flow, scene split, 8-row plot table, and logic/timeline checks; check-outline-contract.js 0 blocking
+Chapter check   storyctl.js chapter check   ready · 2308 visible chars / target 2300 (short paras 28%, median narrative sentence 17.5 chars)
                   ├ check-ai-patterns.js     0 hits
                   ├ check-degeneration.js    0 hits
                   └ normalize-punctuation    0 hits
-Tracking commit storyctl.js chapter commit  tracking_committed=true · state_revision 0 → 1
-Derived views   tracking_commit.js check    上下文.md / 伏笔.md / 角色状态/ / 时间线/ / 逐章记录/ all re-rendered from state, byte-identical
+Tracking commit storyctl.js chapter commit  tracking_committed=true · state_revision 2 → 3
+Derived views   tracking_commit.js check    上下文.md / 伏笔.md / 角色状态/ / 时间线/ / 逐章记录/ all re-rendered from state, 0 warnings, 0 drift
 ```
 
-Once the chapter outline passes validation, `narrative-writer` drafts the full chapter in one pass, checks settings and foreshadowing, polishes AI phrasing if needed, and runs the closing checks. After commit, every tracking file is automatically re-rendered from `_tracking-state.json`; compared with the card above, here is what chapter 21 wrote back (excerpt):
+Once the chapter outline passes validation, `narrative-writer` drafts the full chapter in one pass, checks settings, timeline math, and foreshadowing (catching and fixing an age-calculation mismatch for Han Shusheng's sister in the draft), and runs the closing checks. After commit, every tracking file is automatically re-rendered from `_tracking-state.json`; compared with the card above, here is what chapter 22 wrote back (excerpt):
 
 ```diff
  ## Current position
--- Chapter 20 · Scene: the propaganda troupe, after Zhong Jiajia delivers the veterans' calligraphy
-+- Chapter 21 · Scene: the troupe office, after Jiang Chen receives Tan Shouyi's address
+-- Chapter 21 · Scene: the troupe office, after Jiang Chen receives Tan Shouyi's address
++- Chapter 22 · Scene: at the old piano in the rehearsal hall, after Jiang Chen listens to the recording and writes the first lyric hooks
  ## Live foreshadowing
--- F054｜A veteran invited Jiang Chen to hear his story｜planted ch.20｜payoff TBD｜high
-+- F054｜Tan Shouyi has sent his address; Jiang Chen will visit tomorrow｜planted ch.20｜payoff ch.22｜high
-+- F057｜Tan Shouyi has a story "fifty years long that no one has heard to the end"; contents unrevealed｜planted ch.21｜payoff ch.22｜high
-+- F058｜Task three: a "farewell" piece, 10M+ heat on open day, 14-day limit｜planted ch.21｜payoff ch.27｜high
+-- F054｜Tan Shouyi has sent his address; Jiang Chen will visit tomorrow｜planted ch.20｜payoff ch.22｜high
+-- F057｜Tan Shouyi has a story "fifty years long that no one has heard to the end"; contents unrevealed｜planted ch.21｜payoff ch.22｜high
+-- F055｜Backing track for "离别开出花" chosen for task three; melody played, lyrics unwritten｜planted ch.20｜payoff ch.25｜high
++- F055｜First lyric hooks for "离别开出花" drafted from Tan Shouyi's recording; full lyrics, video, and open-day premiere pending｜planted ch.20｜payoff ch.25｜high
++- F057｜Tan Shouyi's 50-year letter backstory revealed (Han Shusheng closed the valve in 1974 and never returned; unsent letter; sister Han Xiulan still living), original letter stays with Tan until open-day payoff｜planted ch.21｜payoff ch.25｜high
  ## Promises for the next chapter
--- Write the ch.21 blueprint first, then pick up the veteran's invitation, the backing track and the piano skill.
-+- Jiang Chen asks for leave, travels to the neighbouring city to hear Tan Shouyi's full story and records it; F057 revealed.
+-- Jiang Chen asks for leave, travels to the neighbouring city to hear Tan Shouyi's full story and records it; F057 revealed.
++- 8 a.m. troupe meeting reviews the open-day prep checklist, kicking off creative and material-boundary friction.
++- Military-affairs influencer Lu Zhenguo questions the "farewell" theme and handing the whole project to a rookie, raising public pressure before open day.
  ## Continuity risks
--- Chapter 21 has no blueprint yet; prose cannot be written directly.
-+- The truth behind Tan Shouyi's story is a candidate (E015); the author may change it before the ch.22 blueprint; not reader-known until revealed.
+-- The truth behind Tan Shouyi's story is a candidate (E015); the author may change it before the ch.22 blueprint; not reader-known until revealed.
++- Han Xiulan's exact whereabouts and how the original letter changes hands on open day must be settled before the ch.24 blueprint.
 ```
 
-New character Tan Shouyi automatically gets a profile card and state file; the unrevealed backstory behind his fifty-year secret (E015) is logged in `时间线/作者真相.md` while `读者已知.md` records only the single line Jiang Chen has read, and resolved risks are archived in `逐章记录/第021章.md`—**state never vanishes silently**.
+Fallen comrade Han Shusheng automatically gets a character profile card while Tan Shouyi's card and the relationship map update to match; paid-off setup `F054` leaves the live foreshadowing ledger, the 50-year letter backstory (`E015`) promotes from candidate author-truth into `时间线/读者已知.md`, and resolved risks archive into `逐章记录/第022章.md`—**state never vanishes silently**.
 
-Output: [`正文/第021章_离别怎么会开花.md`](demo/长篇/让你管账号，你高燃混剪炸全网/正文/第021章_离别怎么会开花.md) · [`大纲/细纲_第021章.md`](demo/长篇/让你管账号，你高燃混剪炸全网/大纲/细纲_第021章.md) · [`设定/角色/谭守义.md`](demo/长篇/让你管账号，你高燃混剪炸全网/设定/角色/谭守义.md) · [`追踪/逐章记录/第021章.md`](demo/长篇/让你管账号，你高燃混剪炸全网/追踪/逐章记录/第021章.md)
+Output: [`正文/第022章_他没回来.md`](demo/长篇/让你管账号，你高燃混剪炸全网/正文/第022章_他没回来.md) · [`大纲/细纲_第022章.md`](demo/长篇/让你管账号，你高燃混剪炸全网/大纲/细纲_第022章.md) · [`设定/角色/韩树生.md`](demo/长篇/让你管账号，你高燃混剪炸全网/设定/角色/韩树生.md) · [`追踪/逐章记录/第022章.md`](demo/长篇/让你管账号，你高燃混剪炸全网/追踪/逐章记录/第022章.md)
 
 ### Long-form deconstruction: scores backed by concrete reasons
 
