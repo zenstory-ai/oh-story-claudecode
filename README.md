@@ -39,8 +39,8 @@ https://github.com/user-attachments/assets/8f9cc11b-1fb8-4cc5-a084-e0deb05ec791
 Oh Story 覆盖长篇与短篇网文全流程：**扫榜选材 → 拆解爆款 → 搭大纲写正文 → 去AI味 → 生成封面图**。它以 14 个 skill 的形式装进你正在用的编程 Agent，直接复用该工具的模型，无需显卡，也不用单独配模型。
 
 - **用文件系统当记忆** — 设定、大纲、正文、追踪分目录保存，追踪数据统一记在 `追踪/_tracking-state.json` 里，自动生成状态卡、伏笔清单、角色状态与「作者真相 / 读者已知」双时间线；压缩上下文或换新会话后照样从文件接着写。
-- **7 个专职角色与读写守卫** — 大纲、正文、一致性检查、人设、考据、书稿检索、拆书抽取各司其职；长篇缺细纲或追踪状态异常时先拦下，上一章追踪未入账等软条件会写前提醒，写完自动扫半截断章、大纲词漏入正文与常见 AI 腔（各 skill 按需加载参考资料，详见[架构与目录说明](docs/architecture.md)、[知识库清单](docs/knowledge-base.md)）。
-- **适配 7 款编程 Agent** — Claude Code · Codex CLI · Google Antigravity · OpenCode · ZCode · OpenClaw · Reasonix；支持子代理与 hooks 的工具由 `/story-setup` 自动部署，其他能读项目文件的通用 Agent 环境也能按 skill 流程直接用。
+- **7 个专职角色与读写守卫** — 大纲、正文、一致性检查、人设、考据、书稿检索、拆书抽取各司其职；内置 **36 份五段题材包**（22 长篇 + 14 短篇）按排纲/写正文分节读取，长短篇拆文成果自动带入排纲与正文写作；长篇缺细纲（支持单章与区间细纲）或追踪状态异常时先拦下，上一章未入账等软条件写前提醒，写完自动扫半截断章、大纲词漏入正文与常见 AI 腔（详见[架构与目录说明](docs/architecture.md)、[知识库清单](docs/knowledge-base.md)）。
+- **零依赖 Node.js 18+ 运行时，适配 7 款编程 Agent** — Claude Code · Codex CLI · Google Antigravity · OpenCode · ZCode · OpenClaw · Reasonix；核心检查与五端 hooks 统一基于零依赖 Node.js 18+（Python 3 仅长篇拆文可选人物关系图需要），支持子代理与 hooks 的工具由 `/story-setup` 自动部署，其他能读项目文件的通用 Agent 环境也能按 skill 流程直接用。
 - **面向主流长短篇平台** — 长篇覆盖起点中文网、番茄小说、晋江文学城、七猫小说、刺猬猫；短篇覆盖知乎盐言故事、番茄短篇、七猫短篇、黑岩、点众。
 
 > **套路 = 确定性的情绪满足**
@@ -106,7 +106,7 @@ npx skills add zenstory-ai/oh-story-claudecode -y -g
 追踪文件   tracking_commit.js check    上下文.md / 伏笔.md / 角色状态/ / 时间线/ / 逐章记录/ 全部由 state 重生成，逐字一致
 ```
 
-细纲通过校验后，`narrative-writer` 分两段写完正文，核对设定与伏笔、按需去味润色，再跑完收尾检查。提交后，所有追踪文件都从 `_tracking-state.json` 自动重生成，不用手动维护；对照写前状态卡，本章实际回写了这些变化（节选）：
+细纲通过校验后，`narrative-writer` 整章一次写完正文，核对设定与伏笔、按需去味润色，再跑完收尾检查。提交后，所有追踪文件都从 `_tracking-state.json` 自动重生成，不用手动维护；对照写前状态卡，本章实际回写了这些变化（节选）：
 
 ```diff
  ## 当前位置
@@ -162,10 +162,9 @@ npx skills add zenstory-ai/oh-story-claudecode -y -g
 
 ### 去 AI 味：先跑句式扫描，再按语境改稿
 
-`/story-deslop` 先用本地脚本扫描高频 AI 句式，标出行号、片段与改写方向。扫描一段人工构造的 AI 腔反例，共命中 8 处（3 处需复核 / 5 处建议）：
+`/story-deslop` 先用本地脚本扫描高频 AI 句式，标出行号、片段与改写方向。扫描一段人工构造的 AI 腔反例，共命中 7 处（2 处需复核 / 5 处建议）：
 
 ```text
-改前.md:7:20     [review_required] em-dash             (么叫做命运的安排——不是巧合，而是一)
 改前.md:23:6     [review_required] trailer-ending      (才刚刚开始)
 改前.md:25:1     [review_required] trailer-ending      (没人知道)
 改前.md:7:22     [advisory]        not-is-comparison   (不是巧合，而是一种冥冥之中的注定)
@@ -179,7 +178,7 @@ npx skills add zenstory-ai/oh-story-claudecode -y -g
 
 ### 本地工作台与封面生成
 
-运行 `/story dashboard`（Codex 用 `$story dashboard`）打开本地网页工作台，浏览拆文库与书稿目录，支持搜索、Markdown 预览、编辑保存与浅色/深色主题。服务仅监听 `127.0.0.1`，书稿不上传。
+运行 `/story dashboard`（Codex 用 `$story dashboard`）打开本地网页工作台，浏览拆文库与书稿目录，支持搜索、Markdown 预览、冲突保护编辑保存、刷新恢复阅读位置、按章一键跳转正文或细纲（兼容区间细纲）、拖动调整双栏分隔线与浅色/深色主题。服务仅监听 `127.0.0.1`，书稿不上传。
 
 | 工作台 | `/story-cover` 生成的封面 |
 |---|---|
@@ -263,8 +262,8 @@ flowchart LR
 |:------|:-----|:-----|
 | `story-setup` | `/story-setup` `$story-setup` `/准备写书` | 环境部署 · 适配 Claude/Antigravity/OpenCode/Codex/ZCode/OpenClaw/Reasonix 与通用环境（保留已有配置） |
 | `story` | `/story` `$story` `/story dashboard` | 工具箱入口 · 按一句话需求转交对应 skill、记录写作习惯、打开本地工作台 |
-| `story-long-write` | `/story-long-write` `/写长篇` | 长篇写作 · 大纲搭建、人物设定、正文写作、作者习惯管理 |
-| `story-short-write` | `/story-short-write` `/写短篇` | 短篇写作 · 情绪设计、反转构思、精修出稿、作者习惯管理 |
+| `story-long-write` | `/story-long-write` `/写长篇` | 长篇写作 · 22 份题材包按阶段分读、大纲细纲、对标自动召回、正文写作与作者习惯管理 |
+| `story-short-write` | `/story-short-write` `/写短篇` | 短篇写作 · 14 份题材包按阶段分读、情绪反转构思、对标自动召回、精修出稿与作者习惯管理 |
 | `story-deslop` | `/story-deslop` `/去AI味` | 去AI味 · 扫描高频 AI 句式并结合语境改稿 |
 
 **按需选用的进阶工具**：拆对标书、扫榜、导入旧稿、多视角审稿、发布资料、生成封面。
@@ -273,11 +272,11 @@ flowchart LR
 |:------|:-----|:-----|
 | `story-long-analyze` | `/story-long-analyze` `/长篇拆文` | 长篇拆文 · 黄金三章、爽点设计、节奏分析 |
 | `story-long-scan` | `/story-long-scan` `/长篇扫榜` | 长篇扫榜 · 起点/番茄/晋江/七猫/刺猬猫榜单趋势 |
-| `story-short-analyze` | `/story-short-analyze` `/短篇拆文` | 短篇拆文 · 故事核、结构、情感线、反转、写作手法与共鸣点 |
+| `story-short-analyze` | `/story-short-analyze` `/短篇拆文` | 短篇拆文 · 故事核、结构、情感线、反转、实测文风指标与写作手法 |
 | `story-short-scan` | `/story-short-scan` `/短篇扫榜` | 短篇扫榜 · 知乎盐言/番茄/七猫/黑岩/点众等短篇热门选题 |
-| `story-import` | `/story-import` `/导入小说` | 逆向导入 · 把已有书稿整理为可续写的标准目录 |
-| `story-review` | `/story-review` `/审查` | 多视角审稿 · full / lean / solo 三档模式 + 番茄/起点/知乎评分标准 |
-| `story-publish` | `/story-publish` | 发布准备 · 根据设定和大纲整理书名、简介与标签（当前适配番茄） |
+| `story-import` | `/story-import` | 逆向导入 · 把已有书稿整理为可续写的标准目录 |
+| `story-review` | `/story-review` `/审查` | 多视角审稿 · full / lean / solo 三档模式 + 番茄/七猫/起点/女频专项/知乎盐言/商业短篇评分标准 |
+| `story-publish` | `/story-publish` `/发布资料` | 发布准备 · 根据设定和大纲整理书名、简介与标签（当前适配番茄） |
 | `story-cover` | `/story-cover` `/封面` | 封面生成 · 输出封面提示词或调用 GPT-Image-2.6 出图（Codex 内置额度 / API） |
 | `browser-cdp` | `/browser-cdp` | 浏览器操控 · 复用本机浏览器登录态抓取榜单数据 |
 

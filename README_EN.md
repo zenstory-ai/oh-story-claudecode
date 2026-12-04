@@ -1,4 +1,4 @@
-<!-- Last synced with README.md: 2026-11-28 -->
+<!-- Last synced with README.md: 2026-12-04 -->
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/zenstory-ai/zenstory/main/apps/web/public/brand/zenstory-ai-mark.svg" alt="" width="76" height="76">
@@ -30,7 +30,7 @@
 </p>
 
 <p align="center">
-  <a href="https://t.me/ohstoryclaudecode"><img alt="Telegram 交流群" src="https://img.shields.io/badge/Telegram%20%E4%BA%A4%E6%B5%81%E7%BE%A4-26A5E4?style=for-the-badge&logo=telegram&logoColor=white"></a>
+  <a href="https://t.me/ohstoryclaudecode"><img alt="Telegram Group" src="https://img.shields.io/badge/Telegram%20Group-26A5E4?style=for-the-badge&logo=telegram&logoColor=white"></a>
   <a href="https://github.com/zenstory-ai/oh-story-claudecode/discussions"><img alt="GitHub Discussions" src="https://img.shields.io/badge/GitHub%20Discussions-181717?style=for-the-badge&logo=github&logoColor=white"></a>
 </p>
 
@@ -41,8 +41,8 @@ https://github.com/user-attachments/assets/8f9cc11b-1fb8-4cc5-a084-e0deb05ec791
 Oh Story covers the full web-fiction workflow for both serials and short stories: **chart scanning → bestseller deconstruction → outlining and drafting → de-AI editing → cover art**. It installs as 14 skills inside the coding agent you already use and runs on that agent's model—no GPU and no separate model setup required.
 
 - **Files as memory** — settings, outlines, chapters, and continuity tracking live in separate directories, with `追踪/_tracking-state.json` as the single source of truth that generates the continuity card, foreshadowing ledger, character snapshots, and author-truth / reader-known timelines; after context compaction or a new session, writing picks right back up from disk.
-- **7 specialist roles and read/write gates** — dedicated subagents handle outlining, drafting, continuity checks, character design, research, manuscript search, and chapter extraction; long-form gates hard-block drafting when a chapter outline or tracking state is missing/corrupt while flagging uncommitted prior chapters as soft pre-write advisories, and post-write checks catch cut-off endings, leaked outline jargon, and stock AI phrasing (references load on demand; see [Architecture & project layout](docs/architecture_EN.md) and [Knowledge base](docs/knowledge-base_EN.md)).
-- **Built for 7 coding agents** — Claude Code · Codex CLI · Google Antigravity · OpenCode · ZCode · OpenClaw · Reasonix; `/story-setup` deploys native subagents and hooks where supported, while any file-capable Web AI or agent environment can run the skills directly.
+- **7 specialist roles and read/write gates** — dedicated subagents handle outlining, drafting, continuity checks, character design, research, manuscript search, and chapter extraction; **36 five-part genre packs** (22 long-form + 14 short-form) load by writing stage, and benchmark deconstruction outputs auto-recall into outlining and drafting; long-form gates hard-block drafting when a chapter outline (single-chapter or range) or tracking state is missing/corrupt while flagging uncommitted prior chapters as soft pre-write advisories, and post-write checks catch cut-off endings, leaked outline jargon, and stock AI phrasing (see [Architecture & project layout](docs/architecture_EN.md) and [Knowledge base](docs/knowledge-base_EN.md)).
+- **Zero-dependency Node.js 18+ runtime across 7 coding agents** — Claude Code · Codex CLI · Google Antigravity · OpenCode · ZCode · OpenClaw · Reasonix; core checks and five-agent hooks run on zero-dependency Node.js 18+ (Python 3 is optional, needed only for long-form character relation PNG charts); `/story-setup` deploys native subagents and hooks where supported, while any file-capable Web AI or agent environment can run the skills directly.
 - **Built for major Chinese fiction platforms** — Qidian (起点中文网), Fanqie (番茄小说), Jinjiang (晋江文学城), Qimao (七猫小说), and Ciweimao (刺猬猫) for serials; Zhihu Yanyan (知乎盐言故事), Fanqie Short-form, Qimao Short-form, Heiyan, and Dianzhong for short stories.
 
 > **Trope = reliable emotional payoff**
@@ -111,7 +111,7 @@ Tracking commit storyctl.js chapter commit  tracking_committed=true · state_rev
 Derived views   tracking_commit.js check    上下文.md / 伏笔.md / 角色状态/ / 时间线/ / 逐章记录/ all re-rendered from state, byte-identical
 ```
 
-Once the chapter outline passes validation, `narrative-writer` drafts the chapter in two parts, checks settings and foreshadowing, polishes AI phrasing if needed, and runs the closing checks. After commit, every tracking file is automatically re-rendered from `_tracking-state.json`; compared with the card above, here is what chapter 21 wrote back (excerpt):
+Once the chapter outline passes validation, `narrative-writer` drafts the full chapter in one pass, checks settings and foreshadowing, polishes AI phrasing if needed, and runs the closing checks. After commit, every tracking file is automatically re-rendered from `_tracking-state.json`; compared with the card above, here is what chapter 21 wrote back (excerpt):
 
 ```diff
  ## Current position
@@ -169,10 +169,9 @@ When planning a new short story, `/story-short-write` draws directly from this r
 
 ### De-AI editing: lint known patterns, then rewrite in context
 
-`/story-deslop` runs a local prose linter that matches stock AI sentence patterns, reporting line numbers, spans, and rewrite directions. Scanning a hand-built AI-flavored passage catches 8 hits (3 review_required / 5 advisory):
+`/story-deslop` runs a local prose linter that matches stock AI sentence patterns, reporting line numbers, spans, and rewrite directions. Scanning a hand-built AI-flavored passage catches 7 hits (2 review_required / 5 advisory):
 
 ```text
-改前.md:7:20     [review_required] em-dash             (么叫做命运的安排——不是巧合，而是一)
 改前.md:23:6     [review_required] trailer-ending      (才刚刚开始)
 改前.md:25:1     [review_required] trailer-ending      (没人知道)
 改前.md:7:22     [advisory]        not-is-comparison   (不是巧合，而是一种冥冥之中的注定)
@@ -186,7 +185,7 @@ Running the exact same scan on the corresponding scene in chapter 21 returns **z
 
 ### Local workbench and cover generation
 
-Run `/story dashboard` (`$story dashboard` in Codex) to open the local web workbench for browsing deconstruction libraries and book directories, complete with search, Markdown preview, conflict-safe editing, and light/dark themes. It binds only to `127.0.0.1` and never uploads your manuscript.
+Run `/story dashboard` (`$story dashboard` in Codex) to open the local web workbench for browsing deconstruction libraries and book directories, complete with search, Markdown preview, conflict-safe editing, reading-position restore on reload, one-click next chapter/outline navigation (including range outlines), a resizable dual-pane divider, and light/dark themes. It binds only to `127.0.0.1` and never uploads your manuscript.
 
 | Workbench | Cover from `/story-cover` |
 |---|---|
@@ -270,8 +269,8 @@ flowchart LR
 |:------|:--------|:------------|
 | `story-setup` | `/story-setup` `$story-setup` | Environment setup — configures Claude/Antigravity/OpenCode/Codex/ZCode/OpenClaw/Reasonix or generic projects (merges safely with existing config) |
 | `story` | `/story` `$story` `/story dashboard` | Toolbox router — dispatches plain-language requests, manages writing preferences, and opens the local workbench |
-| `story-long-write` | `/story-long-write` | Long-form writing — outlining, character design, chapter drafting, and author-preference management |
-| `story-short-write` | `/story-short-write` | Short-form writing — emotional arcs, twist design, polished drafting, and author-preference management |
+| `story-long-write` | `/story-long-write` | Long-form writing — 22 stage-sliced genre packs, outlining, benchmark auto-recall, chapter drafting, and author-preference management |
+| `story-short-write` | `/story-short-write` | Short-form writing — 14 stage-sliced genre packs, emotional arcs & twists, benchmark auto-recall, polished drafting, and author-preference management |
 | `story-deslop` | `/story-deslop` | De-AI editing — lints stock AI patterns and rewrites passages in context |
 
 **Optional specialist tools**: deconstruct benchmark books, scan platform charts, import old drafts, run multi-angle reviews, prep book-launch metadata, or generate covers.
@@ -280,10 +279,10 @@ flowchart LR
 |:------|:--------|:------------|
 | `story-long-analyze` | `/story-long-analyze` | Long-form deconstruction — Golden Three Chapters, payoff cadence, and pacing analysis |
 | `story-long-scan` | `/story-long-scan` | Long-form chart scan — market trends across Qidian, Fanqie, Jinjiang, Qimao, and Ciweimao |
-| `story-short-analyze` | `/story-short-analyze` | Short-form deconstruction — story core, structure, emotional curve, twists, craft, and reader resonance |
+| `story-short-analyze` | `/story-short-analyze` | Short-form deconstruction — story core, structure, emotional curve, twists, measured voice metrics, and craft techniques |
 | `story-short-scan` | `/story-short-scan` | Short-form chart scan — trending topics across Zhihu Yanyan, Fanqie, Qimao, Heiyan, and Dianzhong |
 | `story-import` | `/story-import` | Manuscript import — reverse-parses existing chapters into a continuable project directory |
-| `story-review` | `/story-review` | Multi-angle review — full / lean / solo modes with Fanqie, Qidian, and Zhihu rubrics |
+| `story-review` | `/story-review` | Multi-angle review — full / lean / solo modes with Fanqie/Qimao, Qidian, female-fiction, Zhihu Yanyan, and commercial-short rubrics |
 | `story-publish` | `/story-publish` | Launch prep — turns settings and outlines into platform submission copy (title, synopsis, tags; Fanqie supported) |
 | `story-cover` | `/story-cover` | Cover generation — builds cover prompts or generates images via GPT-Image-2.6 (Codex quota / API) |
 | `browser-cdp` | `/browser-cdp` | Browser automation — scrapes chart data over CDP while reusing your logged-in browser session |
