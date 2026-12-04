@@ -43,6 +43,7 @@ const state = {
   searchTimer: null,
   // 记住作者手动展开/收起过的目录，重绘文件树时不要把人正在翻的章节文件夹关掉
   expandedDirs: new Set(),
+  revealTreePath: null,
   collapsedDirs: new Set(),
 };
 
@@ -70,6 +71,7 @@ const elements = {
   lineNumbersGutter: document.querySelector("#lineNumbersGutter"),
   lineNumbersButton: document.querySelector("#lineNumbersButton"),
   editorTitle: document.querySelector("#editorTitle"),
+  nextChapter: document.querySelector("#nextChapter"),
   breadcrumbs: document.querySelector("#breadcrumbs"),
   dirtyStatus: document.querySelector("#dirtyStatus"),
   documentMeta: document.querySelector("#documentMeta"),
@@ -374,6 +376,34 @@ function syncActiveRow() {
   });
 }
 
+function revealCurrentRow() {
+  const path = state.revealTreePath;
+  if (!path || state.activeFile?.path !== path || !elements.treePanel.clientHeight) return;
+  const row = elements.fileTree.querySelector('.file-row[data-active="true"]');
+  if (row && row.getClientRects().length) {
+    row.scrollIntoView({ block: "nearest", inline: "nearest" });
+    state.revealTreePath = null;
+    return;
+  }
+  // 筛选中或文稿属于另一个标签页时先不定位，切回来再接着做。
+  if (state.filter.trim() || deduceViewForPath(path) !== state.activeView) return;
+  // 首次加载和刷新都从第一页开始，只给通往当前文稿的目录补页。
+  const containsPath = (node) => node.type === "directory" &&
+    (node.path === "." || path.startsWith(`${node.path}/`));
+  let parent = state.workspace?.[state.activeView].find(containsPath);
+  while (parent?.loaded && !parent.loading && !parent.loadError) {
+    const child = parent.children.find((entry) => entry.path === path || containsPath(entry));
+    if (!child || child.path === path) {
+      // 已加载到这一行却不可见，或整个目录翻完也没有这份文稿：放弃定位。
+      if (child || !parent.nextCursor) state.revealTreePath = null;
+      else loadDirectory(parent, { append: true });
+      return;
+    }
+    parent = child;
+  }
+  if (!parent) state.revealTreePath = null;
+}
+
 function searchTruncationMessage() {
   const status = state.searchTruncation;
   if (!status) return "";
@@ -462,6 +492,7 @@ function renderTree() {
     list.append(status);
   }
   elements.fileTree.append(list);
+  if (state.revealTreePath) window.requestAnimationFrame(revealCurrentRow);
 }
 
 function truncationMessage(scanErrors = []) {
@@ -511,9 +542,15 @@ async function loadWorkspace({ announce = false } = {}) {
   setConnection("", "连接中");
   try {
     state.workspace = await requestJson("/api/workspace");
+    chapterDirectoryCache.clear();
+    if (state.activeFile) void updateNextChapter();
     state.searchResults = [];
     state.searchTruncation = null;
     state.searching = Boolean(state.filter.trim());
+    if (state.activeFile) {
+      expandParentDirs(state.activeFile.path);
+      state.revealTreePath = state.activeFile.path;
+    }
     renderWorkspace();
     if (!state.restored) await restoreViewState();
     if (state.filter.trim()) scheduleSearch();
@@ -707,6 +744,44 @@ function syncViewState() {
   window.history.replaceState(null, "", url);
 }
 
+function readingPane() {
+  return state.mode === "preview" ? elements.previewPane : elements.editorInput;
+}
+
+function saveReadingPosition() {
+  if (!state.restored || !state.activeFile) return;
+  const pane = readingPane();
+  if (!pane.clientHeight) return;
+  const position = { file: state.activeFile.path, mode: state.mode, top: pane.scrollTop };
+  if (state.mode === "edit") {
+    position.start = pane.selectionStart;
+    position.end = pane.selectionEnd;
+  }
+  try { sessionStorage.setItem(viewStateKey(), JSON.stringify(position)); } catch {}
+}
+
+window.addEventListener("pagehide", saveReadingPosition);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") saveReadingPosition();
+});
+
+function restoreReadingPosition() {
+  let position;
+  try { position = JSON.parse(sessionStorage.getItem(viewStateKey())); } catch {}
+  const file = state.activeFile;
+  if (!file || position?.file !== file.path || position.mode !== state.mode) return;
+  const pane = readingPane();
+  // 等本次打开文稿的聚焦和行号布局完成，再恢复阅读位置。
+  window.requestAnimationFrame(() => {
+    if (state.activeFile !== file || readingPane() !== pane) return;
+    if (state.mode === "edit" && Number.isInteger(position.start) && Number.isInteger(position.end)) {
+      pane.setSelectionRange(position.start, position.end);
+      updateCursorPosition();
+    }
+    if (Number.isFinite(position.top)) pane.scrollTop = position.top;
+  });
+}
+
 async function restoreViewState() {
   let saved = {};
   try {
@@ -727,13 +802,84 @@ async function restoreViewState() {
   if (typeof file === "string" && file) await openFile(file, { force: true });
   setActiveView(view);
   state.restored = true;
+  restoreReadingPosition();
   syncViewState();
+}
+
+// 章号从文件名读取。区间细纲读到末章后，再跳到下一个已有的细纲。
+function chapterNumbers(directory, name) {
+  const match = directory.endsWith("/正文") || directory === "正文"
+    ? /^第(\d+)章.*\.(?:md|txt)$/i.exec(name)
+    : directory.endsWith("/大纲") || directory === "大纲"
+      ? /^细纲_第(\d+)(?:[-–—~～至到]第?(\d+))?章.*\.(?:md|txt)$/i.exec(name)
+      : null;
+  if (!match) return null;
+  const start = Number(match[1]);
+  const end = Number(match[2] || match[1]);
+  return Number.isSafeInteger(end) && end >= start ? { start, end } : null;
+}
+
+const chapterDirectoryCache = new Map();
+
+async function readChapterDirectory(directory) {
+  const chapters = [];
+  const params = new URLSearchParams({ path: directory });
+  do {
+    const page = await requestJson(`/api/tree?${params}`);
+    for (const entry of page.entries) {
+      const numbers = entry.editable && chapterNumbers(directory, entry.name);
+      if (numbers) chapters.push({ ...numbers, path: entry.path, name: entry.name });
+    }
+    if (!page.nextCursor) break;
+    params.set("cursor", page.nextCursor);
+  } while (true);
+  return chapters.sort((a, b) => a.start - b.start || a.end - b.end || a.name.localeCompare(b.name));
+}
+
+async function updateNextChapter() {
+  const file = state.activeFile;
+  const link = elements.nextChapter;
+  link.hidden = true;
+  if (!file) return;
+  const directory = file.path.slice(0, file.path.lastIndexOf("/"));
+  const current = chapterNumbers(directory, file.name);
+  if (!current) return;
+  let pending = chapterDirectoryCache.get(directory);
+  if (!pending) {
+    pending = readChapterDirectory(directory);
+    chapterDirectoryCache.set(directory, pending);
+  }
+  let chapters;
+  try {
+    chapters = await pending;
+  } catch {
+    if (chapterDirectoryCache.get(directory) === pending) chapterDirectoryCache.delete(directory);
+    return;
+  }
+  if (state.activeFile !== file || chapterDirectoryCache.get(directory) !== pending) return;
+  const following = current.end + 1;
+  const next = chapters.find((chapter) => chapter.start <= following && chapter.end >= following) ||
+    chapters.find((chapter) => chapter.start > current.end);
+  if (!next) {
+    // 读到最后一章时不留缓存，下次打开能看到期间新写的章节。
+    chapterDirectoryCache.delete(directory);
+    return;
+  }
+  const params = new URLSearchParams({ file: next.path, mode: state.mode });
+  link.href = `?${params}`;
+  link.dataset.path = next.path;
+  link.textContent = file.name.startsWith("细纲_") ? "下一章细纲" : "下一章正文";
+  link.title = next.name;
+  link.hidden = false;
 }
 
 function expandParentDirs(filePath) {
   if (!filePath) return;
   const parts = filePath.split("/");
   let current = "";
+  // 工作区根本身是项目时，首层节点路径是 "."。
+  state.expandedDirs.add(".");
+  state.collapsedDirs.delete(".");
   for (let i = 0; i < parts.length - 1; i++) {
     current = current ? `${current}/${parts[i]}` : parts[i];
     state.expandedDirs.add(current);
@@ -753,7 +899,7 @@ function deduceViewForPath(filePath) {
   return state.activeView;
 }
 
-async function openFile(path, { force = false } = {}) {
+async function openFile(path, { force = false, selection } = {}) {
   if (state.loadingFile || state.deleting || (!force && !confirmDiscard())) return;
   state.loadingFile = true;
   syncActionAvailability();
@@ -763,23 +909,35 @@ async function openFile(path, { force = false } = {}) {
     const normalized = normalizeEol(file.content);
     file.eol = detectEol(file.content);
     file.content = normalized;
+    const sameFile = state.activeFile?.path === file.path;
+    const { selectionStart, selectionEnd } = selection || elements.editorInput;
     state.activeFile = file;
+    void updateNextChapter();
     state.originalContent = normalized;
     elements.editorInput.value = normalized;
+    if (sameFile) {
+      elements.editorInput.setSelectionRange(selectionStart, selectionEnd);
+    } else {
+      elements.editorInput.setSelectionRange(0, 0);
+      // 两个阅读面板都要在下次显示时回到新文稿开头。
+      delete elements.editorInput.dataset.documentPath;
+      delete elements.previewPane.dataset.documentPath;
+    }
     elements.editorTitle.textContent = file.name;
     if (elements.encodingLabel) {
       elements.encodingLabel.textContent = formatEolLabel(file.eol);
     }
     renderBreadcrumbs(file.path);
     setDirty(false);
+    state.revealTreePath = file.path;
     expandParentDirs(file.path);
     setActiveView(deduceViewForPath(file.path));
-    setMode(state.mode);
     updateDocumentMeta();
     updateCursorPosition();
     elements.editorEmpty.hidden = true;
     elements.editorWorkspace.hidden = false;
     document.body.classList.add("document-open");
+    setMode(state.mode);
     syncActiveRow();
     syncViewState();
     scheduleLineNumbers();
@@ -934,6 +1092,9 @@ function markdownToSafeHtml(markdown) {
 
 function setMode(mode) {
   state.mode = mode;
+  if (!elements.nextChapter.hidden) {
+    elements.nextChapter.href = `?${new URLSearchParams({ file: elements.nextChapter.dataset.path, mode: state.mode })}`;
+  }
   elements.modeButtons.forEach((button) => {
     button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
   });
@@ -944,6 +1105,12 @@ function setMode(mode) {
     elements.previewPane.innerHTML = markdownToSafeHtml(elements.editorInput.value);
   } else {
     window.requestAnimationFrame(() => elements.editorInput.focus());
+  }
+  const pane = previewing ? elements.previewPane : elements.editorInput;
+  if (state.activeFile && pane.dataset.documentPath !== state.activeFile.path) {
+    pane.dataset.documentPath = state.activeFile.path;
+    pane.scrollTop = 0;
+    pane.scrollLeft = 0;
   }
   scheduleLineNumbers();
   syncViewState();
@@ -982,6 +1149,9 @@ async function saveFile() {
     }
     setDirty(true);
     if (error instanceof ApiError && error.status === 409) {
+      // 对话框关闭把焦点还给编辑区时，浏览器会把光标重置到开头，先记下来。
+      const { selectionStart, selectionEnd } = elements.editorInput;
+      conflictSelection = { selectionStart, selectionEnd };
       elements.conflictDialog.showModal();
     } else {
       showToast(error.message, "error");
@@ -1140,8 +1310,18 @@ elements.themeButton.addEventListener("click", () => {
 
 systemDark.addEventListener("change", applyTheme);
 elements.mobileBackButton.addEventListener("click", () => {
+  saveReadingPosition();
   document.body.classList.remove("document-open");
-  window.requestAnimationFrame(() => elements.treeSearch.focus());
+  state.revealTreePath = state.activeFile?.path;
+  window.requestAnimationFrame(() => {
+    elements.treeSearch.focus({ preventScroll: true });
+    revealCurrentRow();
+  });
+});
+elements.nextChapter.addEventListener("click", (event) => {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  if (!state.saving) void openFile(elements.nextChapter.dataset.path);
 });
 elements.saveButton.addEventListener("click", saveFile);
 elements.deleteButton.addEventListener("click", deleteFile);
@@ -1172,9 +1352,10 @@ elements.modeButtons.forEach((button) => {
   button.addEventListener("click", () => setMode(button.dataset.mode));
 });
 
+let conflictSelection;
 elements.conflictDialog.addEventListener("close", () => {
   if (elements.conflictDialog.returnValue === "reload" && state.activeFile) {
-    openFile(state.activeFile.path, { force: true });
+    openFile(state.activeFile.path, { force: true, selection: conflictSelection });
   }
 });
 
@@ -1199,3 +1380,60 @@ window.addEventListener("beforeunload", (event) => {
 });
 
 loadWorkspace();
+
+window.addEventListener("load", () => {
+  const desk = document.querySelector(".desk");
+  const shell = document.querySelector(".app-shell");
+  const divider = document.querySelector("#paneDivider");
+  const panel = document.querySelector("#archivePanel");
+  const key = "oh-story.directory-width-ratio";
+  let ratio;
+  try { ratio = Number(localStorage.getItem(key)); } catch {}
+  if (ratio > 0 && ratio < 1) shell.style.setProperty("--directory-width", ratio * 100 + "%");
+
+  function updateValue() {
+    const width = desk.clientWidth;
+    if (width <= 0 || !divider.offsetWidth) return;
+    divider.setAttribute("aria-valuemin", Math.round(18000 / width));
+    divider.setAttribute("aria-valuemax", Math.round(100 * (width - 330) / width));
+    divider.setAttribute("aria-valuenow", Math.round(100 * panel.offsetWidth / width));
+  }
+
+  function resize(pixels) {
+    const width = desk.clientWidth;
+    ratio = Math.max(180, Math.min(width - 330, pixels)) / width;
+    shell.style.setProperty("--directory-width", ratio * 100 + "%");
+    updateValue();
+  }
+
+  function persist() {
+    try { localStorage.setItem(key, String(ratio)); } catch {}
+  }
+
+  let grabOffset = 0;
+  divider.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    grabOffset = event.clientX - divider.getBoundingClientRect().left;
+    divider.setPointerCapture(event.pointerId);
+    divider.dataset.dragging = "";
+  });
+  divider.addEventListener("pointermove", (event) => {
+    if (divider.hasPointerCapture(event.pointerId)) {
+      resize(event.clientX - desk.getBoundingClientRect().left - grabOffset);
+    }
+  });
+  divider.addEventListener("lostpointercapture", () => {
+    delete divider.dataset.dragging;
+    if (ratio > 0) persist();
+  });
+  divider.addEventListener("keydown", (event) => {
+    const step = event.shiftKey ? 64 : 16;
+    const widths = { ArrowLeft: panel.offsetWidth - step, ArrowRight: panel.offsetWidth + step,
+      Home: 180, End: desk.clientWidth - 330 };
+    if (!Object.hasOwn(widths, event.key)) return;
+    event.preventDefault();
+    resize(widths[event.key]);
+    persist();
+  });
+  new ResizeObserver(updateValue).observe(desk);
+});

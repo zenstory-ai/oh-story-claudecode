@@ -1,4 +1,4 @@
-import { rm, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 
@@ -179,4 +179,73 @@ test("@mobile 行号随中文长段、空行和滚动对齐，预览保留源文
   await expect(page.locator("#previewPane pre")).toHaveText("示例");
   await page.screenshot({ path: testInfo.outputPath("preview-line-numbers.png") });
   expect(errors).toEqual([]);
+});
+
+test("@mobile 切换长文时预览、编辑和光标都回到新文稿开头", async ({ page, request }) => {
+  const { workspace } = await (await request.get("/api/workspace")).json();
+  const body = "正文段落。\n\n".repeat(150);
+  await Promise.all([fileA, fileB].map((file) => writeFile(resolve(workspace.path, file), "# " + file + "\n\n" + body)));
+  await page.goto(documentUrl(fileA));
+  const input = page.locator("#editorInput");
+  const preview = page.locator("#previewPane");
+  await expect(input).toBeVisible();
+  await input.evaluate((el) => {
+    el.setSelectionRange(el.value.length, el.value.length);
+    el.scrollTop = el.scrollHeight;
+  });
+  const editTop = await input.evaluate((el) => el.scrollTop);
+  expect(editTop).toBeGreaterThan(0);
+  await page.reload();
+  await expect.poll(() => input.evaluate((el) => el.scrollTop)).toBe(editTop);
+  await page.getByRole("button", { name: "预览", exact: true }).click();
+  await preview.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  const previewTop = await preview.evaluate((el) => el.scrollTop);
+  expect(previewTop).toBeGreaterThan(0);
+  await page.reload();
+  await expect.poll(() => preview.evaluate((el) => el.scrollTop)).toBe(previewTop);
+  if (await page.locator("#mobileBackButton").isVisible()) await page.locator("#mobileBackButton").click();
+  await page.locator(`.file-row[data-path='${fileB}']`).click();
+  await expect(preview).toContainText(fileB);
+  expect(await preview.evaluate((el) => el.scrollTop)).toBe(0);
+  await page.locator('[data-mode="edit"]').click();
+  await expect(input).toBeFocused();
+  expect(await input.evaluate((el) => [el.scrollTop, el.selectionStart])).toEqual([0, 0]);
+});
+
+test("@mobile 刷新后为当前文稿补载目录分页并滚到选中行", async ({ page, request }) => {
+  const { workspace, projects } = await (await request.get("/api/workspace")).json();
+  const volume = resolve(workspace.path, projects[0].path, "分页定位卷");
+  const target = `${projects[0].path}/分页定位卷/第00205章.md`;
+  try {
+    await mkdir(volume, { recursive: true });
+    await Promise.all(Array.from({ length: 205 }, (_, index) =>
+      writeFile(resolve(volume, `第${String(index + 1).padStart(5, "0")}章.md`), "凑数")));
+    await page.goto(documentUrl(target));
+    await expect(page.locator("#editorTitle")).toHaveText("第00205章.md");
+    await page.reload();
+    if (await page.locator("#mobileBackButton").isVisible()) await page.locator("#mobileBackButton").click();
+    await expect(page.locator(`.file-row[data-path='${target}'][data-active="true"]`)).toBeInViewport();
+  } finally {
+    await rm(volume, { recursive: true, force: true });
+  }
+});
+
+test("停在拆文库标签刷新后，切回写作项目仍定位到当前文稿", async ({ page, request }) => {
+  const { workspace, projects } = await (await request.get("/api/workspace")).json();
+  const volume = resolve(workspace.path, projects[0].path, "跨标签定位卷");
+  const target = `${projects[0].path}/跨标签定位卷/第00205章.md`;
+  try {
+    await mkdir(volume, { recursive: true });
+    await Promise.all(Array.from({ length: 205 }, (_, index) =>
+      writeFile(resolve(volume, `第${String(index + 1).padStart(5, "0")}章.md`), "凑数")));
+    await page.goto(documentUrl(target));
+    await expect(page.locator("#editorTitle")).toHaveText("第00205章.md");
+    await page.getByRole("tab", { name: /拆文库/ }).click();
+    await page.reload();
+    await expect(page.locator("#editorTitle")).toHaveText("第00205章.md");
+    await page.getByRole("tab", { name: /写作项目/ }).click();
+    await expect(page.locator(`.file-row[data-path='${target}'][data-active="true"]`)).toBeInViewport();
+  } finally {
+    await rm(volume, { recursive: true, force: true });
+  }
 });

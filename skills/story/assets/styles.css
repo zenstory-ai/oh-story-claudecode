@@ -100,13 +100,15 @@ kbd {
   grid-template-rows: 56px minmax(0, 1fr);
   overflow: hidden;
   background: var(--zs-bg);
+  /* 目录列宽，顶栏和下方双栏共用，拖动分隔条时一起变 */
+  --directory-column: clamp(180px, var(--directory-width, var(--default-directory-width, 320px)), calc(100% - 330px));
 }
 
 /* Top bar */
 .masthead {
   min-width: 0;
   display: grid;
-  grid-template-columns: 320px minmax(240px, 1fr) auto;
+  grid-template-columns: minmax(0, calc(var(--directory-column) + 10px)) minmax(240px, 1fr) auto;
   align-items: center;
   color: var(--zs-ink-700);
   background: var(--zs-bg);
@@ -309,7 +311,7 @@ kbd {
   min-width: 0;
   min-height: 0;
   display: grid;
-  grid-template-columns: 320px minmax(0, 1fr);
+  grid-template-columns: var(--directory-column) 10px minmax(0, 1fr);
   overflow: hidden;
 }
 
@@ -1160,6 +1162,12 @@ kbd {
   white-space: nowrap;
 }
 
+.next-chapter {
+  color: var(--zs-ink-700);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
 .save-controls {
   flex: 0 0 auto;
   gap: 12px;
@@ -1366,12 +1374,12 @@ kbd {
 }
 
 @media (max-width: 1040px) {
-  .masthead {
-    grid-template-columns: 270px minmax(180px, 1fr) auto;
+  .app-shell {
+    --default-directory-width: 270px;
   }
 
-  .desk {
-    grid-template-columns: 270px minmax(0, 1fr);
+  .masthead {
+    grid-template-columns: minmax(0, calc(var(--directory-column) + 10px)) minmax(180px, 1fr) auto;
   }
 
   .workspace-summary {
@@ -1600,4 +1608,26 @@ kbd {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }
+}
+
+.pane-divider {
+  display: grid;
+  place-items: center;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  background: var(--zs-bg);
+}
+.pane-divider::before {
+  content: "";
+  width: 2px;
+  height: 32px;
+  border-radius: 2px;
+  background: var(--zs-line);
+}
+.pane-divider:hover::before, .pane-divider:focus-visible::before,
+.pane-divider[data-dragging]::before { background: currentColor; }
+.desk:has(.pane-divider[data-dragging]) { user-select: none; }
+@media (max-width: 720px) {
+  .pane-divider { display: none; }
 }
