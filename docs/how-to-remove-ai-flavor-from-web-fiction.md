@@ -40,8 +40,10 @@
 本地预检从 `story-deslop` 技能目录执行，文件参数使用绝对路径：
 
 ```bash
-node scripts/check-ai-patterns.js --check --fail-on=review_required <正文文件绝对路径>
+node scripts/check-ai-patterns.js --check --mode=auto --fail-on=review_required <正文文件绝对路径>
 ```
+
+脚本支持 `--mode=auto|long|short` 按长短篇自动分流校准短段、情绪表达与旁白破折号阈值（短篇高密情绪、台词和反差快推另由[短篇去味覆盖表](../skills/story-deslop/references/short-deslop.md)保护，短篇旁白破折号默认只作提醒不硬拦），也支持 `--respect-skip` 配合章首 `<!-- 去味:跳过 -->` 标记；近年校准还补入了长篇闲笔道具摆设过密（`idle-prop-decoration-tic`）、女频套词、短篇塑料反应与自然段落呼吸提醒。
 
 检测器判断不了整篇故事立不立得住。句式规则分 `review_required` 与 `advisory` 两档（严格拦截须传 `--fail-on=review_required`，`--fail-on=blocking` 对纯句式命中返回 exit 0）；表达提示要放回上下文复核。写作流程里的 `review_required` 命中优先保住原意改顺后再复扫；作者明确想留、确实起作用的原句，长篇可通过 `storyctl.js` 的 `--ack <rule-id>:<reason>` 或 `--ack-all <reason>` 附简短理由放行，也可记入书级白名单长期保留。
 

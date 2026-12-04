@@ -1,6 +1,7 @@
 # Agent Note: README 顶部的演示是真实录屏，仓库 demo 跟着视频走
 
 Status: implemented
+Superseded-by: [暂不放 README 顶部视频](2026-12-04-readme-drop-top-demo-video.md)
 
 ## Problem
 

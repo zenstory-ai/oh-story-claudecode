@@ -1,4 +1,4 @@
-<!-- Last synced with README.md: 2026-11-28 -->
+<!-- Last synced with README.md: 2026-12-04 -->
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/zenstory-ai/zenstory/main/apps/web/public/brand/zenstory-ai-mark.svg" alt="" width="76" height="76">
@@ -30,19 +30,17 @@
 </p>
 
 <p align="center">
-  <a href="https://t.me/ohstoryclaudecode"><img alt="Telegram 交流群" src="https://img.shields.io/badge/Telegram%20%E4%BA%A4%E6%B5%81%E7%BE%A4-26A5E4?style=for-the-badge&logo=telegram&logoColor=white"></a>
+  <a href="https://t.me/ohstoryclaudecode"><img alt="Telegram Group" src="https://img.shields.io/badge/Telegram%20Group-26A5E4?style=for-the-badge&logo=telegram&logoColor=white"></a>
   <a href="https://github.com/zenstory-ai/oh-story-claudecode/discussions"><img alt="GitHub Discussions" src="https://img.shields.io/badge/GitHub%20Discussions-181717?style=for-the-badge&logo=github&logoColor=white"></a>
 </p>
-
-https://github.com/user-attachments/assets/8f9cc11b-1fb8-4cc5-a084-e0deb05ec791
 
 ## What it is
 
 Oh Story covers the full web-fiction workflow for both serials and short stories: **chart scanning → bestseller deconstruction → outlining and drafting → de-AI editing → cover art**. It installs as 14 skills inside the coding agent you already use and runs on that agent's model—no GPU and no separate model setup required.
 
 - **Files as memory** — settings, outlines, chapters, and continuity tracking live in separate directories, with `追踪/_tracking-state.json` as the single source of truth that generates the continuity card, foreshadowing ledger, character snapshots, and author-truth / reader-known timelines; after context compaction or a new session, writing picks right back up from disk.
-- **7 specialist roles and read/write gates** — dedicated subagents handle outlining, drafting, continuity checks, character design, research, manuscript search, and chapter extraction; long-form gates hard-block drafting when a chapter outline or tracking state is missing/corrupt while flagging uncommitted prior chapters as soft pre-write advisories, and post-write checks catch cut-off endings, leaked outline jargon, and stock AI phrasing (references load on demand; see [Architecture & project layout](docs/architecture_EN.md) and [Knowledge base](docs/knowledge-base_EN.md)).
-- **Built for 7 coding agents** — Claude Code · Codex CLI · Google Antigravity · OpenCode · ZCode · OpenClaw · Reasonix; `/story-setup` deploys native subagents and hooks where supported, while any file-capable Web AI or agent environment can run the skills directly.
+- **7 specialist roles and read/write gates** — dedicated subagents handle outlining, drafting, continuity checks, character design, research, manuscript search, and chapter extraction; **36 five-part genre packs** (22 long-form + 14 short-form) load by writing stage, and benchmark deconstruction outputs auto-recall into outlining and drafting; long-form gates hard-block drafting when a chapter outline (single-chapter or range) or tracking state is missing/corrupt while flagging uncommitted prior chapters as soft pre-write advisories, and post-write checks catch cut-off endings, leaked outline jargon, and stock AI phrasing (see [Architecture & project layout](docs/architecture_EN.md) and [Knowledge base](docs/knowledge-base_EN.md)).
+- **Zero-dependency Node.js 18+ runtime across 7 coding agents** — Claude Code · Codex CLI · Google Antigravity · OpenCode · ZCode · OpenClaw · Reasonix; core checks and five-agent hooks run on zero-dependency Node.js 18+ (Python 3 is optional, needed only for long-form character relation PNG charts); `/story-setup` deploys native subagents and hooks where supported, while any file-capable Web AI or agent environment can run the skills directly.
 - **Built for major Chinese fiction platforms** — Qidian (起点中文网), Fanqie (番茄小说), Jinjiang (晋江文学城), Qimao (七猫小说), and Ciweimao (刺猬猫) for serials; Zhihu Yanyan (知乎盐言故事), Fanqie Short-form, Qimao Short-form, Heiyan, and Dianzhong for short stories.
 
 > **Trope = reliable emotional payoff**
@@ -73,11 +71,11 @@ Every example below comes from real skill runs (plus one hand-built AI-flavored 
 
 ### The continuity card: staying consistent across hundreds of chapters
 
-Using the author's own serial as an example: `/story-import` turned 20 published chapters into a continuable project, producing this `追踪/上下文.md` continuity card right before chapter 21. Before drafting, only the state needed for the chapter—alongside its chapter outline, relevant world settings, and active character cards—goes to the writer rather than dumping the entire card into the prompt:
+Using the author's own serial as an example: after `/story-import` turned 20 published chapters into a continuable project and chapter 21 was written, here is `追踪/上下文.md` right before chapter 22. Before drafting, only the state needed for the chapter—alongside its chapter outline, relevant world settings, and active character cards—goes to the writer rather than dumping the entire card into the prompt:
 
 ```markdown
 ## Current position
-- Chapter 20 · Volume 1 · Story time: the day after "如愿" passed 100M views
+- Chapter 21 · Volume 1 · Story time: the second night after "如愿" passed 100M views
 
 ## Standing constraints
 - Propaganda payoffs must land through the work's real effect, reach data and bystander reaction —
@@ -86,53 +84,54 @@ Using the author's own serial as an example: `/story-import` turned 20 published
   reader-known until the prose reveals it.
 
 ## Live foreshadowing
-- F016｜Zhong Jiajia is not an ordinary intern reporter｜planted ch.7｜payoff TBD｜high
-- F049｜Wu Wei has received a criminal summons; the legal outcome has not landed｜planted ch.18｜high
-- F054｜A veteran invited Jiang Chen to hear his story — an entry point for later work｜planted ch.20｜high
+- F054｜Tan Shouyi has sent his address; Jiang Chen will visit tomorrow｜planted ch.20｜payoff ch.22｜high
+- F057｜Tan Shouyi has a story "fifty years long that no one has heard to the end"; contents unrevealed｜planted ch.21｜payoff ch.22｜high
+- F055｜Backing track for "离别开出花" chosen for task three; melody played, lyrics unwritten｜planted ch.20｜payoff ch.25｜high
 
 ## Promises for the next chapter
-- Write the ch.21 blueprint first, then pick up the veteran's invitation, the new backing track
-  and the piano skill.
+- Jiang Chen asks for leave, travels to the neighbouring city to hear Tan Shouyi's full story and records it; F057 revealed.
 ```
 
 **Author-truth and reader-known are tracked separately** so characters never know secrets early or spoil unrevealed clues. Full file: [`demo/长篇/.../追踪/上下文.md`](demo/长篇/让你管账号，你高燃混剪炸全网/追踪/上下文.md)
 
-### Chapter 21 end to end: outline, draft, and state write-back
+### Chapter 22 end to end: outline, draft, and state write-back
 
-The video at the top records this exact run—everything `/story-long-write 写第21章` produced and checked in one pass:
+Below is a real v0.13.1 run of `/story-long-write 写第22章` in Antigravity CLI (`agy` · Gemini 4 Neon)—everything produced and checked in one pass:
 
 ```text
-Blueprint       细纲_第021章.md              tracking said "no blueprint for ch.21", so the skill wrote one first: story arc position, target emotion, protagonist goal/key choice, scene split, and a 3–4 row three-column plot table
-Chapter check   storyctl.js chapter check   ready · 2068 chars / target 2300
+Blueprint       细纲_第022章.md              plain three-column outline: flow, scene split, 8-row plot table, and logic/timeline checks; check-outline-contract.js 0 blocking
+Chapter check   storyctl.js chapter check   ready · 2308 visible chars / target 2300 (short paras 28%, median narrative sentence 17.5 chars)
                   ├ check-ai-patterns.js     0 hits
                   ├ check-degeneration.js    0 hits
                   └ normalize-punctuation    0 hits
-Tracking commit storyctl.js chapter commit  tracking_committed=true · state_revision 0 → 1
-Derived views   tracking_commit.js check    上下文.md / 伏笔.md / 角色状态/ / 时间线/ / 逐章记录/ all re-rendered from state, byte-identical
+Tracking commit storyctl.js chapter commit  tracking_committed=true · state_revision 2 → 3
+Derived views   tracking_commit.js check    上下文.md / 伏笔.md / 角色状态/ / 时间线/ / 逐章记录/ all re-rendered from state, 0 warnings, 0 drift
 ```
 
-Once the chapter outline passes validation, `narrative-writer` drafts the chapter in two parts, checks settings and foreshadowing, polishes AI phrasing if needed, and runs the closing checks. After commit, every tracking file is automatically re-rendered from `_tracking-state.json`; compared with the card above, here is what chapter 21 wrote back (excerpt):
+Once the chapter outline passes validation, `narrative-writer` drafts the full chapter in one pass, checks settings, timeline math, and foreshadowing (catching and fixing an age-calculation mismatch for Han Shusheng's sister in the draft), and runs the closing checks. After commit, every tracking file is automatically re-rendered from `_tracking-state.json`; compared with the card above, here is what chapter 22 wrote back (excerpt):
 
 ```diff
  ## Current position
--- Chapter 20 · Scene: the propaganda troupe, after Zhong Jiajia delivers the veterans' calligraphy
-+- Chapter 21 · Scene: the troupe office, after Jiang Chen receives Tan Shouyi's address
+-- Chapter 21 · Scene: the troupe office, after Jiang Chen receives Tan Shouyi's address
++- Chapter 22 · Scene: at the old piano in the rehearsal hall, after Jiang Chen listens to the recording and writes the first lyric hooks
  ## Live foreshadowing
--- F054｜A veteran invited Jiang Chen to hear his story｜planted ch.20｜payoff TBD｜high
-+- F054｜Tan Shouyi has sent his address; Jiang Chen will visit tomorrow｜planted ch.20｜payoff ch.22｜high
-+- F057｜Tan Shouyi has a story "fifty years long that no one has heard to the end"; contents unrevealed｜planted ch.21｜payoff ch.22｜high
-+- F058｜Task three: a "farewell" piece, 10M+ heat on open day, 14-day limit｜planted ch.21｜payoff ch.27｜high
+-- F054｜Tan Shouyi has sent his address; Jiang Chen will visit tomorrow｜planted ch.20｜payoff ch.22｜high
+-- F057｜Tan Shouyi has a story "fifty years long that no one has heard to the end"; contents unrevealed｜planted ch.21｜payoff ch.22｜high
+-- F055｜Backing track for "离别开出花" chosen for task three; melody played, lyrics unwritten｜planted ch.20｜payoff ch.25｜high
++- F055｜First lyric hooks for "离别开出花" drafted from Tan Shouyi's recording; full lyrics, video, and open-day premiere pending｜planted ch.20｜payoff ch.25｜high
++- F057｜Tan Shouyi's 50-year letter backstory revealed (Han Shusheng closed the valve in 1974 and never returned; unsent letter; sister Han Xiulan still living), original letter stays with Tan until open-day payoff｜planted ch.21｜payoff ch.25｜high
  ## Promises for the next chapter
--- Write the ch.21 blueprint first, then pick up the veteran's invitation, the backing track and the piano skill.
-+- Jiang Chen asks for leave, travels to the neighbouring city to hear Tan Shouyi's full story and records it; F057 revealed.
+-- Jiang Chen asks for leave, travels to the neighbouring city to hear Tan Shouyi's full story and records it; F057 revealed.
++- 8 a.m. troupe meeting reviews the open-day prep checklist, kicking off creative and material-boundary friction.
++- Military-affairs influencer Lu Zhenguo questions the "farewell" theme and handing the whole project to a rookie, raising public pressure before open day.
  ## Continuity risks
--- Chapter 21 has no blueprint yet; prose cannot be written directly.
-+- The truth behind Tan Shouyi's story is a candidate (E015); the author may change it before the ch.22 blueprint; not reader-known until revealed.
+-- The truth behind Tan Shouyi's story is a candidate (E015); the author may change it before the ch.22 blueprint; not reader-known until revealed.
++- Han Xiulan's exact whereabouts and how the original letter changes hands on open day must be settled before the ch.24 blueprint.
 ```
 
-New character Tan Shouyi automatically gets a profile card and state file; the unrevealed backstory behind his fifty-year secret (E015) is logged in `时间线/作者真相.md` while `读者已知.md` records only the single line Jiang Chen has read, and resolved risks are archived in `逐章记录/第021章.md`—**state never vanishes silently**.
+Fallen comrade Han Shusheng automatically gets a character profile card while Tan Shouyi's card and the relationship map update to match; paid-off setup `F054` leaves the live foreshadowing ledger, the 50-year letter backstory (`E015`) promotes from candidate author-truth into `时间线/读者已知.md`, and resolved risks archive into `逐章记录/第022章.md`—**state never vanishes silently**.
 
-Output: [`正文/第021章_离别怎么会开花.md`](demo/长篇/让你管账号，你高燃混剪炸全网/正文/第021章_离别怎么会开花.md) · [`大纲/细纲_第021章.md`](demo/长篇/让你管账号，你高燃混剪炸全网/大纲/细纲_第021章.md) · [`设定/角色/谭守义.md`](demo/长篇/让你管账号，你高燃混剪炸全网/设定/角色/谭守义.md) · [`追踪/逐章记录/第021章.md`](demo/长篇/让你管账号，你高燃混剪炸全网/追踪/逐章记录/第021章.md)
+Output: [`正文/第022章_他没回来.md`](demo/长篇/让你管账号，你高燃混剪炸全网/正文/第022章_他没回来.md) · [`大纲/细纲_第022章.md`](demo/长篇/让你管账号，你高燃混剪炸全网/大纲/细纲_第022章.md) · [`设定/角色/韩树生.md`](demo/长篇/让你管账号，你高燃混剪炸全网/设定/角色/韩树生.md) · [`追踪/逐章记录/第022章.md`](demo/长篇/让你管账号，你高燃混剪炸全网/追踪/逐章记录/第022章.md)
 
 ### Long-form deconstruction: scores backed by concrete reasons
 
@@ -169,10 +168,9 @@ When planning a new short story, `/story-short-write` draws directly from this r
 
 ### De-AI editing: lint known patterns, then rewrite in context
 
-`/story-deslop` runs a local prose linter that matches stock AI sentence patterns, reporting line numbers, spans, and rewrite directions. Scanning a hand-built AI-flavored passage catches 8 hits (3 review_required / 5 advisory):
+`/story-deslop` runs a local prose linter that matches stock AI sentence patterns, reporting line numbers, spans, and rewrite directions. Scanning a hand-built AI-flavored passage catches 7 hits (2 review_required / 5 advisory):
 
 ```text
-改前.md:7:20     [review_required] em-dash             (么叫做命运的安排——不是巧合，而是一)
 改前.md:23:6     [review_required] trailer-ending      (才刚刚开始)
 改前.md:25:1     [review_required] trailer-ending      (没人知道)
 改前.md:7:22     [advisory]        not-is-comparison   (不是巧合，而是一种冥冥之中的注定)
@@ -186,7 +184,7 @@ Running the exact same scan on the corresponding scene in chapter 21 returns **z
 
 ### Local workbench and cover generation
 
-Run `/story dashboard` (`$story dashboard` in Codex) to open the local web workbench for browsing deconstruction libraries and book directories, complete with search, Markdown preview, conflict-safe editing, and light/dark themes. It binds only to `127.0.0.1` and never uploads your manuscript.
+Run `/story dashboard` (`$story dashboard` in Codex) to open the local web workbench for browsing deconstruction libraries and book directories, complete with search, Markdown preview, conflict-safe editing, reading-position restore on reload, one-click next chapter/outline navigation (including range outlines), a resizable dual-pane divider, and light/dark themes. It binds only to `127.0.0.1` and never uploads your manuscript.
 
 | Workbench | Cover from `/story-cover` |
 |---|---|
@@ -270,8 +268,8 @@ flowchart LR
 |:------|:--------|:------------|
 | `story-setup` | `/story-setup` `$story-setup` | Environment setup — configures Claude/Antigravity/OpenCode/Codex/ZCode/OpenClaw/Reasonix or generic projects (merges safely with existing config) |
 | `story` | `/story` `$story` `/story dashboard` | Toolbox router — dispatches plain-language requests, manages writing preferences, and opens the local workbench |
-| `story-long-write` | `/story-long-write` | Long-form writing — outlining, character design, chapter drafting, and author-preference management |
-| `story-short-write` | `/story-short-write` | Short-form writing — emotional arcs, twist design, polished drafting, and author-preference management |
+| `story-long-write` | `/story-long-write` | Long-form writing — 22 stage-sliced genre packs, outlining, benchmark auto-recall, chapter drafting, and author-preference management |
+| `story-short-write` | `/story-short-write` | Short-form writing — 14 stage-sliced genre packs, emotional arcs & twists, benchmark auto-recall, polished drafting, and author-preference management |
 | `story-deslop` | `/story-deslop` | De-AI editing — lints stock AI patterns and rewrites passages in context |
 
 **Optional specialist tools**: deconstruct benchmark books, scan platform charts, import old drafts, run multi-angle reviews, prep book-launch metadata, or generate covers.
@@ -280,10 +278,10 @@ flowchart LR
 |:------|:--------|:------------|
 | `story-long-analyze` | `/story-long-analyze` | Long-form deconstruction — Golden Three Chapters, payoff cadence, and pacing analysis |
 | `story-long-scan` | `/story-long-scan` | Long-form chart scan — market trends across Qidian, Fanqie, Jinjiang, Qimao, and Ciweimao |
-| `story-short-analyze` | `/story-short-analyze` | Short-form deconstruction — story core, structure, emotional curve, twists, craft, and reader resonance |
+| `story-short-analyze` | `/story-short-analyze` | Short-form deconstruction — story core, structure, emotional curve, twists, measured voice metrics, and craft techniques |
 | `story-short-scan` | `/story-short-scan` | Short-form chart scan — trending topics across Zhihu Yanyan, Fanqie, Qimao, Heiyan, and Dianzhong |
 | `story-import` | `/story-import` | Manuscript import — reverse-parses existing chapters into a continuable project directory |
-| `story-review` | `/story-review` | Multi-angle review — full / lean / solo modes with Fanqie, Qidian, and Zhihu rubrics |
+| `story-review` | `/story-review` | Multi-angle review — full / lean / solo modes with Fanqie/Qimao, Qidian, female-fiction, Zhihu Yanyan, and commercial-short rubrics |
 | `story-publish` | `/story-publish` | Launch prep — turns settings and outlines into platform submission copy (title, synopsis, tags; Fanqie supported) |
 | `story-cover` | `/story-cover` | Cover generation — builds cover prompts or generates images via GPT-Image-2.6 (Codex quota / API) |
 | `browser-cdp` | `/browser-cdp` | Browser automation — scrapes chart data over CDP while reusing your logged-in browser session |

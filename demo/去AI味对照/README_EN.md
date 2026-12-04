@@ -17,11 +17,10 @@ Reproduce with:
 node skills/story-deslop/scripts/check-ai-patterns.js --check --fail-on=review_required demo/去AI味对照/改前.md
 ```
 
-## Scanning `改前.md`: 8 findings (3 review_required / 5 advisory), exit 1
+## Scanning `改前.md`: 7 findings (2 review_required / 5 advisory), exit 1
 
 ```
 改前.md:3:1: [advisory] cliche-density-tic: 套词密度过高：高危 AI 套词 8 处（24.9/千字）；不要同义词轮换，直接删或改成直白情绪、角色利害判断、对话或具体后果，别硬塞手眼小动作。 (仿佛 一丝 深吸一口气 缓缓 微微)
-改前.md:7:20: [review_required] em-dash: 叙述旁白不用破折号，按功能改写：打断→动作或抢白，停顿→逗号或省略，插入说明→逗号/冒号；勿一律改句号。 (么叫做命运的安排——不是巧合，而是一)
 改前.md:7:22: [advisory] not-is-comparison: 高频 AI 对比句式；删掉否定铺垫，直接写后项（直白情绪、判断、对话或具体细节皆可）。 (不是巧合，而是一种冥冥之中的注定)
 改前.md:11:1: [advisory] negation-parade: 否定排比：「没有X，没有Y…」/「没X，没有Y，只是Z」是 AI 高频排比模板；删掉否定清单，直接写现场实际有什么，最多留一个最有信息量的否定。 (没有犹豫，没有生涩，)
 改前.md:19:3: [advisory] voice-contrast: 音量反差腔：「声音不大/不高…却/但…」是 AI 高频反差模板；删掉音量铺垫，直接写台词分量、利害后果或在场者的立场反应。 (声音不大，却)
@@ -30,7 +29,7 @@ node skills/story-deslop/scripts/check-ai-patterns.js --check --fail-on=review_r
 改前.md:25:1: [review_required] trailer-ending: 预告式总结收尾：「没人知道/才刚刚开始/正朝着…压了过去」是 AI 章尾预告腔；结尾停在具体决定、动作、画面或一句台词上，悬念让事件自己挂住，别替读者预告下一章。 (没人知道)
 ```
 
-Rule distribution: `not-is-comparison` ×2 · `trailer-ending` ×2 · `cliche-density-tic` · `em-dash` · `negation-parade` · `voice-contrast`
+Rule distribution: `not-is-comparison` ×2 · `trailer-ending` ×2 · `cliche-density-tic` · `negation-parade` · `voice-contrast`
 
 ## Scanning `改后.md`: zero findings, exit 0
 
