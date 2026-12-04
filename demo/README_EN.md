@@ -87,7 +87,7 @@ Per-chapter extraction (events / characters / settings / foreshadowing / timelin
 
 | Path | What it is |
 |---|---|
-| [`长篇/…/正文/第022章_他没回来.md`](长篇/让你管账号，你高燃混剪炸全网/正文/第022章_他没回来.md) | Chapter 22, continued under v0.13.1 by Antigravity CLI (Gemini 4 Neon High) running `/story-long-write 写第22章` (2,308 / target 2,300 chars, `storyctl.js chapter check` 0 hits; recorded in the updated README demo video) |
+| [`长篇/…/正文/第022章_他没回来.md`](长篇/让你管账号，你高燃混剪炸全网/正文/第022章_他没回来.md) | Chapter 22, continued under v0.13.1 by Antigravity CLI (Gemini 4 Neon High) running `/story-long-write 写第22章` (2,308 / target 2,300 chars, `storyctl.js chapter check` 0 hits; featured in the README walkthrough) |
 | [`长篇/…/大纲/细纲_第022章.md`](长篇/让你管账号，你高燃混剪炸全网/大纲/细纲_第022章.md) · [`设定/角色/韩树生.md`](长篇/让你管账号，你高燃混剪炸全网/设定/角色/韩树生.md) · [`追踪/逐章记录/第022章.md`](长篇/让你管账号，你高燃混剪炸全网/追踪/逐章记录/第022章.md) | Current plain-language 3-column chapter outline (with scene breakdown & timeline math, 0 blocking findings), new character card, and chapter-22 tracking record |
 | [`长篇/…/正文/第021章_离别怎么会开花.md`](长篇/让你管账号，你高燃混剪炸全网/正文/第021章_离别怎么会开花.md) · [`大纲/细纲_第021章.md`](长篇/让你管账号，你高燃混剪炸全网/大纲/细纲_第021章.md) · [`设定/角色/谭守义.md`](长篇/让你管账号，你高燃混剪炸全网/设定/角色/谭守义.md) | Earlier real-session Chapter 21 (2,068 chars; paragraphs merged afterwards and re-synced via revision commit) and Tan Shouyi's character card |
 | [`长篇/…/.deslop-whitelist`](长篇/让你管账号，你高燃混剪炸全网/.deslop-whitelist) · [`设定/角色/陆振国.md`](长篇/让你管账号，你高燃混剪炸全网/设定/角色/陆振国.md) · [`大纲/卷纲_第1卷.md`](长篇/让你管账号，你高燃混剪炸全网/大纲/卷纲_第1卷.md) · [`设定/关系.md`](长篇/让你管账号，你高燃混剪炸全网/设定/关系.md) | Book-local style whitelist plus the character card, volume outline, and relationship updates from the author's ruling on the military-affairs influencer |

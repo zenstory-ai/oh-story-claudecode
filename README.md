@@ -32,8 +32,6 @@
   <a href="https://github.com/zenstory-ai/oh-story-claudecode/discussions"><img alt="GitHub Discussions" src="https://img.shields.io/badge/GitHub%20Discussions-181717?style=for-the-badge&logo=github&logoColor=white"></a>
 </p>
 
-https://github.com/user-attachments/assets/8f9cc11b-1fb8-4cc5-a084-e0deb05ec791
-
 ## 这是什么
 
 Oh Story 覆盖长篇与短篇网文全流程：**扫榜选材 → 拆解爆款 → 搭大纲写正文 → 去AI味 → 生成封面图**。它以 14 个 skill 的形式装进你正在用的编程 Agent，直接复用该工具的模型，无需显卡，也不用单独配模型。
@@ -94,7 +92,7 @@ npx skills add zenstory-ai/oh-story-claudecode -y -g
 
 ### 续写第 22 章：从补细纲、写正文到追踪回写
 
-顶部视频用 Antigravity CLI（`agy` · Gemini 4 Neon）录下 `/story-long-write 写第22章` 与 v0.13.1 本地工作台的完整实跑产出与检查：
+下面是在 v0.13.1 下用 Antigravity CLI（`agy` · Gemini 4 Neon）真实运行 `/story-long-write 写第22章` 的完整产出与检查：
 
 ```text
 细纲       细纲_第022章.md              白话三列细纲：这章怎么走、分场、8 个情节点三列表格与账目核对，check-outline-contract.js 0 阻断

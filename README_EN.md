@@ -34,8 +34,6 @@
   <a href="https://github.com/zenstory-ai/oh-story-claudecode/discussions"><img alt="GitHub Discussions" src="https://img.shields.io/badge/GitHub%20Discussions-181717?style=for-the-badge&logo=github&logoColor=white"></a>
 </p>
 
-https://github.com/user-attachments/assets/8f9cc11b-1fb8-4cc5-a084-e0deb05ec791
-
 ## What it is
 
 Oh Story covers the full web-fiction workflow for both serials and short stories: **chart scanning → bestseller deconstruction → outlining and drafting → de-AI editing → cover art**. It installs as 14 skills inside the coding agent you already use and runs on that agent's model—no GPU and no separate model setup required.
@@ -98,7 +96,7 @@ Using the author's own serial as an example: after `/story-import` turned 20 pub
 
 ### Chapter 22 end to end: outline, draft, and state write-back
 
-The video at the top records `/story-long-write 写第22章` in Antigravity CLI (`agy` · Gemini 4 Neon) along with the v0.13.1 local workbench—everything produced and checked in one pass:
+Below is a real v0.13.1 run of `/story-long-write 写第22章` in Antigravity CLI (`agy` · Gemini 4 Neon)—everything produced and checked in one pass:
 
 ```text
 Blueprint       细纲_第022章.md              plain three-column outline: flow, scene split, 8-row plot table, and logic/timeline checks; check-outline-contract.js 0 blocking
