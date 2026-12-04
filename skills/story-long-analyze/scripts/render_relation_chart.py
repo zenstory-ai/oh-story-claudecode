@@ -31,8 +31,34 @@ CHART_MD = CHART_DIR / "人物关系图.md"
 CORE_PNG = CHART_DIR / "核心人物关系.png"
 EVOLUTION_PNG = CHART_DIR / "关键关系演变.png"
 # 「甲 → 乙」, 「甲 ↔ 乙」 (both ways) and chains such as 「甲 → 乙 → 丙」.
-ARROW_RE = re.compile(r"(↔|<->|⇔|<=>|→|-->|->|⇒|=>|—>|－>)")
+# Literal longest-first tokens (no regex) to avoid CodeQL HTML-comment regex false positives.
+ARROW_TOKENS = ("<->", "<=>", "-->", "↔", "⇔", "→", "->", "⇒", "=>", "—>", "－>")
 BOTH_WAYS = {"↔", "<->", "⇔", "<=>"}
+
+
+def split_arrows(text: str) -> Tuple[List[str], List[str]]:
+    """Split a relation or evolution string by literal arrow tokens (longest-first)."""
+    parts = []  # type: List[str]
+    arrows = []  # type: List[str]
+    buf = []  # type: List[str]
+    idx = 0
+    length = len(text)
+    while idx < length:
+        matched = ""
+        for token in ARROW_TOKENS:
+            if text.startswith(token, idx):
+                matched = token
+                break
+        if matched:
+            parts.append("".join(buf).strip())
+            arrows.append(matched)
+            buf = []
+            idx += len(matched)
+        else:
+            buf.append(text[idx])
+            idx += 1
+    parts.append("".join(buf).strip())
+    return parts, arrows
 # Common Simplified-Chinese capable fonts on macOS, Windows and Linux.
 CJK_FONT_NAMES = (
     "PingFang SC", "Hiragino Sans GB", "Heiti SC", "STHeiti", "Songti SC", "STSong",
@@ -132,8 +158,7 @@ def parse_relations(text: str) -> Tuple[List[Dict[str, str]], int]:
             continue
         row = dict(zip(header, row_cells))
         pair = next((value for key, value in row.items() if ("主体" in key and "客体" in key) or key == "关系方向"), "")
-        tokens = [part.strip() for part in ARROW_RE.split(pair)] if pair else []
-        names, arrows = tokens[0::2], tokens[1::2]
+        names, arrows = split_arrows(pair) if pair else ([], [])
         if len(names) < 2:
             names = [exact(row, SOURCE_KEYS), exact(row, TARGET_KEYS)]
             arrows = ["→"]
@@ -181,11 +206,13 @@ def latest_by_pair(relations: List[Dict[str, str]]) -> List[Dict[str, str]]:
 
 def _parse_inline_evolution(text: str) -> List[Dict[str, str]]:
     """Expand a single-row evolution trail such as 「第3章：信任 → 第9章：反目（大比）」."""
-    if not text or not ARROW_RE.search(text):
+    if not text:
+        return []
+    chunks, arrows = split_arrows(text)
+    if not arrows:
         return []
     steps = []  # type: List[Dict[str, str]]
-    for chunk in ARROW_RE.split(text)[0::2]:
-        part = chunk.strip()
+    for part in chunks:
         if not part:
             continue
         trigger = ""
