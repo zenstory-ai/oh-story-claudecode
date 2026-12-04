@@ -31,7 +31,7 @@ CHART_MD = CHART_DIR / "人物关系图.md"
 CORE_PNG = CHART_DIR / "核心人物关系.png"
 EVOLUTION_PNG = CHART_DIR / "关键关系演变.png"
 # 「甲 → 乙」, 「甲 ↔ 乙」 (both ways) and chains such as 「甲 → 乙 → 丙」.
-ARROW_RE = re.compile(r"\s*(↔|<->|⇔|<=>|→|->|⇒|=>|—>|－>)\s*")
+ARROW_RE = re.compile(r"(↔|<->|⇔|<=>|→|-->|->|⇒|=>|—>|－>)")
 BOTH_WAYS = {"↔", "<->", "⇔", "<=>"}
 # Common Simplified-Chinese capable fonts on macOS, Windows and Linux.
 CJK_FONT_NAMES = (

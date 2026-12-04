@@ -929,7 +929,8 @@ function parseMarkdownTables(text) {
   let i = 0;
   while (i < lines.length - 1) {
     const line = lines[i].trim();
-    if (line.startsWith('|') && /^\s*\|?\s*:?-{3,}/.test(lines[i + 1])) {
+    const sep = lines[i + 1].trim();
+    if (line.startsWith('|') && sep.includes('|') && sep.includes('-') && /^[\s:|-]+$/.test(sep)) {
       const header = line.replace(/^\|+|\|+$/g, '').split('|').map((c) => c.trim());
       const rows = [];
       let j = i + 2;
@@ -1809,8 +1810,14 @@ function recallEntityStateContext(project, chapter, outlineText, unitBlock) {
   scoredFs.sort((a, b) => b.score - a.score || (a.planned || 1e9) - (b.planned || 1e9));
   if (scoredFs.length) {
     const fsLines = scoredFs.slice(0, 5).map(({ row, approaching, planned }) => {
+      const isFutureOnly = planned !== null && planned > chapter + 1;
       const due = planned ? `计划第${planned}章收${approaching ? '·临近到期' : ''}` : '回收章未定';
-      return `- ${row.id}（${row.importance}｜埋第${row.planted_chapter}章｜${due}）：${trimCap(row.summary, 110)}`;
+      const safeText =
+        isFutureOnly && (row.constraint || row.reader_visible)
+          ? String(row.constraint || row.reader_visible)
+          : row.summary;
+      const guardTag = isFutureOnly ? '｜本章不收·严禁写破' : '';
+      return `- ${row.id}（${row.importance}｜埋第${row.planted_chapter}章｜${due}${guardTag}）：${trimCap(safeText, 110)}`;
     });
     stats.foreshadow = fsLines.length;
     sections.push(`相关或临近回收的伏笔（仅作提醒，严禁提前写破）：\n${fsLines.join('\n')}`);
@@ -1823,6 +1830,18 @@ function recallEntityStateContext(project, chapter, outlineText, unitBlock) {
       const outlineCountMap = new Map(rankedCandidates.map((c) => [c.name, c.outlineHits || 0]));
       const debutSet = new Set(rankedCandidates.filter((c) => c.isDebut).map((c) => c.name));
       const chRe = new RegExp(`第\\s*0*${chapter}\\s*章`);
+      const filterFutureRelationNotes = (rawNote) => {
+        if (!rawNote) return '';
+        const segs = String(rawNote)
+          .split(/[；;→]/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        const kept = segs.filter((seg) => {
+          const chNums = [...seg.matchAll(/第\s*(\d+)\s*章/g)].map((m) => Number(m[1]));
+          return chNums.length === 0 || chNums.some((n) => n <= chapter);
+        });
+        return kept.join(' → ');
+      };
       const relHits = [];
       for (const { header, rows } of parseMarkdownTables(relText)) {
         if (header.length >= 4 && /角色/.test(header[0])) {
@@ -1835,12 +1854,13 @@ function recallEntityStateContext(project, chapter, outlineText, unitBlock) {
               const weight =
                 Math.min(8, outlineCountMap.get(r[0]) || 0) +
                 Math.min(8, outlineCountMap.get(r[1]) || 0);
-              const chBonus = r[4] && chRe.test(r[4]) ? 12 : 0;
+              const visibleChange = filterFutureRelationNotes(r[4]);
+              const chBonus = visibleChange && chRe.test(visibleChange) ? 12 : 0;
               const debutBonus = (debutSet.has(r[0]) ? 3 : 0) + (debutSet.has(r[1]) ? 3 : 0);
               relHits.push({
                 dual,
                 score: (hitA ? 10 : 0) + (hitB ? 10 : 0) + weight + chBonus + debutBonus,
-                line: `- ${r[0]} ↔ ${r[1]}（${r[2]}）：${r[3]}${r[4] ? `｜变化：${r[4]}` : ''}`,
+                line: `- ${r[0]} ↔ ${r[1]}（${r[2]}）：${r[3]}${visibleChange ? `｜变化：${visibleChange}` : ''}`,
               });
             }
           }
@@ -1850,11 +1870,12 @@ function recallEntityStateContext(project, chapter, outlineText, unitBlock) {
             const matched = [...inSceneNames].filter((n) => r[0].includes(n));
             if (matched.length > 0) {
               const weight = matched.reduce((acc, n) => acc + Math.min(8, outlineCountMap.get(n) || 0), 0);
-              const chBonus = r.slice(1).some((c) => c && chRe.test(c)) ? 12 : 0;
+              const visibleCols = r.slice(1, 4).map((c) => filterFutureRelationNotes(c)).filter(Boolean);
+              const chBonus = visibleCols.some((c) => chRe.test(c)) ? 12 : 0;
               relHits.push({
                 dual: matched.length >= 2,
                 score: matched.length * 10 + weight + chBonus,
-                line: `- ${r[0]}：${r.slice(1, 4).filter(Boolean).join('｜')}`,
+                line: `- ${r[0]}：${visibleCols.join('｜')}`,
               });
             }
           }
@@ -2280,7 +2301,7 @@ function build(project, chapter, report, options = {}) {
   if (!matchedCards.length && !hasLegacyCard) {
     why.unshift('流派包缺失');
   }
-  if (!customStyle && !noBenchmark) {
+  if (!customStyle && !noBenchmark && !primaryCrossGenre.cross) {
     why.push('custom_style=false');
   }
 

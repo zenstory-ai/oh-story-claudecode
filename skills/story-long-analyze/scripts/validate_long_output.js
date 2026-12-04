@@ -100,11 +100,12 @@ function parseMarkdownTables(text) {
   let i = 0;
   while (i < lines.length) {
     const line = lines[i].trim();
+    const sep = i + 1 < lines.length ? lines[i + 1].trim() : "";
     if (
       line.startsWith("|") &&
-      i + 1 < lines.length &&
-      /^\|?[\s:|-]+\|[\s:|-]*$/.test(lines[i + 1].trim()) &&
-      lines[i + 1].includes("-")
+      sep.includes("|") &&
+      sep.includes("-") &&
+      /^[\s:|-]+$/.test(sep)
     ) {
       const parseRow = (rowLine) =>
         rowLine
@@ -287,12 +288,22 @@ function validateStage3(root, errors, warnings, checked) {
       if (!unitRows.length) {
         errors.push("剧情/README.md 「剧情单元清单」无有效单元行");
       } else {
+        const plotDirResolved = path.resolve(plotDir);
+        const plotDirPrefix = `${plotDirResolved}${path.sep}`;
         for (const r of unitRows) {
           const rawCell = r[0].trim();
           const mdLink = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(rawCell);
-          const fileName = (mdLink ? mdLink[2] : rawCell).replace(/`/g, "").replace(/^\.\//, "").trim();
+          const fileName = (mdLink ? mdLink[2] : rawCell)
+            .replace(/`/g, "")
+            .replace(/^\.\//, "")
+            .replace(/^剧情\//, "")
+            .trim();
           if (!fileName) continue;
-          const unitFile = path.join(plotDir, fileName.endsWith(".md") ? fileName : `${fileName}.md`);
+          const unitFile = path.resolve(plotDirResolved, fileName.endsWith(".md") ? fileName : `${fileName}.md`);
+          if (!unitFile.startsWith(plotDirPrefix)) {
+            errors.push(`剧情/README.md 引用的单元路径越出 剧情/ 目录：${rawCell}`);
+            continue;
+          }
           if (!isNonEmptyFile(unitFile)) {
             errors.push(`剧情/README.md 引用的单元文件缺失或为空：剧情/${path.basename(unitFile)}`);
             continue;
@@ -328,13 +339,39 @@ function validateStage4(root, errors, warnings, checked) {
   const relText = readUtf8(relPath);
   if (relText !== null) {
     checked.push("角色/角色关系.md");
-    const tables = parseMarkdownTables(relText).filter(
-      (t) => t.header.length >= 5 && /主体|关系/.test(t.header.join(""))
-    );
+    const isRelationTable = (t) => {
+      if (t.header.length < 5) return false;
+      const hasPairCol = t.header.some((h) => (/主体/.test(h) && /客体/.test(h)) || h === "关系方向");
+      const hasSrc = t.header.some((h) => /^(?:主体|角色A|人物A|A|甲)$/.test(h));
+      const hasTgt = t.header.some((h) => /^(?:客体|角色B|人物B|B|乙)$/.test(h));
+      return hasPairCol || (hasSrc && hasTgt);
+    };
+    const tables = parseMarkdownTables(relText).filter(isRelationTable);
     if (!tables.length) {
-      errors.push("角色/角色关系.md 缺少 ≥5 列标准关系表（含 主体/关系 表头），关系图与下游张力召回将失效");
+      errors.push("角色/角色关系.md 缺少 ≥5 列标准关系表（含「主体 → 客体」或成对主体/客体表头），关系图与下游张力召回将失效");
     } else {
-      const ARROW_RE = /(?:↔|<->|⇔|<=>|→|->|-->|⇒|=>|—>|－>)/;
+      const ARROW_TOKENS = ["<->", "<=>", "-->", "↔", "⇔", "→", "->", "⇒", "=>", "—>", "－>"];
+      const splitByArrows = (text) => {
+        const parts = [];
+        let buf = "";
+        for (let i = 0; i < text.length; ) {
+          const tok = ARROW_TOKENS.find((t) => text.startsWith(t, i));
+          if (tok) {
+            parts.push(buf.trim());
+            buf = "";
+            i += tok.length;
+          } else {
+            buf += text[i];
+            i += 1;
+          }
+        }
+        parts.push(buf.trim());
+        return parts;
+      };
+      const hasValidArrowPair = (text) => {
+        const parts = splitByArrows(text);
+        return parts.length >= 2 && parts.every((p) => p.length > 0 && !isPlaceholder(p));
+      };
       let validEdges = 0;
       let badPairRows = 0;
       let hasFaction = false;
@@ -346,12 +383,11 @@ function validateStage4(root, errors, warnings, checked) {
         const pairIdx = tbl.header.findIndex((h) => (/主体/.test(h) && /客体/.test(h)) || h === "关系方向");
         const srcIdx = tbl.header.findIndex((h) => /^(?:主体|角色A|人物A|A|甲)$/.test(h));
         const tgtIdx = tbl.header.findIndex((h) => /^(?:客体|角色B|人物B|B|乙)$/.test(h));
-        const colIdx = pairIdx >= 0 ? pairIdx : tbl.header.findIndex((h) => /主体/.test(h));
         for (const r of tbl.rows) {
-          if (pairIdx >= 0 || (colIdx >= 0 && !(srcIdx >= 0 && tgtIdx >= 0))) {
-            const pair = (r[colIdx >= 0 ? colIdx : 1] || "").trim();
+          if (pairIdx >= 0) {
+            const pair = (r[pairIdx] || "").trim();
             if (isPlaceholder(pair)) continue;
-            if (ARROW_RE.test(pair)) {
+            if (hasValidArrowPair(pair)) {
               validEdges += 1;
             } else {
               badPairRows += 1;
@@ -368,7 +404,7 @@ function validateStage4(root, errors, warnings, checked) {
       if (validEdges === 0) {
         errors.push("角色/角色关系.md 未检出含 `→`/`↔` 方向箭头的有效关系行，render_relation_chart.py 将生成空图");
       } else if (badPairRows > 0) {
-        errors.push(`角色/角色关系.md 有 ${badPairRows} 行「主体 → 客体」缺少箭头（→ / ↔ / ->），将被关系图脚本静默丢弃`);
+        errors.push(`角色/角色关系.md 有 ${badPairRows} 行「主体 → 客体」缺少箭头或单侧为空（需如 A → B），将被关系图脚本静默丢弃`);
       }
       if (!hasFaction || !hasKnowledge) {
         warnings.push("角色/角色关系.md 未包含 L4 推荐列「关系阵营」「知情状态」");

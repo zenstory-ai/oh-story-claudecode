@@ -248,20 +248,13 @@ function detectSections(cleanLines) {
   // promote the inner numbered sections as primary narrative sections while recording outer wrappers.
   let detectedPaywallAfterSection = null
   let detectedPaywallLine = null
+  let pendingPaywallSplitLine = null
   if (dualNumbering.detected && dualNumbering.outer_count <= 3 && dualNumbering.inner_count >= dualNumbering.outer_count * 2) {
     outerMarkers = primary
     primary = cleanInnerNumeric
     style = `${style}+${cleanInnerNumeric[0].style}`
     if (outerMarkers.length === 2) {
-      const splitLine = outerMarkers[1].line
-      let lastBefore = 0
-      for (let i = 0; i < primary.length; i++) {
-        if (primary[i].line < splitLine) lastBefore = i + 1
-      }
-      if (lastBefore >= 1 && lastBefore < primary.length) {
-        detectedPaywallAfterSection = lastBefore
-        detectedPaywallLine = splitLine
-      }
+      pendingPaywallSplitLine = outerMarkers[1].line
     }
   }
 
@@ -272,6 +265,18 @@ function detectSections(cleanLines) {
     const extras = groups['special-section'].filter((sp) => sp.line < firstLine || sp.line > lastLine)
     if (extras.length > 0) {
       primary = [...primary, ...extras].sort((a, b) => a.line - b.line)
+    }
+  }
+
+  // Compute paywall section index after prologue/extra headings are merged so indices match final sections[]
+  if (pendingPaywallSplitLine !== null) {
+    let lastBefore = 0
+    for (let i = 0; i < primary.length; i++) {
+      if (primary[i].line < pendingPaywallSplitLine) lastBefore = i + 1
+    }
+    if (lastBefore >= 1 && lastBefore < primary.length) {
+      detectedPaywallAfterSection = lastBefore
+      detectedPaywallLine = pendingPaywallSplitLine
     }
   }
 

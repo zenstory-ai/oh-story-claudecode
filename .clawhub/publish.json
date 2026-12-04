@@ -55,7 +55,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "7b8488869cfc9aeb910c3609a2ea0cba70859a0d52f6d0ad626005f300d0e5c9",
+      "packageDigest": "5d72de70cf29b93413d406672e6655dccde256d70edabd6714764ecb5a89e318",
       "path": "skills/story",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -68,14 +68,14 @@
         "skill:worldwonderer/story-cover@1.1.20",
         "skill:worldwonderer/story-deslop@1.1.65",
         "skill:worldwonderer/story-import@1.0.58",
-        "skill:worldwonderer/story-long-analyze@1.1.51",
+        "skill:worldwonderer/story-long-analyze@1.1.52",
         "skill:worldwonderer/story-long-scan@1.1.33",
-        "skill:worldwonderer/story-long-write@1.2.28",
+        "skill:worldwonderer/story-long-write@1.2.29",
         "skill:worldwonderer/story-review@1.1.70",
-        "skill:worldwonderer/story-setup@1.2.30",
-        "skill:worldwonderer/story-short-analyze@1.1.40",
+        "skill:worldwonderer/story-setup@1.2.31",
+        "skill:worldwonderer/story-short-analyze@1.1.41",
         "skill:worldwonderer/story-short-scan@1.1.29",
-        "skill:worldwonderer/story-short-write@1.2.24"
+        "skill:worldwonderer/story-short-write@1.2.25"
       ],
       "slug": "story",
       "supportedRuntimes": [],
@@ -85,7 +85,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.0.63"
+      "version": "1.0.64"
     },
     {
       "catalogMigration": true,
@@ -206,7 +206,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "a6e9bb74d73eb5513348a85c479412d27791204396140f735f95272b71e9281e",
+      "packageDigest": "aee107afb78755e5bc8d5c8f88039c043e62bc6ed13ac475d4a0ac4a94a568a6",
       "path": "skills/story-long-analyze",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -226,7 +226,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.1.51"
+      "version": "1.1.52"
     },
     {
       "catalogMigration": true,
@@ -278,7 +278,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "16f93c25fc24a782c61ef1b7d38c5ef5c9056b25cb25778ddf032d170bf184d3",
+      "packageDigest": "60fd88b3d21d13f4a2742fb839caa82322d891f55e30147cb4a39a252f3320a3",
       "path": "skills/story-long-write",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -297,7 +297,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.2.28"
+      "version": "1.2.29"
     },
     {
       "catalogMigration": true,
@@ -348,7 +348,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "3091f763707f999104b321e1e2ae8f2379a63ba9bded4175f48e408253905111",
+      "packageDigest": "ec86d931f6b77a9596b0065119be0c17d68ad0bd208a4bc6469e7c9e3564a232",
       "path": "skills/story-setup",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -367,7 +367,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.2.30"
+      "version": "1.2.31"
     },
     {
       "catalogMigration": true,
@@ -383,7 +383,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "979ad307e266c8401ca74ab02fb5e9d0583f823d61d27136fad57a5efe77020d",
+      "packageDigest": "06e83323713a1f15b262ba3357de65854b14c17255016627ac80c94deed30042",
       "path": "skills/story-short-analyze",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -400,7 +400,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.1.40"
+      "version": "1.1.41"
     },
     {
       "catalogMigration": true,
@@ -452,7 +452,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "e9f863bad6cc15ed2e21a01eb127d4a895df40e40516f6f4b9d0144a9344f568",
+      "packageDigest": "86e52c3e38f5c415b4ca30602caa45d7c0b8349687423915cf1adeee579d441c",
       "path": "skills/story-short-write",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -471,7 +471,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.2.24"
+      "version": "1.2.25"
     },
     {
       "categories": [

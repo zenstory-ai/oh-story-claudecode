@@ -43,7 +43,7 @@ function isNonEmptyFile(filePath) {
 }
 
 function readUtf8(filePath) {
-  return fs.readFileSync(filePath, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n')
+  return fs.readFileSync(filePath, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
 }
 
 function validateShortOutput(dirPath) {

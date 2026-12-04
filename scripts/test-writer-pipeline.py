@@ -3280,6 +3280,167 @@ console.log('V5_SLICE_UNIT_OK');
         self.assertIn('### 主对标章名风格基线', tbl_o_body)
         self.assertIn('中位 3 字 / 均值 3.8 字 / 逗号二分占比 3.3%', tbl_o_body)
 
+    def test_pr580_review_fixes_regressions(self):
+        # 1) 长篇跨题材隔离后无自定义文风时降档仍应成立 + 短分隔符 |--| 解析 + 远期伏笔/未来关系防剧透
+        bdir = self.book / '对标' / '异题材标杆'
+        (bdir / '剧情').mkdir(parents=True)
+        (bdir / '剧情' / 'README.md').write_text(
+            '# 剧情索引\n\n## 剧情链清单\n'
+            '| 链名 | 包含单元 | 章节范围 | 不可拆理由 |\n|--|--|--|--|\n'
+            '| 复仇暗线 | 剧情/首局.md → 终局 | 第1-8章 | 因果紧扣必须连写 |\n\n'
+            '## 剧情单元清单\n'
+            '| 剧情单元 | 类型 |\n|--|--|\n'
+            '| `剧情/首局.md` | 主线 |\n'
+            '| `../越界.md` | 主线 |\n',
+            encoding='utf-8',
+        )
+        (bdir / '剧情' / '首局.md').write_text(
+            '| 项目 | 内容 |\n|--|--|\n| 概要 | 借旧账反咬立威。 |\n',
+            encoding='utf-8',
+        )
+        (bdir / '拆文报告.md').write_text(
+            '# 拆文报告\n\n## 基本信息\n- 题材：悬疑灵异\n\n## 核心发现\n- 密室递进。\n',
+            encoding='utf-8',
+        )
+        (bdir / '文风.md').write_text(
+            '# 文风\n文风可用：是\n\n## 竖屏网感量化指标\n| 指标 | 实测值 |\n|--|--|\n| 段长中位 | 18 字 |\n',
+            encoding='utf-8',
+        )
+        (self.book / '设定' / '题材定位.md').write_text(
+            '# 题材定位\n- 题材类型：历史架空权谋\n- 目标读者：男频\n\n'
+            '## 对标登记\n| 书名 | 题材类型 | 强度 | 用途 |\n|--|--|--|--|\n'
+            '| 异题材标杆 | 悬疑灵异 | 主对标（不同题材） | 仅借结构 |\n',
+            encoding='utf-8',
+        )
+        (self.book / '设定' / '关系.md').write_text(
+            '| 角色A | 角色B | 关系类型 | 当前状态 | 变化 |\n|--|--|--|--|--|\n'
+            '| 沈清河 | 谢砚 | 同僚 | 互相试探 | 第1章暗中试探 → 第50章彻底反目弑师 |\n',
+            encoding='utf-8',
+        )
+        (self.book / '追踪' / '_tracking-state.json').write_text(
+            json.dumps({
+                'last_committed_chapter': 0,
+                'context': {'active_character_names': ['沈清河']},
+                'characters': {
+                    '沈清河': {'identity': '大理寺少卿', 'state': '初入京城'},
+                    '谢砚': {'identity': '大理寺评事', 'state': '面上随和'},
+                },
+                'foreshadow': {
+                    'F01': {
+                        'id': 'F01',
+                        'status': '已埋',
+                        'importance': '高',
+                        'planted_chapter': 1,
+                        'planned_resolution_chapter': 30,
+                        'summary': '作者侧未揭底牌：真凶其实是谢砚亲生父亲',
+                        'constraint': '禁令：谢砚此刻表现正常，绝不透露玉佩与真凶关联',
+                    },
+                },
+            }, ensure_ascii=False),
+            encoding='utf-8',
+        )
+        (self.book / '大纲' / '细纲_第001章.md').write_text(
+            '### 第 1 章：初入公堂\n'
+            '- 字数目标：2200\n'
+            '- 目标情绪：悬念试探\n'
+            '- 主角目标/关键选择：沈清河查旧案试探谢砚\n',
+            encoding='utf-8',
+        )
+        r_w = self.run_builder(1)
+        self.assertEqual(r_w.returncode, 0, r_w.stderr)
+        self.assertIn('召回降档：成立', r_w.stdout)
+        self.assertNotIn('custom_style=false', r_w.stdout)
+        self.assertNotIn('第50章彻底反目弑师', r_w.stdout)
+        self.assertIn('第1章暗中试探', r_w.stdout)
+        self.assertIn('绝不透露玉佩与真凶关联', r_w.stdout)
+        self.assertNotIn('真凶其实是谢砚亲生父亲', r_w.stdout)
+
+        # 2) build_architect_brief: 4 列无独立 ID 剧情链不重复拼接 + 剧情/ 前缀单元召回 + 越界忽略
+        r_vol = subprocess.run(
+            [NODE, str(SCRIPTS / 'build_architect_brief.js'), '--project', str(self.book), '--task', 'volume', '--volume', '1'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_vol.returncode, 0, r_vol.stderr)
+        vol_txt = Path(json.loads(r_vol.stdout)['brief']).read_text(encoding='utf-8')
+        self.assertIn('CH-01 复仇暗线 【不可拆散】', vol_txt)
+        self.assertNotIn('复仇暗线 复仇暗线', vol_txt)
+        r_out = subprocess.run(
+            [NODE, str(SCRIPTS / 'build_architect_brief.js'), '--project', str(self.book), '--task', 'outline', '--chapters', '1-2'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_out.returncode, 0, r_out.stderr)
+        out_txt = Path(json.loads(r_out.stdout)['brief']).read_text(encoding='utf-8')
+        self.assertIn('借旧账反咬立威', out_txt)
+
+        # 3) recall_short_benchmark.js: 登记对标缺失不私自换书 + 无 meta 同口径 + story_core 保留沿用经典/换新切口 + 多节号 state-check
+        short_scripts = ROOT / 'skills/story-short-write/scripts'
+        s_dir = Path(self.tmp.name) / 'short_review_fixes'
+        other_bench = s_dir / '对标' / '无关书'
+        other_bench.mkdir(parents=True)
+        (other_bench / '_meta.json').write_text(json.dumps({'genre_detected': '甜宠'}), encoding='utf-8')
+        (other_bench / '拆文报告.md').write_text('### 故事核\n无关书。\n', encoding='utf-8')
+        (s_dir / '设定.md').write_text(
+            '## 短篇核心框架\n### 基本信息\n- 标题（暂定）：核验测试\n'
+            '### 人设速写\n- 林青：主角\n'
+            '### 参考的书\n| 书名 | 主要参考 / 顺带参考 | 同题材 / 不同题材 | 能学的写法 |\n|---|---|---|---|\n'
+            '| 尚未拆完的书 | 主要参考 | 同题材 | 借结构 |\n'
+            '## 构思要点\n- 题材：复仇打脸\n',
+            encoding='utf-8',
+        )
+        r_miss = subprocess.run(
+            [NODE, str(short_scripts / 'recall_short_benchmark.js'), '--stage', 'plan', '--project', str(s_dir), '--json'],
+            capture_output=True, encoding='utf-8',
+        )
+        self.assertEqual(r_miss.returncode, 0, r_miss.stderr)
+        miss_data = json.loads(r_miss.stdout)
+        self.assertFalse(miss_data['found'])
+        self.assertEqual(miss_data.get('missing_registered'), '尚未拆完的书')
+
+        # 无 _meta.json 且未标「同题材」：plan 与 opening 口径一致，不误注入切片；且长故事核不截断沿用经典/换新切口
+        nometa = s_dir / '对标' / '无元旧书'
+        nometa.mkdir(parents=True)
+        long_pad = '这是一段用来模拟真实短篇拆文里较长主角背景目标冲突与核心行动描述的测试句子' * 4
+        (nometa / '拆文报告.md').write_text(
+            f'### 故事核\n**主角**：{long_pad}\n**目标**：{long_pad}\n**冲突**：{long_pad}\n'
+            '**沿用经典（八成）**：公开场铁证反杀\n'
+            '**换新切口（两成）**：拿旧木尺量出真假印记\n',
+            encoding='utf-8',
+        )
+        (nometa / '写作手法.md').write_text(
+            '#### 原文语感切片\n**切片 1｜导语**\n> 一句不该被未确认题材漏进来的示范切片文本内容。\n',
+            encoding='utf-8',
+        )
+        (s_dir / '设定.md').write_text(
+            (s_dir / '设定.md').read_text(encoding='utf-8').replace('| 尚未拆完的书 | 主要参考 | 同题材 |', '| 无元旧书 | 主要参考 | 未注明 |'),
+            encoding='utf-8',
+        )
+        r_nm_p = json.loads(subprocess.run(
+            [NODE, str(short_scripts / 'recall_short_benchmark.js'), '--stage', 'plan', '--project', str(s_dir), '--json'],
+            capture_output=True, encoding='utf-8',
+        ).stdout)
+        r_nm_o = json.loads(subprocess.run(
+            [NODE, str(short_scripts / 'recall_short_benchmark.js'), '--stage', 'opening', '--project', str(s_dir), '--json'],
+            capture_output=True, encoding='utf-8',
+        ).stdout)
+        self.assertIsNone(r_nm_p['meta']['same_genre'])
+        self.assertFalse(r_nm_o['same_genre'])
+        self.assertFalse(r_nm_o['use_benchmark_slice'])
+        self.assertIn('公开场铁证反杀', r_nm_p['sections']['story_core'])
+        self.assertIn('拿旧木尺量出真假印记', r_nm_p['sections']['story_core'])
+
+        # state-check 支持裸数字与中文节号并跨节追踪道具
+        (s_dir / '正文.md').write_text(
+            '1\n林青把玉佩装进布袋带走，账上少了三万元。\n\n'
+            '2\n隔天林青翻出玉佩拍在桌上。\n',
+            encoding='utf-8',
+        )
+        sc_bare = json.loads(subprocess.run(
+            [NODE, str(short_scripts / 'recall_short_benchmark.js'), '--stage', 'state-check', '--project', str(s_dir), '--json'],
+            capture_output=True, encoding='utf-8',
+        ).stdout)
+        self.assertEqual(sc_bare['section_count'], 2)
+        self.assertTrue(any(p['item'] == '玉佩' and len(p['traces']) == 2 for p in sc_bare['prop_ledger']), sc_bare)
+
 
 if __name__ == '__main__':
     unittest.main()

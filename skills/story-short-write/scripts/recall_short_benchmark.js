@@ -64,7 +64,7 @@ function isDir(p) {
 function readUtf8(filePath) {
   try {
     if (!isFile(filePath)) return null;
-    return fs.readFileSync(filePath, 'utf8').replace(/^\ufeff/, '').replace(/\r\n/g, '\n');
+    return fs.readFileSync(filePath, 'utf8').replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
   } catch {
     return null;
   }
@@ -223,10 +223,15 @@ function locateBenchmarkDir(projectDir, explicitBenchmark) {
   let primary = null;
   if (regPrimary) {
     const dir = resolveByName(regPrimary.name);
-    if (dir) primary = { dir, name: regPrimary.name, sameTag: regPrimary.sameTag || '', note: regPrimary.note || '' };
+    if (dir) {
+      primary = { dir, name: regPrimary.name, sameTag: regPrimary.sameTag || '', note: regPrimary.note || '' };
+    } else {
+      // 作者已明确登记主对标但未找到拆文目录，严禁静默替换成拆文库里的其他书
+      return { primary: null, secondaries: [], missingRegistered: regPrimary.name };
+    }
   }
   if (!primary) {
-    // 自动发现 对标/ 或 拆文库/ 下第一个合法短篇拆文目录（排除本书）
+    // 未登记主对标时，自动发现 对标/ 或 拆文库/ 下第一个合法短篇拆文目录（排除本书）
     for (const root of roots) {
       if (!isDir(root)) continue;
       for (const entry of fs.readdirSync(root).sort()) {
@@ -363,6 +368,36 @@ function isExplicitCrossGenre(primary) {
   return /不同题材|异题材|跨题材|不借[^，。；]*文风|不读[^，。；]*文风/.test(combined);
 }
 
+function isExplicitSameGenre(primary) {
+  if (!primary || isExplicitCrossGenre(primary)) return false;
+  return /同题材/.test(`${primary.sameTag || ''} ${primary.note || ''}`);
+}
+
+function resolveSameGenre(primary, genreDetected, mappedPack, projectGenrePack) {
+  if (isExplicitCrossGenre(primary)) return false;
+  if (projectGenrePack && genreDetected) return mappedPack === projectGenrePack;
+  if (isExplicitSameGenre(primary)) return true;
+  return null;
+}
+
+function buildStoryCoreDigest(report) {
+  const coreSec = extractSection(report, /^故事核/);
+  const legacyInnov = compactLines(extractSection(report, /^核心梗与八二微创新/), 6, 260);
+  if (!coreSec) return legacyInnov;
+  const coreLines = coreSec
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith('<!--') && !/^```/.test(l) && !/^\{.*\}$/.test(l));
+  const innovLines = coreLines.filter((l) => /^(?:[-*+]\s*)?\*{0,2}(?:沿用经典|换新切口|题材惯例|微创新)/.test(l));
+  const baseLines = coreLines.filter((l) => !innovLines.includes(l));
+  const parts = [
+    baseLines.length ? trimCap(baseLines.slice(0, 6).join('\n'), 320) : '',
+    innovLines.length ? trimCap(innovLines.slice(0, 4).join('\n'), 260) : '',
+    legacyInnov,
+  ].filter(Boolean);
+  return parts.join('\n');
+}
+
 function buildPlanPayload(primary, secondaries, projectGenrePack) {
   const meta = parseMeta(primary.dir);
   const report = readUtf8(path.join(primary.dir, '拆文报告.md')) || '';
@@ -371,17 +406,14 @@ function buildPlanPayload(primary, secondaries, projectGenrePack) {
 
   const genreDetected = (meta && meta.genre_detected) || '';
   const mappedPack = mapGenreDetected(genreDetected);
-  const explicitCross = isExplicitCrossGenre(primary);
-  const sameGenre = explicitCross
-    ? false
-    : Boolean(projectGenrePack && genreDetected && mappedPack === projectGenrePack);
+  const sameGenre = resolveSameGenre(primary, genreDetected, mappedPack, projectGenrePack);
 
   const metaSummary = meta
     ? {
         word_count: meta.word_count ?? null,
         genre_detected: genreDetected || null,
         mapped_genre_pack: mappedPack,
-        same_genre: explicitCross ? false : (projectGenrePack ? sameGenre : null),
+        same_genre: sameGenre,
         reversal_type: meta.structure_counts ? meta.structure_counts.reversal_type || null : null,
         structure_counts: meta.structure_counts || null,
         voice_metrics: meta.voice_metrics || null,
@@ -390,19 +422,14 @@ function buildPlanPayload(primary, secondaries, projectGenrePack) {
         word_count: null,
         genre_detected: null,
         mapped_genre_pack: null,
-        same_genre: explicitCross ? false : null,
+        same_genre: sameGenre,
         reversal_type: null,
         structure_counts: null,
         voice_metrics: null,
       };
 
   const sections = {
-    story_core: [
-      compactLines(extractSection(report, /^故事核/), 8, 360),
-      compactLines(extractSection(report, /^核心梗与八二微创新/), 6, 260),
-    ]
-      .filter(Boolean)
-      .join('\n'),
+    story_core: buildStoryCoreDigest(report),
     five_beats: compactLines(extractSection(report, /^结构划分/), 8, 420),
     burst_and_paywall: [
       compactLines(extractSection(report, /^B\.\s*爆点分析|^爆点分析/), 8, 320),
@@ -449,10 +476,9 @@ function buildDraftPayload(primary, stage, projectGenrePack) {
 
   const genreDetected = (meta && meta.genre_detected) || '';
   const mappedPack = mapGenreDetected(genreDetected);
-  const explicitCross = isExplicitCrossGenre(primary);
-  const sameGenre = explicitCross
-    ? false
-    : (!projectGenrePack || !genreDetected || mappedPack === projectGenrePack);
+  const resolvedSame = resolveSameGenre(primary, genreDetected, mappedPack, projectGenrePack);
+  // 与 buildPlanPayload 保持同一口径：仅在确认同题材或无项目题材（独立预览对标）时带入原文切片
+  const sameGenre = resolvedSame === true || (resolvedSame === null && !projectGenrePack);
 
   const slices = parseVoiceSlices(craft);
   const wantedIdx = STAGE_SLICE_INDEX[stage] || 1;
@@ -518,8 +544,9 @@ function buildStateCheck(projectDir) {
     }
   }
 
-  // 按小节切分 正文.md
-  const markerRe = /^(?:###\s*\d+\.?|###\s*第[一二三四五六七八九十百千万两〇零0-9]+章.*|\d+\.)$/;
+  // 按小节切分 正文.md（对齐 measure-short-metrics.js 的主流平台节号：### 1 / ### 第一章 / 第X章 / 一、 / 1. / 1、 / 裸数字 1）
+  const markerRe =
+    /^(?:###\s*\d+\.?|###\s*第[一二三四五六七八九十百千万两〇零0-9]+[章节回].*|第[一二三四五六七八九十百千万两〇零0-9]+[章节回](?:[\s\u3000：:、，].{0,30})?|[一二三四五六七八九十百]+[、.．](?:\s*.{0,30})?|\d{1,2}[.、]?)$/;
   const lines = body.split('\n');
   const sections = [];
   let cur = { label: '导语/开篇前', lines: [] };
@@ -535,7 +562,7 @@ function buildStateCheck(projectDir) {
   if (cur.lines.some((l) => l.trim())) sections.push(cur);
 
   const moneyRe =
-    /\d+(?:\.\d+)?\s*(?:[万亿千百]?\s*(?:元|块|两|文|贯)|万|亿|亩|平米|平方米|平|%)|百分之[一二三四五六七八九十百零\d]+|(?<!第)[零〇一二两三四五六七八九十百]+点[零〇一二三四五六七八九]+(?:[千百]?[万亿]|千)(?:元|块|两|贯)?(?!条|章|节|页|行|号|步|米|公里|层|级)|(?<!第)[一二两三四五六七八九十百零]+(?:[千百十][一二两三四五六七八九十百零]*)*[万亿](?:[零〇]?[一二两三四五六七八九十百千零〇]+)*(?:元|块|两|贯)?(?!条|章|节|页|行|号|步|米|公里|层|级)|(?<!第)[一二两三四五六七八九]+千(?:[零〇]?[一二两三四五六七八九]+[百十]?[一二两三四五六七八九]?)*(?![一二两三四五六七八九十百零]*[万亿])(?:元|块|两|贯)?(?!条|章|节|页|行|号|步|米|公里|层|级)|(?:[一二两三四五六七八九十百千零]+[百十][一二两三四五六七八九十零]*|[三四五六七八九十]+)(?:元|块|两|贯)|(?:一|二|两)(?:元|两银|两金)/g;
+    /\d{1,12}(?:\.\d{1,4})?\s{0,4}(?:[万亿千百]\s{0,4}(?:元|块|两|文|贯)|元|块|两|文|贯|万|亿|亩|平米|平方米|平|%)|百分之[一二三四五六七八九十百零\d]{1,8}|(?<!第)[零〇一二两三四五六七八九十百]{1,8}点[零〇一二三四五六七八九]{1,6}(?:[千百]?[万亿]|千)(?:元|块|两|贯)?(?!条|章|节|页|行|号|步|米|公里|层|级)|(?<!第)[一二两三四五六七八九十百][一二两三四五六七八九十百千零〇]{0,12}[万亿][一二两三四五六七八九十百千零〇]{0,12}(?:元|块|两|贯)?(?!条|章|节|页|行|号|步|米|公里|层|级)|(?<!第)[一二两三四五六七八九]千[一二两三四五六七八九十百零〇]{0,8}(?![万亿])(?:元|块|两|贯)?(?!条|章|节|页|行|号|步|米|公里|层|级)|(?:[一二两三四五六七八九十百千零〇]{2,12}|[三四五六七八九十])(?:元|块|两|贯)|(?:一|二|两)(?:元|两银|两金)/g;
   const timeRe =
     /(?:\d+月\d+日|\d+点(?:\d+分)?|(?:周|星期|礼拜)[一二三四五六日天末](?:早|上午|中午|下午|傍晚|晚上|夜里|深夜)?|(?:正|冬|腊|十[一二]?|[一二三四五六七八九])月(?:[初十廿卅][一二三四五六七八九十]?|[一二三四五六七八九十]{1,2}[日号夜]?)|(?<![周星期礼拜])第?[一二三四五六七八九十百\d]+(?:天|日|周年|周(?![老夫太先小女阿叔伯姑姨总哥姐弟妹氏某家宅府])|个月|年|晚|夜)[前后]?|半(?:个月|年)[前后]?|次日|隔天|前世|今生)/g;
   const objectRe =
@@ -824,8 +851,17 @@ function main(argv = process.argv.slice(2)) {
   if (!located.primary) {
     const message = located.disabled
       ? '作者已在 设定.md 声明不使用对标，已跳过对标召回，直接使用流派包。'
-      : '未找到可用短篇对标拆文，请直接使用流派包。';
-    const payload = { ok: true, found: false, disabled: Boolean(located.disabled), stage: opts.stage, message };
+      : located.missingRegistered
+        ? `设定.md 登记的主对标《${located.missingRegistered}》未在 对标/ 或 拆文库/ 中找到可用拆文，已跳过自动换书；请核对书名或先拆文。`
+        : '未找到可用短篇对标拆文，请直接使用流派包。';
+    const payload = {
+      ok: true,
+      found: false,
+      disabled: Boolean(located.disabled),
+      ...(located.missingRegistered ? { missing_registered: located.missingRegistered } : {}),
+      stage: opts.stage,
+      message,
+    };
     if (opts.json) process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
     else process.stdout.write(`${payload.message}\n`);
     return 0;

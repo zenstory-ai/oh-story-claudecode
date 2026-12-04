@@ -467,24 +467,30 @@ function parseBenchmarkPlotCatalog(benchDir) {
   if (chainSec) {
     for (const { header, rows } of parseMarkdownTables(chainSec)) {
       if (!header.length) continue;
-      const idIdx = pickCol(header, /链.*id|编号/i, 0);
-      const nameIdx = pickCol(header, /链名|名称/, 1);
-      const memIdx = pickCol(header, /包含|成员|单元|顺序/, 2);
+      const explicitIdIdx = header.findIndex((h) => /链.*id|编号/i.test(h));
+      const explicitNameIdx = header.findIndex((h, idx) => idx !== explicitIdIdx && /链名|名称/.test(h));
+      const idIdx = explicitIdIdx >= 0 ? explicitIdIdx : explicitNameIdx >= 0 ? -1 : 0;
+      const nameIdx = explicitNameIdx >= 0 ? explicitNameIdx : idIdx === 0 ? 1 : 0;
+      const memIdx = pickCol(header, /包含|成员|单元|顺序/, idIdx >= 0 ? 2 : 1);
       const spanIdx = header.findIndex((h) => /章节|范围|跨度/.test(h));
-      const strIdx = header.findIndex((h) => /强度|关联|可拆/.test(h));
-      const escIdx = pickCol(header, /升级|推进|不可拆|理由/, 4);
+      const strIdx = header.findIndex((h) => /(?:关联)?强度|是否可拆|可拆性|关联度/.test(h) && !/理由/.test(h));
+      const escExplicit = header.findIndex((h, idx) => idx !== strIdx && /升级|推进|不可拆|理由/.test(h));
+      const escIdx = escExplicit >= 0 ? escExplicit : (header.length > 4 && strIdx !== 4 ? 4 : -1);
       const escHeader = escIdx >= 0 ? header[escIdx] || '' : '';
+      let seq = 0;
       for (const r of rows) {
-        if (r.length >= 4 && r[idIdx] && !/^\{.*\}$/.test(r[idIdx])) {
+        const keyCell = idIdx >= 0 ? r[idIdx] : r[nameIdx];
+        if (r.length >= 4 && keyCell && !/^\{.*\}$/.test(keyCell)) {
+          seq += 1;
           const escVal = (escIdx >= 0 ? r[escIdx] : '') || '';
           let strengthVal = strIdx >= 0 ? r[strIdx] || '' : '';
           if (!strengthVal && /不可拆/.test(escHeader) && escVal) {
             strengthVal = '不可拆散';
-          } else if (!strengthVal && strIdx < 0 && spanIdx < 0) {
+          } else if (!strengthVal && strIdx < 0 && spanIdx < 0 && escIdx !== 3) {
             strengthVal = r[3] || '';
           }
           chains.push({
-            id: r[idIdx],
+            id: idIdx >= 0 ? r[idIdx] : `CH-${String(seq).padStart(2, '0')}`,
             name: (nameIdx >= 0 ? r[nameIdx] : '') || '',
             members: (memIdx >= 0 ? r[memIdx] : '') || '',
             span: spanIdx >= 0 ? r[spanIdx] || '' : '',
@@ -516,7 +522,11 @@ function parseBenchmarkPlotCatalog(benchDir) {
         if (r.length >= 2 && r[fileIdx] && !/^\{.*\}$/.test(r[fileIdx])) {
           const rawCell = r[fileIdx].trim();
           const mdLink = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(rawCell);
-          const fileName = (mdLink ? mdLink[2] : rawCell).replace(/`/g, '').replace(/^\.\//, '').trim();
+          const fileName = (mdLink ? mdLink[2] : rawCell)
+            .replace(/`/g, '')
+            .replace(/^\.\//, '')
+            .replace(/^剧情\//, '')
+            .trim();
           units.push({
             file: fileName,
             type: getVal(r, typeIdx, 1),
@@ -537,7 +547,11 @@ function parseBenchmarkPlotCatalog(benchDir) {
 
 function summarizePlotUnitCard(benchDir, unitFile) {
   if (!unitFile) return null;
-  const candidate = path.join(benchDir, '剧情', unitFile.endsWith('.md') ? unitFile : `${unitFile}.md`);
+  const cleaned = String(unitFile).replace(/^\.\//, '').replace(/^剧情\//, '').trim();
+  if (!cleaned) return null;
+  const plotDir = path.resolve(benchDir, '剧情');
+  const candidate = path.resolve(plotDir, cleaned.endsWith('.md') ? cleaned : `${cleaned}.md`);
+  if (!candidate.startsWith(`${plotDir}${path.sep}`)) return null;
   const text = readText(candidate);
   if (!text) return null;
   const fields = {};

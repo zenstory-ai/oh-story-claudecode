@@ -2223,6 +2223,107 @@ def test_short_analyze_scripts_and_validator() -> None:
         md_cv = run(measure, "--markdown", cv_file).stdout
         require("≤15 字极短段" in md_cv and "段长起伏度" in md_cv, f"短篇 markdown 表应输出 ≤15 字极短段与段长起伏度：{md_cv}")
 
+        # 7) Dual-numbered short story with leading prologue (楔子) aligns detected_paywall_after_section with final sections[]
+        dual_xiezi = area / "dual_xiezi.txt"
+        dual_xiezi.write_text(
+            "楔子\n十年前的雪夜埋下旧怨。\n\n"
+            "### 第1章 免费段\n\n"
+            "1.\n第一节正文内容。\n\n"
+            "2.\n第二节正文内容。\n\n"
+            "### 第2章 付费段\n\n"
+            "3.\n第三节付费首拍正文。\n\n"
+            "4.\n第四节高潮清算正文。\n",
+            encoding="utf-8",
+        )
+        m_dx = json.loads(run(measure, "--json", dual_xiezi).stdout)
+        require(
+            m_dx["section_count"] == 5
+            and m_dx["sections"][0]["marker"] == "楔子"
+            and m_dx["detected_paywall_after_section"] == 3,
+            f"含楔子的双编号短篇付费断点节号应按合并后 sections 下标计算为 3：{m_dx}",
+        )
+
+        # 8) validate-short-output handles CR-only line endings cleanly
+        cr_dir = area / "valid_short_cr"
+        (cr_dir / "原文").mkdir(parents=True)
+        (cr_dir / "原文" / "原文.txt").write_bytes("1.\r正文。\r".encode("utf-8"))
+        for fname, txt in [
+            ("拆文报告.md", "### 故事核\n一句话\n### 结构划分\n表\n### 五维评估\n表\n### 可复用结构\n1. 手法\n"),
+            ("情节节点.md", "N1 **开局**：位置第1节\nN2 **卡点**：位置第2节\nN3 **清算**：位置第3节\n"),
+            ("写作手法.md", orig_craft),
+        ]:
+            (cr_dir / fname).write_bytes(txt.replace("\n", "\r").encode("utf-8"))
+        (cr_dir / "_meta.json").write_bytes(valid_meta_json.replace("\r\n", "\r").encode("utf-8"))
+        v_cr = run(validator, "--json", cr_dir)
+        require(v_cr.returncode == 0 and json.loads(v_cr.stdout)["ok"] is True,
+                f"CR-only 短篇产物应通过 validate-short-output.js：{v_cr.stdout}{v_cr.stderr}")
+
+        # 9) validate_long_output: auxiliary 5-col table ignored, 剧情/ prefix supported, traversal blocked
+        lv_dir = area / "long_validator_edges"
+        (lv_dir / "剧情").mkdir(parents=True)
+        (lv_dir / "角色").mkdir(parents=True)
+        (lv_dir / "剧情" / "情绪模块.md").write_text(
+            "### EM-001 验资反杀\n| 字段 | 内容 |\n|---|---|\n| 读者想看什么 | 当场亮证 |\n| 情绪链 | 憋屈→反杀 |\n",
+            encoding="utf-8",
+        )
+        (lv_dir / "剧情" / "节奏.md").write_text(
+            "| 循环ID | 章节 | 铺垫 | 释放 | 反应 | 衔接 |\n|---|---|---|---|---|---|\n| RH-001 | 第1章 | 压 | 爆 | 惊 | 钩 |\n",
+            encoding="utf-8",
+        )
+        (lv_dir / "剧情" / "故事线.md").write_text(
+            "## 故事框架\n| 项目 | 内容 |\n|---|---|\n| 框架类型 | 升级 |\n| 核心卖点与换新点 | 借规矩反杀 |\n",
+            encoding="utf-8",
+        )
+        (lv_dir / "剧情" / "首战.md").write_text("| 项目 | 内容 |\n|---|---|\n| 概要 | 首战反杀。 |\n", encoding="utf-8")
+        (lv_dir / "剧情" / "README.md").write_text(
+            "## 剧情链清单\n| 链ID | 链名 | 包含单元 | 是否可拆 | 跨单元怎么升级 |\n|---|---|---|---|---|\n"
+            "| CH-01 | 首战链 | 首战 | 不可拆散 | 赌注升级 |\n\n"
+            "## 剧情单元清单\n| 剧情单元 | 类型 |\n|---|---|\n| `剧情/首战.md` | 主线 |\n",
+            encoding="utf-8",
+        )
+        (lv_dir / "角色" / "角色关系.md").write_text(
+            "## 阵营总览（辅助说明表，非关系边表）\n"
+            "| 阵营 | 主体人物 | 与主角关系 | 立场 | 备注 |\n|---|---|---|---|---|\n"
+            "| 侯府 | 老夫人 | 祖母 | 偏心 | 辅助说明 |\n\n"
+            "## 关系边表\n"
+            "| 关系ID | 主体 → 客体 | 关系类型 | 表面关系 | 真实关系 | 关系阵营 | 知情状态 |\n|---|---|---|---|---|---|---|\n"
+            "| R-1 | 沈微 --> 陆衡 | 盟友 | 疏离 | 暗中联手 | 盟友 | 双方皆知 |\n",
+            encoding="utf-8",
+        )
+        lv_ok = run(RUNTIME / "validate_long_output.js", "--json", "--stage", "stage3", lv_dir)
+        require(lv_ok.returncode == 0 and json.loads(lv_ok.stdout)["ok"] is True,
+                f"剧情/ 前缀单元路径应通过 stage3 校验：{lv_ok.stdout}{lv_ok.stderr}")
+        lv_s4 = run(RUNTIME / "validate_long_output.js", "--json", "--stage", "stage4", lv_dir)
+        require(lv_s4.returncode == 0 and json.loads(lv_s4.stdout)["ok"] is True,
+                f"辅助 5 列表不应误报缺少箭头且 --> 箭头应合法：{lv_s4.stdout}{lv_s4.stderr}")
+        chart_mod = load_chart_module()
+        parsed_rels, parsed_skipped = chart_mod.parse_relations((lv_dir / "角色" / "角色关系.md").read_text(encoding="utf-8"))
+        require(
+            parsed_skipped == 0 and len(parsed_rels) == 1
+            and parsed_rels[0]["source"] == "沈微" and parsed_rels[0]["target"] == "陆衡",
+            f"render_relation_chart.py 必须完整解析 --> 箭头且不留尾部连字符：{parsed_rels} skipped={parsed_skipped}",
+        )
+        (lv_dir / "角色" / "角色关系.md").write_text(
+            "## 关系边表\n"
+            "| 关系ID | 主体 → 客体 | 关系类型 | 表面关系 | 真实关系 | 关系阵营 | 知情状态 |\n|---|---|---|---|---|---|---|\n"
+            "| R-1 | 沈微 --> 陆衡 | 盟友 | 疏离 | 暗中联手 | 盟友 | 双方皆知 |\n"
+            "| R-2 | → 陆衡 | 敌对 | 冷漠 | 暗算 | 敌对 | 单方知情 |\n"
+            "| R-3 | 沈微 → | 敌对 | 冷漠 | 暗算 | 敌对 | 单方知情 |\n",
+            encoding="utf-8",
+        )
+        lv_s4_half = run(RUNTIME / "validate_long_output.js", "--json", "--stage", "stage4", lv_dir)
+        require(
+            lv_s4_half.returncode == 1 and "有 2 行" in lv_s4_half.stdout,
+            f"单侧为空的关系行必须被 validate_long_output.js 拦截：{lv_s4_half.stdout}{lv_s4_half.stderr}",
+        )
+        (lv_dir / "剧情" / "README.md").write_text(
+            "## 剧情单元清单\n| 剧情单元 | 类型 |\n|---|---|\n| `../拆文报告.md` | 主线 |\n",
+            encoding="utf-8",
+        )
+        lv_trav = run(RUNTIME / "validate_long_output.js", "--json", "--stage", "stage3", lv_dir)
+        require(lv_trav.returncode == 1 and "越出 剧情/ 目录" in lv_trav.stdout,
+                f"越界单元路径必须被拦截：{lv_trav.stdout}")
+
 
 if __name__ == "__main__":
     raise SystemExit(main())
