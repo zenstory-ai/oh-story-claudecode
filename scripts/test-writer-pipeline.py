@@ -45,8 +45,7 @@ class PipelineTests(unittest.TestCase):
         return file
 
     def call(self, script, *args, env=None):
-        script_js = script[:-3] + '.js' if script.endswith('.py') else script
-        return subprocess.run([NODE, str(SCRIPTS / script_js), *map(str, args)],
+        return subprocess.run([NODE, str(SCRIPTS / script), *map(str, args)],
                               cwd=self.tmp.name, capture_output=True, encoding='utf-8',
                               env={**os.environ, **(env or {})})
 
@@ -143,7 +142,7 @@ class PipelineTests(unittest.TestCase):
 
     def test_builder_native_path_and_downgrade(self):
         out = self.book / 'prompt.txt'
-        result = self.call('build_writer_prompt.py', '--project', self.book, '--chapter', 1, '--out', out)
+        result = self.call('build_writer_prompt.js', '--project', self.book, '--chapter', 1, '--out', out)
         self.assertEqual(result.returncode, 0, result.stderr)
         prompt = out.read_text(encoding='utf-8')
         self.assertIn(str((self.book / '正文/第001章_一封信.md').resolve()), prompt)
@@ -165,7 +164,7 @@ class PipelineTests(unittest.TestCase):
             }}}
         memory_input = Path(self.tmp.name) / 'memory.json'
         memory_input.write_text(json.dumps(event, ensure_ascii=False), encoding='utf-8')
-        recorded = self.call('author_memory_commit.py', 'record', '--workspace', self.book, '--input', memory_input)
+        recorded = self.call('author_memory_commit.js', 'record', '--workspace', self.book, '--input', memory_input)
         self.assertEqual(recorded.returncode, 0, recorded.stdout + recorded.stderr)
         result = self.build()
         self.assertIn('- 对话一律用直角引号（AP001）', result.stdout)
@@ -175,7 +174,7 @@ class PipelineTests(unittest.TestCase):
         # 超编时装不下的条目不能悄悄略过：注入块只放写手读到的那几行（计满 2KB），
         # 核对报告点名全部漏项（不再只数前 20 个编号），并拼好章末对作者说的原话。
         (self.book / '.story-deployed').write_text('agents_version: 34\n', encoding='utf-8')
-        self.assertEqual(self.call('author_memory_commit.py', 'init', '--workspace', self.book).returncode, 0)
+        self.assertEqual(self.call('author_memory_commit.js', 'init', '--workspace', self.book).returncode, 0)
         operations = [{'action': 'remember', 'preference': {
             'kind': 'prose_style', 'scope': {'level': 'global', 'value': None},
             'assertion': f'习惯{n:02d}：' + '写' * 36, 'quote': f'第{n}条习惯', 'source_ref': 'test',
@@ -187,10 +186,10 @@ class PipelineTests(unittest.TestCase):
             memory_input.write_text(json.dumps({'schema_version': 1, 'transaction_id': f'flood-{revision}',
                                                 'expected_state_revision': revision, 'operations': batch},
                                                ensure_ascii=False), encoding='utf-8')
-            committed = self.call('author_memory_commit.py', 'commit', '--workspace', self.book, '--input', memory_input)
+            committed = self.call('author_memory_commit.js', 'commit', '--workspace', self.book, '--input', memory_input)
             self.assertEqual(committed.returncode, 0, committed.stdout + committed.stderr)
         out = self.book / 'prompt.txt'
-        result = self.call('build_writer_prompt.py', '--project', self.book, '--chapter', 1, '--out', out)
+        result = self.call('build_writer_prompt.js', '--project', self.book, '--chapter', 1, '--out', out)
         self.assertEqual(result.returncode, 0, result.stderr)
         prompt = out.read_text(encoding='utf-8')
         injected = [line for line in prompt.splitlines() if line.startswith('- 习惯')]
@@ -210,7 +209,7 @@ class PipelineTests(unittest.TestCase):
         # 合并后的漏项按重要度排，后一次查询才漏的 high 习惯排在前一次漏的 low 习惯前面；不到 8 条不加「等」。
         (self.book / '.story-deployed').write_text('agents_version: 34\n', encoding='utf-8')
         self.put('设定/题材定位.md', '# 题材定位\n- 题材类型：都市 · 悬疑\n')
-        self.assertEqual(self.call('author_memory_commit.py', 'init', '--workspace', self.book).returncode, 0)
+        self.assertEqual(self.call('author_memory_commit.js', 'init', '--workspace', self.book).returncode, 0)
 
         def op(assertion, importance, level='global', value=None):
             return {'action': 'remember', 'preference': {
@@ -228,10 +227,10 @@ class PipelineTests(unittest.TestCase):
             memory_input.write_text(json.dumps({'schema_version': 1, 'transaction_id': f'genres-{revision}',
                                                 'expected_state_revision': revision, 'operations': batch},
                                                ensure_ascii=False), encoding='utf-8')
-            committed = self.call('author_memory_commit.py', 'commit', '--workspace', self.book, '--input', memory_input)
+            committed = self.call('author_memory_commit.js', 'commit', '--workspace', self.book, '--input', memory_input)
             self.assertEqual(committed.returncode, 0, committed.stdout + committed.stderr)
         out = self.book / 'prompt.txt'
-        result = self.call('build_writer_prompt.py', '--project', self.book, '--chapter', 1, '--out', out)
+        result = self.call('build_writer_prompt.js', '--project', self.book, '--chapter', 1, '--out', out)
         self.assertEqual(result.returncode, 0, result.stderr)
         prompt = out.read_text(encoding='utf-8')
         self.assertEqual(prompt.count('- 全局高：短句推进（AP011）'), 1)  # 两次查询都带上，只注入一遍
@@ -246,7 +245,7 @@ class PipelineTests(unittest.TestCase):
         # 前一次挤掉、后一次带上的全局习惯不算没带上。
         (self.book / '.story-deployed').write_text('agents_version: 34\n', encoding='utf-8')
         self.put('设定/题材定位.md', '# 题材定位\n- 题材类型：都市 · 悬疑\n')
-        self.assertEqual(self.call('author_memory_commit.py', 'init', '--workspace', self.book).returncode, 0)
+        self.assertEqual(self.call('author_memory_commit.js', 'init', '--workspace', self.book).returncode, 0)
 
         def op(assertion, importance, level='global', value=None):
             return {'action': 'remember', 'preference': {
@@ -264,7 +263,7 @@ class PipelineTests(unittest.TestCase):
             memory_input.write_text(json.dumps({'schema_version': 1, 'transaction_id': f'early-{revision}',
                                                 'expected_state_revision': revision, 'operations': batch},
                                                ensure_ascii=False), encoding='utf-8')
-            committed = self.call('author_memory_commit.py', 'commit', '--workspace', self.book, '--input', memory_input)
+            committed = self.call('author_memory_commit.js', 'commit', '--workspace', self.book, '--input', memory_input)
             self.assertEqual(committed.returncode, 0, committed.stdout + committed.stderr)
         result = self.build()
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -284,7 +283,7 @@ class PipelineTests(unittest.TestCase):
         args = ['record', '--workspace', workspace, '--input', memory_input]
         if book_root is not None:
             args += ['--book-root', book_root]
-        recorded = self.call('author_memory_commit.py', *args)
+        recorded = self.call('author_memory_commit.js', *args)
         self.assertEqual(recorded.returncode, 0, recorded.stdout + recorded.stderr)
 
     def move_book(self, *parts):
@@ -358,7 +357,7 @@ class PipelineTests(unittest.TestCase):
         home = book.parent
         (home / '.active-book').write_text('雾港 来信\n', encoding='utf-8')
         self.remember(home, '主目录：本书条目', book_root=book, level='book', value='雾港 来信')
-        result = self.call('build_writer_prompt.py', '--project', self.book, '--chapter', 1,
+        result = self.call('build_writer_prompt.js', '--project', self.book, '--chapter', 1,
                            env={'HOME': str(home), 'USERPROFILE': str(home)})
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('认不出创作工作区', result.stdout)
@@ -374,7 +373,7 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('认不出创作工作区', result.stdout)
         self.assertEqual(self.memory_files(workspace), before, '代查不得挪动书级记忆')
-        query = self.call('author_memory_commit.py', 'query', '--workspace', workspace, '--book-root', book,
+        query = self.call('author_memory_commit.js', 'query', '--workspace', workspace, '--book-root', book,
                           '--kind', 'prose_style')
         self.assertEqual(query.returncode, 0, query.stdout + query.stderr)
         self.assertEqual(json.loads(query.stdout)['lines'], ['- 无迹象：本书条目（BP001）'])
@@ -393,7 +392,7 @@ class PipelineTests(unittest.TestCase):
                 'importance': 'high', 'status': 'active', 'reason': '作者明确要求', 'conflicts_with': [],
                 }}}
             memory_input.write_text(json.dumps(event, ensure_ascii=False), encoding='utf-8')
-            recorded = self.call('author_memory_commit.py', 'record', '--workspace', self.book, '--input', memory_input)
+            recorded = self.call('author_memory_commit.js', 'record', '--workspace', self.book, '--input', memory_input)
             self.assertEqual(recorded.returncode, 0, recorded.stdout + recorded.stderr)
         result = self.build()
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -536,7 +535,7 @@ class PipelineTests(unittest.TestCase):
         self.assertIn('退婚书签了吧', res.stdout)
 
     def test_bare_out_archives_into_book_work_dir(self):
-        result = self.call('build_writer_prompt.py', '--project', self.book, '--chapter', 1, '--out')
+        result = self.call('build_writer_prompt.js', '--project', self.book, '--chapter', 1, '--out')
         self.assertEqual(result.returncode, 0, result.stderr)
         work = (self.book / '.story/work/第001章').resolve()
         archived = work / 'writer_prompt.md'
@@ -584,12 +583,12 @@ class PipelineTests(unittest.TestCase):
         self.put('正文/第9章_旧.md', '### 第9章 旧\n九')
         self.put('正文/第10章_最近.md', '# 第010章 最近\n十')
         self.put('正文/第99章_未来.md', '#### 第99章 未来\n后续秘密')
-        result = self.call('build_writer_prompt.py', '--project', self.book, '--chapter', 11)
+        result = self.call('build_writer_prompt.js', '--project', self.book, '--chapter', 11)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('：# 第011章 回信', result.stdout)
         self.assertNotIn('后续秘密', result.stdout)
         (self.book / '正文/第10章_最近.md').unlink()
-        self.assertEqual(self.call('build_writer_prompt.py', '--project', self.book, '--chapter', 11).returncode, 2)
+        self.assertEqual(self.call('build_writer_prompt.js', '--project', self.book, '--chapter', 11).returncode, 2)
 
     def test_multiline_unit_fields_and_short_style(self):
         self.put('设定/文风.md', '## 对话\n优先用短问句推进分歧，保留必要的直接心理。')
@@ -720,7 +719,7 @@ class PipelineTests(unittest.TestCase):
     def test_architect_brief_carries_only_the_moment_files(self):
         # 开书按作者确认点分时刻：卷纲任务包只带卷纲时刻的流程、模板与流派包，细纲任务包只带细纲时刻的；
         # 主会话不读包，story-architect 在新上下文里只读包和项目文件。
-        vol = self.call('build_architect_brief.py', '--project', self.book, '--task', 'volume', '--volume', 1)
+        vol = self.call('build_architect_brief.js', '--project', self.book, '--task', 'volume', '--volume', 1)
         self.assertEqual(vol.returncode, 0, vol.stderr)
         info = json.loads(vol.stdout)
         text = Path(info['brief']).read_text(encoding='utf-8')
@@ -742,14 +741,14 @@ class PipelineTests(unittest.TestCase):
         self.assertLess(info['chars'], 30000)
         # 设定/题材定位.md 写了题材类型时，自动附带命中的 1 份 genre-styles 流派包。
         self.put('设定/题材定位.md', '# 题材定位\n- 题材类型：都市脑洞\n')
-        vol_with_pack = json.loads(self.call('build_architect_brief.py', '--project', self.book, '--task', 'volume', '--volume', 1).stdout)
+        vol_with_pack = json.loads(self.call('build_architect_brief.js', '--project', self.book, '--task', 'volume', '--volume', 1).stdout)
         self.assertTrue(any(name.startswith('genre-styles/都市脑洞系统.md') for name in vol_with_pack['includes']), vol_with_pack['includes'])
         # story-architect 不能执行命令：覆盖本批章节的单元闭包由脚本取好放进包里。
         self.volume.write_text(self.volume_text() + '### 剧情单元 L1-02\n> 作用域：单元级 L1-02\n'
                                '- 章节范围：第4-12章\n- 单元情绪引擎：保管→被追查→反将一军\n', encoding='utf-8')
-        first = json.loads(self.call('build_architect_brief.py', '--project', self.book, '--task', 'outline',
+        first = json.loads(self.call('build_architect_brief.js', '--project', self.book, '--task', 'outline',
                                      '--chapters', '1-3').stdout)
-        later = json.loads(self.call('build_architect_brief.py', '--project', self.book, '--task', 'outline',
+        later = json.loads(self.call('build_architect_brief.js', '--project', self.book, '--task', 'outline',
                                      '--chapters', '4-10').stdout)
         self.assertIn('flow-outline.md（排纲方法·含黄金三章）', first['includes'])
         self.assertIn('flow-outline.md（排纲方法）', later['includes'])
@@ -763,19 +762,19 @@ class PipelineTests(unittest.TestCase):
         outline_text = Path(first['brief']).read_text(encoding='utf-8')
         self.assertIn('卷首约束', outline_text)  # 卷级常任随闭包进包
         self.assertIn('你不执行命令', outline_text)
-        both = json.loads(self.call('build_architect_brief.py', '--project', self.book, '--task', 'outline',
+        both = json.loads(self.call('build_architect_brief.js', '--project', self.book, '--task', 'outline',
                                     '--chapters', '2-5').stdout)
         both_text = Path(both['brief']).read_text(encoding='utf-8')
         self.assertIn('保管→被追查', both_text)
         self.assertEqual(both_text.count('信件内容本卷不揭示'), 1)  # 跨两个单元，卷级常任只给一次
-        uncovered = self.call('build_architect_brief.py', '--project', self.book, '--task', 'outline', '--chapters', '30-31')
+        uncovered = self.call('build_architect_brief.js', '--project', self.book, '--task', 'outline', '--chapters', '30-31')
         self.assertEqual(uncovered.returncode, 2)
         self.assertIn('找不到覆盖第30-31章的剧情段', uncovered.stderr)
         # 单元只覆盖请求的一部分：不能静默只给一半，点名缺的章。
-        partial = self.call('build_architect_brief.py', '--project', self.book, '--task', 'outline', '--chapters', '10-14')
+        partial = self.call('build_architect_brief.js', '--project', self.book, '--task', 'outline', '--chapters', '10-14')
         self.assertEqual(partial.returncode, 2, partial.stdout)
         self.assertIn('剧情段只覆盖了一部分，缺覆盖第13-14章', partial.stderr)
-        rules = json.loads(self.call('build_architect_brief.py', '--project', self.book, '--task', 'outline',
+        rules = json.loads(self.call('build_architect_brief.js', '--project', self.book, '--task', 'outline',
                                      '--chapters', '30-31', '--rules-only').stdout)
         self.assertFalse(any('卷纲取段' in name for name in rules['includes']))
         self.assertIn('## 细纲（第 N 章）', outline_text)
@@ -791,7 +790,7 @@ class PipelineTests(unittest.TestCase):
         self.assertIn('角色定位：', outline_text)
         self.assertIn('flow-outline.md（细纲与排纲笔记模板）', first['includes'])
         self.assertIn('排纲笔记', outline_text)
-        world = json.loads(self.call('build_architect_brief.py', '--project', self.book, '--task', 'world').stdout)
+        world = json.loads(self.call('build_architect_brief.js', '--project', self.book, '--task', 'world').stdout)
         world_text = Path(world['brief']).read_text(encoding='utf-8')
         self.assertIn('## 作者已定', world_text)
         self.assertIn('核心梗三层与金手指', world_text)
@@ -817,7 +816,7 @@ class PipelineTests(unittest.TestCase):
         # 前 3 章细纲要排正面交锋、立起切身赌注。
         self.assertIn('正面交锋', outline_text)
         self.assertIn('切身赌注', outline_text)
-        too_many = self.call('build_architect_brief.py', '--project', self.book, '--task', 'outline', '--chapters', '1-11')
+        too_many = self.call('build_architect_brief.js', '--project', self.book, '--task', 'outline', '--chapters', '1-11')
         self.assertEqual(too_many.returncode, 2)
         self.assertIn('一批细纲最多 10 章', too_many.stderr)
 
@@ -829,7 +828,7 @@ class PipelineTests(unittest.TestCase):
         prompt = res.stdout.split('以下不进 prompt', 1)[0]
         self.assertIn('主流派包：agent-references/genre-styles/幻想言情仙侠.md', prompt)
 
-        arch = self.call('build_architect_brief.py', '--project', self.book, '--task', 'world')
+        arch = self.call('build_architect_brief.js', '--project', self.book, '--task', 'world')
         self.assertEqual(arch.returncode, 0, arch.stderr)
         arch_text = Path(json.loads(arch.stdout)['brief']).read_text(encoding='utf-8')
         self.assertIn('幻想言情仙侠', arch_text)
@@ -855,7 +854,7 @@ class PipelineTests(unittest.TestCase):
     def test_architect_brief_names_unit_cards_missing_scope_lines(self):
         # 单元卡少了「> 作用域：」行时取段器认不出它，报错要点名这张卡，而不是笼统说「要写章节范围」。
         self.volume.write_text('# 第一卷\n### 剧情单元 L1-01\n- 章节范围：第1-3章\n', encoding='utf-8')
-        result = self.call('build_architect_brief.py', '--project', self.book, '--task', 'outline', '--chapters', '1-3')
+        result = self.call('build_architect_brief.js', '--project', self.book, '--task', 'outline', '--chapters', '1-3')
         self.assertEqual(result.returncode, 2, result.stdout)
         self.assertIn('标题末尾缺单元编号注释（如 <!-- L1-01 -->）：卷纲_第一卷.md「剧情单元 L1-01」', result.stderr)
         self.assertIn('--check --strict', result.stderr)
@@ -863,7 +862,7 @@ class PipelineTests(unittest.TestCase):
         self.volume.write_text('# 第一卷\n## 全卷规矩 <!-- 全卷 -->\n1. 信不拆\n'
                                '### 第一段剧情：码头 <!-- L1-01 -->\n- 章节范围：第1-3章\n'
                                '#### 备注\n- 子标题跟着这一段\n', encoding='utf-8')
-        fresh = self.call('build_architect_brief.py', '--project', self.book, '--task', 'outline', '--chapters', '1-3')
+        fresh = self.call('build_architect_brief.js', '--project', self.book, '--task', 'outline', '--chapters', '1-3')
         self.assertEqual(fresh.returncode, 0, fresh.stderr)
         info = json.loads(fresh.stdout)
         self.assertTrue(any('剧情段 L1-01' in name for name in info['includes']))
@@ -885,7 +884,7 @@ class PipelineTests(unittest.TestCase):
         # build_architect_brief.js 与 build_writer_prompt.js 统一匹配 /^卷纲_.*\.md$/（如 卷纲_序章.md）。
         self.volume.unlink()
         self.put('大纲/卷纲_序章.md', self.volume_text())
-        brief = self.call('build_architect_brief.py', '--project', self.book, '--task', 'outline', '--chapters', '1-3')
+        brief = self.call('build_architect_brief.js', '--project', self.book, '--task', 'outline', '--chapters', '1-3')
         self.assertEqual(brief.returncode, 0, brief.stderr)
         info = json.loads(brief.stdout)
         self.assertTrue(any('剧情段 L1-01' in name for name in info['includes']), info['includes'])
@@ -907,7 +906,7 @@ class PipelineTests(unittest.TestCase):
         self.assertIn('继续往下写的正文切片。', prompt)
         self.assertIn('悬疑灵异.md', prompt)
         self.assertNotIn('豪门虐恋追妻.md', prompt)
-        brief = self.call('build_architect_brief.py', '--project', self.book, '--task', 'world')
+        brief = self.call('build_architect_brief.js', '--project', self.book, '--task', 'world')
         self.assertEqual(brief.returncode, 0, brief.stderr)
         brief_text = Path(json.loads(brief.stdout)['brief']).read_text(encoding='utf-8')
         self.assertIn('悬疑灵异', brief_text)
@@ -1373,7 +1372,7 @@ class ImportOutlineBriefTests(unittest.TestCase):
         self.assertNotIn('L1-05', text)
 
     def test_cards_the_writer_cannot_read_stop_the_brief(self):
-        # 写正文时 outline_view.py --unit 认不出的卷纲（缺作用域行、旧的表格形单元），任务包也不收。
+        # 写正文时 outline_view.js --unit 认不出的卷纲（缺作用域行、旧的表格形单元），任务包也不收。
         self.put('大纲/卷纲_第1卷.md', '# 第一卷\n\n### 剧情单元 L1-01\n- 章节范围：第1-12章\n')
         missing_scope = self.call('1-12')
         self.assertEqual(missing_scope.returncode, 2)

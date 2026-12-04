@@ -16,7 +16,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { extname, basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { createHash, randomUUID } from "node:crypto";
 
 const MODULE_PATH = fileURLToPath(import.meta.url);

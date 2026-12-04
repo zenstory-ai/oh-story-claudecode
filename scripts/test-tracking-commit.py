@@ -1259,7 +1259,7 @@ class TrackingCommitTests(unittest.TestCase):
         self.assertIn("snapshot_files", missing_gu.stderr)
         self.assertEqual(self.read_state()["last_committed_chapter"], 61)
 
-        # 通过 storyctl.py chapter commit 正式提交第 62 章，验证工作目录连同 snapshots/ 自动清理。
+        # 通过 storyctl.js chapter commit 正式提交第 62 章，验证工作目录连同 snapshots/ 自动清理。
         (self.project / "正文/第062章_驰援西营.md").write_text(
             "# 第062章 驰援西营\n"
             + "\n".join(f"顾长渊在西营核对第{i}册军械账目，沈砚旁证北境第{i}道暗桩口供。" for i in range(1, 36))

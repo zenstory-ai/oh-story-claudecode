@@ -31,7 +31,6 @@ const SOFT_FIELD_NAMES = [
 ]
 const SOFT_FIELDS = SOFT_FIELD_NAMES.map((names) => names[0])
 const SUBSECTION_NAMES = [['这章怎么走', '内容概括'], ['情节安排'], ['人物关系和出场顺序'], ['情节细化']]
-const SUBSECTIONS = SUBSECTION_NAMES.map((names) => names[0])
 const FIVE_ACT = ['起因', '发展', '转折', '高潮', '结尾']
 const PLOT_HEADER_FIRST = /^(?:#|序号)$/
 const INTENT_FIELDS = ['目标情绪', '主角目标/关键选择']
@@ -372,4 +371,4 @@ function main(argv) {
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2))
 
-module.exports = { verify, parseWordcountTarget, parseWordcountRange, FIELDS, FIELD_NAMES, SOFT_FIELDS, SOFT_FIELD_NAMES, SUBSECTIONS, FIVE_ACT }
+module.exports = { verify, parseWordcountTarget, parseWordcountRange, FIELDS, FIELD_NAMES, SOFT_FIELDS, SOFT_FIELD_NAMES, FIVE_ACT }

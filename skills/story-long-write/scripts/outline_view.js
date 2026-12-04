@@ -88,10 +88,6 @@ function unitIdOf(value) {
   return found ? found[1] : null;
 }
 
-function chapterUnit(outlineText) {
-  return unitIdOf(fieldValue(outlineText, CHAPTER_UNIT_FIELDS));
-}
-
 function unitForChapter(sections, chapter) {
   for (const section of sections) {
     if (section.status === '已退役' || !section.unit || !isUnitCard(section)) {
@@ -523,7 +519,6 @@ module.exports = {
   isUnitCard,
   fieldValue,
   unitIdOf,
-  chapterUnit,
   unitForChapter,
   chapterUnitInVolume,
   readUtf8Sig,
