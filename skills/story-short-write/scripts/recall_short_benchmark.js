@@ -2,17 +2,17 @@
 'use strict';
 
 /**
- * 短篇拆文分层召回与分批状态自核工具（零依赖）
+ * 短篇拆文按阶段提取与分批核对工具（零依赖）
  *
  * 用法：
  *   node skills/story-short-write/scripts/recall_short_benchmark.js --stage plan|opening|mid|climax|state-check|all [--project <短篇目录>] [--benchmark <书名或拆文目录>] [--json]
  *
  * 约定：
- *   - plan        ：构思/列纲阶段，按层抽取 _meta.json、故事核（含八成惯例/两成微创新）、五段占比、爆点与付费断点、反转、人物表里关系、可复用结构、压缩情节节点骨架与避坑提醒
- *   - opening     ：Phase 3 开篇批，同题材精准注入「切片 1｜开门见山导语」+ 核心手法 + 避坑（异题材仅出节奏提示，不注原文切片）
- *   - mid         ：Phase 3 中段交锋/卡点批，同题材精准注入「切片 2｜对话交锋或反派压迫」+ 核心手法 + 避坑
- *   - climax      ：Phase 3 高潮清算批，同题材精准注入「切片 3｜高潮打脸或明账清算」+ 核心手法 + 避坑
- *   - state-check ：Phase 3 分批落稿轻量状态自核（扫描 正文.md 已写各节的出场人名、金额数值与时间锚点，防中后段漂移）
+ *   - plan        ：构思/列纲阶段，按需要提取 _meta.json、故事核（含沿用经典与换新切口）、五段占比、爆点与付费断点、反转、人物明暗关系、可复用结构、精简情节节点与避坑提醒
+ *   - opening     ：Phase 3 开篇批，同题材带入「切片 1｜开门见山导语」+ 核心手法 + 避坑（异题材仅出节奏提示，不带原文切片）
+ *   - mid         ：Phase 3 中段交锋/卡点批，同题材带入「切片 2｜对话交锋或反派压迫」+ 核心手法 + 避坑
+ *   - climax      ：Phase 3 高潮清算批，同题材带入「切片 3｜高潮打脸或明账清算」+ 核心手法 + 避坑
+ *   - state-check ：Phase 3 分批落稿轻量状态核对（扫描 正文.md 已写各节的出场人名、金额数字与时间点，防中后段前后打架）
  *   - all         ：一次性输出 plan + 三段切片信息（适合快速审阅对标）
  */
 
@@ -681,7 +681,7 @@ function buildStateCheck(projectDir) {
     declared_characters: declaredChars,
     sections: sectionLedgers,
     prop_ledger: propLedger,
-    checklist: '请对照上表核查：① 已出场人物姓氏/称呼是否前后一致；② 金额/占比/账单数字是否守恒；③ 时间跨度与昼夜/季节是否自洽；④ 关键证物/道具跨节去向是否闭环（防前节带走/清空、后节凭空复现）。',
+    checklist: '请对照上表核查：① 已出场人物姓氏和称呼是否前后一致；② 金额、占比和账单数字前后是否对得上；③ 时间跨度与昼夜、季节是否顺得下来；④ 关键证物和道具的去向是否交代清楚（防前节拿走或清空、后节又凭空冒出来）。',
   };
 }
 
@@ -704,13 +704,13 @@ function renderPlanText(plan) {
   const pushSec = (title, body) => {
     if (body) lines.push('', `## ${title}`, body);
   };
-  pushSec('故事核与八二微创新', s.story_core);
+  pushSec('故事核与换新点', s.story_core);
   pushSec('五段结构占比', s.five_beats);
   pushSec('爆点与付费断点', s.burst_and_paywall);
   pushSec('反转与报应机制', s.reversal);
   pushSec('人物反差与关系演变', s.characters);
   pushSec('主结构与可复用结构', [s.main_structure, s.reusable_structures].filter(Boolean).join('\n'));
-  pushSec('压缩情节节点骨架', s.plot_nodes_skeleton);
+  pushSec('精简情节节点', s.plot_nodes_skeleton);
   pushSec('源文短板与避坑提醒', s.pitfalls);
   if (plan.secondaries.length) {
     lines.push(
@@ -719,7 +719,7 @@ function renderPlanText(plan) {
       ...plan.secondaries.map((sec) => `- 《${sec.name}》：${sec.reusable}`)
     );
   }
-  lines.push('', '> 用法：保留题材八成基本盘与付费节奏，两成微创新、全部人设/专名/物件与桥段顺序必须重造。');
+  lines.push('', '> 用法：沿用同题材读者最买账的八成经典套路与付费节奏，换新切口、人设、专名、物件和桥段顺序必须全部重写。');
   return `${lines.join('\n')}\n`;
 }
 
@@ -737,7 +737,7 @@ function renderDraftText(draft) {
       draft.slice.text,
       ...(draft.slice.rhythm_note ? [`- 节奏注：${draft.slice.rhythm_note}`] : []),
       '',
-      '> 提示：已注入同题材对标原文切片，流派包可传 `--no-examples` 仅取「4. 正文技巧」，避免双份切片互相干扰。'
+      '> 提示：已带入同题材对标的原文切片，题材包可加 `--no-examples` 只取「4. 正文技巧」，免得两份范文打架。'
     );
   } else if (!draft.same_genre) {
     lines.push(
@@ -759,7 +759,7 @@ function renderStateCheckText(res) {
     `# 短篇分批状态自核（已写 ${res.section_count} 段/节，共 ${res.total_chars} 字）`,
     res.declared_characters.length ? `- 设定声明角色：${res.declared_characters.join('、')}` : '- 设定声明角色：未从 设定.md 解析到',
     '',
-    '| 节 | 字数 | 命中角色(频次) | 金额/数值锚 | 时间锚 |',
+    '| 节 | 字数 | 出场角色(次数) | 金额与数字 | 时间点 |',
     '|---|---:|---|---|---|',
   ];
   for (const s of res.sections) {
@@ -768,7 +768,7 @@ function renderStateCheckText(res) {
     );
   }
   if (Array.isArray(res.prop_ledger) && res.prop_ledger.length) {
-    lines.push('', '## 关键道具/证物跨节去向（防前节带走/清空、后节瞬移吃书）');
+    lines.push('', '## 关键道具与证物去向（防前节拿走或清空、后节又凭空冒出来）');
     for (const p of res.prop_ledger) {
       lines.push(`- **${p.item}**：${p.traces.join(' → ')}`);
     }

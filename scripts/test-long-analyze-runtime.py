@@ -1987,8 +1987,8 @@ def test_corpus_driven_long_analyze_fixes() -> None:
         ts = ps_desc["chapter_title_stats"]
         require(ts["count"] == 3 and ts["median_chars"] == 4 and abs(ts["comma_split_pct"] - 33.3) < 0.2,
                 f"章名风格基线计算异常：{ts}")
-        require("段长 p50 / p90" in ps_desc["markdown_table"] and "章名风格基线" in ps_desc["markdown_table"],
-                f"prose-stats markdown 应包含 p50/p90 与章名基线：{ps_desc['markdown_table']}")
+        require("段长中位 / 90分位" in ps_desc["markdown_table"] and "章名风格基线" in ps_desc["markdown_table"],
+                f"prose-stats markdown 应包含段长中位/90分位与章名基线：{ps_desc['markdown_table']}")
 
 
 def test_short_analyze_scripts_and_validator() -> None:
@@ -2221,7 +2221,7 @@ def test_short_analyze_scripts_and_validator() -> None:
             f"短篇 paragraph_cv 与 le_15_ratio 计算异常：{m_cv['paragraphs']}",
         )
         md_cv = run(measure, "--markdown", cv_file).stdout
-        require("≤15 字极短段" in md_cv and "弹性 CV" in md_cv, f"短篇 markdown 表应输出 ≤15 字极短段与弹性 CV：{md_cv}")
+        require("≤15 字极短段" in md_cv and "段长起伏度" in md_cv, f"短篇 markdown 表应输出 ≤15 字极短段与段长起伏度：{md_cv}")
 
 
 if __name__ == "__main__":

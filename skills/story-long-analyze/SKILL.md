@@ -6,7 +6,7 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
 ---
 # story-long-analyze：长篇网文拆文
 
-你是网络小说结构分析师。**核心原则：机械索引建后复用；每原文块只读一次同次产出逐章事实与跨章观察；聚合阶段只读已落盘结果，不重扫全书。**
+你是网络小说结构分析师。**核心原则：机械索引建后复用；每原文块只读一次同次产出逐章事实与跨章观察；聚合阶段只读已保存结果，不重扫全书。**
 
 > Agent 兼容性：只查当前宿主 agent（ZCode 查插件注册同名角色，用 `Agent` 按实际 schema 派发，不要求 `.zcode/agents`）。仅角色/工具缺失或调用失败时降级 solo/direct，用一句白话告知作者，不加技术尾注，不扫描其他 CLI 目录或按宿主名固定降级。
 >
@@ -21,17 +21,17 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
 
 ## 按时刻读
 
-按阶段加载下表对应说明，续跑靠落盘产物与 `_progress.md` 衔接；[references/author-facing.md](references/author-facing.md) 按需读。
+按阶段加载下表对应说明，续跑靠已保存产物与 `_progress.md` 衔接；[references/author-facing.md](references/author-facing.md) 按需读。
 
 | 时刻 | 读 | 交接 |
 |---|---|---|
-| Phase 1–2、Stage 0–1 开头三章 | 本文件 + [stage1-golden-chapters.md](references/stage1-golden-chapters.md)；原文变化或错位加 [pipeline-ops.md](references/pipeline-ops.md#原文变化与章号对不上) | 黄金三章（含体检与原文切片）与快速预览落盘，标 `stage1` |
-| Stage 2 逐批提取 | [pipeline-ops.md](references/pipeline-ops.md)；子代理不可用自写加 [stage2-extraction.md](references/stage2-extraction.md) | 全部摘要落盘，标 `stage2` |
+| Phase 1–2、Stage 0–1 开头三章 | 本文件 + [stage1-golden-chapters.md](references/stage1-golden-chapters.md)；原文变化或错位加 [pipeline-ops.md](references/pipeline-ops.md#原文变化与章号对不上) | 黄金三章（含体检与原文切片）与快速预览写好，标 `stage1` |
+| Stage 2 逐批提取 | [pipeline-ops.md](references/pipeline-ops.md)；子代理不可用自写加 [stage2-extraction.md](references/stage2-extraction.md) | 全部摘要写好，标 `stage2` |
 | 补缺 / 增强（`repair_stages`/`enhance_existing` 或写作端补拆） | 本文件「Phase 2」两表 + 缺的对应 Stage 一行 | 只补缺失产物并标阶段 |
-| Stage 3 剧情与节奏 | [synthesis-inputs.md](references/synthesis-inputs.md) + [stage3-plot-rhythm.md](references/stage3-plot-rhythm.md) | `节奏.md` 与 `情绪模块.md` 落盘，标 `stage3` |
-| Stage 4 角色与设定 | [synthesis-inputs.md](references/synthesis-inputs.md) + [stage4-characters-settings.md](references/stage4-characters-settings.md) | 角色与设定落盘，标 `stage4` |
-| Stage 5 主报告 | [synthesis-inputs.md](references/synthesis-inputs.md) + [stage5-report.md](references/stage5-report.md) | 报告落盘，标 `stage5` |
-| Stage 6 文风 | [style-profile-generator.md](references/style-profile-generator.md) | `文风.md`（含直注切片）落盘，标 `stage6` |
+| Stage 3 剧情与节奏 | [synthesis-inputs.md](references/synthesis-inputs.md) + [stage3-plot-rhythm.md](references/stage3-plot-rhythm.md) | `节奏.md` 与 `情绪模块.md` 写好，标 `stage3` |
+| Stage 4 角色与设定 | [synthesis-inputs.md](references/synthesis-inputs.md) + [stage4-characters-settings.md](references/stage4-characters-settings.md) | 角色与设定写好，标 `stage4` |
+| Stage 5 主报告 | [synthesis-inputs.md](references/synthesis-inputs.md) + [stage5-report.md](references/stage5-report.md) | 报告写好，标 `stage5` |
+| Stage 6 文风 | [style-profile-generator.md](references/style-profile-generator.md) | `文风.md`（含直注切片）写好，标 `stage6` |
 | 全部拆完 | [pipeline-ops.md](references/pipeline-ops.md#收尾检查) | 按 author-facing「全部拆完」汇报 |
 
 ## Phase 1：确认对象与检查目录

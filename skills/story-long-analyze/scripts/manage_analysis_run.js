@@ -1400,7 +1400,7 @@ function markStageCommand(args) {
   ) {
     result.missing_recommended_outputs = ["_style-sample.txt"];
     result.warnings = [
-      "_style-sample.txt 缺失或为空：原文可用时请在 Stage 1 摘录 2–3 段 200–300 字连续原文语感切片落盘",
+      "_style-sample.txt 缺失或为空：原文可用时请在 Stage 1 摘录 2–3 段 200–300 字连续原文语感切片并保存",
     ];
   } else if (args.stage === "stage3" && args.status === "completed") {
     const recMissing = ["剧情/故事线.md", "剧情/README.md"].filter((name) => fileSize(path.join(root, name)) === 0);
@@ -1817,17 +1817,17 @@ function formatProseStatsMarkdown(payload) {
     "| 指标 | 实测值 |",
     "|---|---|",
     `| 篇幅字数 | ${chChars} |`,
-    `| 段长 p50 / p90 | ${agg.para_p50_chars} 字 / ${agg.para_p90_chars} 字 |`,
+    `| 段长中位 / 90分位 | ${agg.para_p50_chars} 字 / ${agg.para_p90_chars} 字 |`,
     `| ≤30 / ≤50 / >60 / >80 字段占比 | ${agg.para_le_30_pct}% / ${agg.para_le_50_pct}% / ${agg.para_gt_60_pct}% / ${agg.para_gt_80_pct}% |`,
     `| 单句成段率 / 对话占比 | ${agg.single_sentence_para_pct}% / ${agg.dialogue_ratio_pct}% |`,
-    `| 单句对白均长 / ≥50字对白 / 连续裸对白最长 | ${agg.dialogue_mean_chars} 字 / ${agg.dialogue_ge_50_pct}% / ${agg.bare_dialogue_max_run} 轮 |`,
+    `| 单句对白均长 / ≥50字对白 / 连续无旁白对话最长 | ${agg.dialogue_mean_chars} 字 / ${agg.dialogue_ge_50_pct}% / ${agg.bare_dialogue_max_run} 轮 |`,
     `| 人称估计 / ！+？（/千字） | ${agg.pov_guess}（第一人称代词占比 ${agg.first_person_ratio_pct}%） / ${agg.exclaim_question_per_1k}（！${agg.exclaim_per_1k} + ？${agg.question_per_1k}） |`,
     `| 破折号（/万字） / 分号（/万字） / 省略号（/千字） | ${agg.em_dash_per_10k} / ${agg.semicolon_per_10k} / ${agg.ellipsis_per_1k} |`,
     `| 首段字数 / 首句对话字位 | ${agg.first_para_chars} 字 / ${agg.first_dialogue_pos === null ? "无对话" : `第 ${agg.first_dialogue_pos} 字`} |`,
   ];
   if (payload.chapter_title_stats && payload.chapter_title_stats.count > 0) {
     const ts = payload.chapter_title_stats;
-    lines.push(`| 章名风格基线（${ts.count}章） | 中位 ${ts.median_chars} 字 / 均值 ${ts.mean_chars} 字 / 逗号二分占比 ${ts.comma_split_pct}% |`);
+    lines.push(`| 章名风格基线（${ts.count}章） | 中位 ${ts.median_chars} 字 / 均值 ${ts.mean_chars} 字 / 带逗号长标题占比 ${ts.comma_split_pct}% |`);
   }
   if (payload.author_note_warnings && payload.author_note_warnings.length) {
     lines.push("", `> 提示：已自动剥离作者有话说段落（${payload.author_note_warnings.join("；")}）`);

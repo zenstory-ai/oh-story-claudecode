@@ -471,7 +471,7 @@ function parseBenchmarkPlotCatalog(benchDir) {
       const nameIdx = pickCol(header, /链名|名称/, 1);
       const memIdx = pickCol(header, /包含|成员|单元|顺序/, 2);
       const spanIdx = header.findIndex((h) => /章节|范围|跨度/.test(h));
-      const strIdx = header.findIndex((h) => /强度|关联/.test(h));
+      const strIdx = header.findIndex((h) => /强度|关联|可拆/.test(h));
       const escIdx = pickCol(header, /升级|推进|不可拆|理由/, 4);
       const escHeader = escIdx >= 0 ? header[escIdx] || '' : '';
       for (const r of rows) {
@@ -479,7 +479,7 @@ function parseBenchmarkPlotCatalog(benchDir) {
           const escVal = (escIdx >= 0 ? r[escIdx] : '') || '';
           let strengthVal = strIdx >= 0 ? r[strIdx] || '' : '';
           if (!strengthVal && /不可拆/.test(escHeader) && escVal) {
-            strengthVal = '强关联不可拆';
+            strengthVal = '不可拆散';
           } else if (!strengthVal && strIdx < 0 && spanIdx < 0) {
             strengthVal = r[3] || '';
           }
@@ -505,7 +505,7 @@ function parseBenchmarkPlotCatalog(benchDir) {
       const typeIdx = header.findIndex((h) => /类型|定位|分类/.test(h));
       const tagsIdx = header.findIndex((h) => /标签|题材|冲突/.test(h));
       const arcIdx = header.findIndex((h) => /情绪|弧线/.test(h));
-      const impactIdx = header.findIndex((h) => /结局|影响|状态/.test(h));
+      const impactIdx = header.findIndex((h) => /结局|影响|状态|变化/.test(h));
       const prereqIdx = header.findIndex((h) => /前提|条件|依赖/.test(h));
       const useHeader = chainIdx >= 0 || spanIdx >= 0 || typeIdx >= 0 || impactIdx >= 0;
       const getVal = (r, idx, fallbackIdx) => {
@@ -564,16 +564,16 @@ function summarizePlotUnitCard(benchDir, unitFile) {
   const summary = pickField(/^概要$|核心冲突|起始格局/);
   const causal = pickField(/因果/);
   const emotion = pickField(/情绪起伏|情绪/);
-  const impact = pickField(/结局.*影响|不可逆.*影响|结局状态/);
-  const prereq = pickField(/适配前提|可复用结构亮点|结构亮点/);
+  const impact = pickField(/结局.*(?:影响|变化)|不可逆.*(?:影响|改变)|结局状态/);
+  const prereq = pickField(/使用前提|适配前提|可复用结构亮点|结构亮点/);
   const chainDep = pickField(/所属剧情链|链依赖|单元定位/);
   const bits = [
     summary ? `概要：${trimCap(summary.replace(/\*\*/g, ''), 90)}` : '',
     causal ? `因果：${trimCap(causal.replace(/\*\*/g, ''), 90)}` : '',
     emotion ? `情绪：${trimCap(emotion.replace(/\*\*/g, ''), 70)}` : '',
-    impact ? `结局影响：${trimCap(impact.replace(/\*\*/g, ''), 80)}` : '',
-    prereq ? `适配/亮点：${trimCap(prereq.replace(/\*\*/g, ''), 80)}` : '',
-    chainDep ? `链/定位：${trimCap(chainDep.replace(/\*\*/g, ''), 60)}` : '',
+    impact ? `结局变化：${trimCap(impact.replace(/\*\*/g, ''), 80)}` : '',
+    prereq ? `使用前提/亮点：${trimCap(prereq.replace(/\*\*/g, ''), 80)}` : '',
+    chainDep ? `所属剧情链：${trimCap(chainDep.replace(/\*\*/g, ''), 60)}` : '',
   ].filter(Boolean);
   return bits.length ? trimCap(bits.join('｜'), 280) : null;
 }
@@ -600,7 +600,7 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
       extractMarkdownSection(storylineText, /^(?:故事框架|宏观骨架|宏观框架|总骨架)/) || storylineText;
     const frameworkLines = formatTableCompact(frameworkSec, 6, 150);
     if (frameworkLines.length) {
-      blocks.push(`### 宏观骨架与核心梗母本（剧情/故事线.md）\n${frameworkLines.join('\n')}`);
+      blocks.push(`### 主线框架与核心卖点（剧情/故事线.md）\n${frameworkLines.join('\n')}`);
     }
     const coreFindings = cleanBulletLines(
       extractMarkdownSection(reportText, /^(?:核心发现|早期可借鉴点)/),
@@ -619,7 +619,7 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
         ...readerWant.map((x) => `- ${fullReportText ? '读者在追' : '开篇判断'}：${trimCap(x, 120)}`),
         ...coreFindings.map((x) => `- ${fullReportText ? '核心发现' : '早期可借鉴'}：${trimCap(x, 110)}`),
       ];
-      blocks.push(`### 留人引擎与核心发现（${reportSourceLabel}）\n${lines.join('\n')}`);
+      blocks.push(`### 读者追读点与核心发现（${reportSourceLabel}）\n${lines.join('\n')}`);
     }
     // L4 表里关系张力结构抽象（去专名借鉴）
     const relText = readText(path.join(primary.dir, '角色', '角色关系.md')) || '';
@@ -671,7 +671,7 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
     if (relRows.length) {
       relRows.sort((a, b) => b.diff - a.diff);
       blocks.push(
-        `### 隐性关系张力结构参考（角色/角色关系.md；只学表里反差，严禁照搬人名身份）\n${relRows
+        `### 人物暗线关系与反差参考（角色/角色关系.md；只学明暗反差，严禁照搬人名身份）\n${relRows
           .slice(0, 4)
           .map((x) => trimCap(x.line, 110))
           .join('\n')}`
@@ -681,10 +681,10 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
     if (cheatText && !/无明显金手指/.test(cheatText)) {
       const tableLines = formatTableCompact(cheatText, 3, 120).map((l) => l.replace(/\*\*/g, ''));
       if (tableLines.length) {
-        blocks.push(`### 金手指机制参照（只学反馈节奏与成长阀，彻底换设定）\n${tableLines.join('\n')}`);
+        blocks.push(`### 金手指机制参考（只学反馈节奏与成长上限，彻底换设定）\n${tableLines.join('\n')}`);
       } else {
         const flat = cheatText.replace(/^#+\s*/gm, '').replace(/\*\*/g, '').replace(/\s+/g, ' ').trim();
-        blocks.push(`### 金手指机制参照（只学反馈节奏与成长阀，彻底换设定）\n- ${trimCap(flat, 200)}`);
+        blocks.push(`### 金手指机制参考（只学反馈节奏与成长上限，彻底换设定）\n- ${trimCap(flat, 200)}`);
       }
     }
     if (avoidLines.length) {
@@ -693,13 +693,13 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
     if (secondaries.length) {
       pinnedTailBlocks.push(
         `### 副对标参考方向（不读副对标文风）\n${secondaries
-          .map((s) => `- 「${s.name}」（${s.strength}）：${s.usage || '局部结构参考'}`)
+          .map((s) => `- 「${s.name}」（${s.strength}）：${s.usage || '单点结构参考'}`)
           .join('\n')}`
       );
     }
     if (blocks.length || avoidLines.length || secondaries.length) {
       pinnedTailBlocks.push(
-        '### 核心梗微创新指令\n- 保留同题材八成情绪基本盘与读者期待，两成微创新切口、全部人设/专名/金手指形态与桥段必须重造。'
+        '### 沿用与换新要求\n- 沿用同题材读者最买账的八成经典爽点，只在开局切口、人物身份或金手指玩法上换两成新意；人设、专名和桥段必须全部重写。'
       );
     }
   } else if (task === 'volume') {
@@ -714,10 +714,10 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
     const { chains, units } = parseBenchmarkPlotCatalog(primary.dir);
     if (chains.length) {
       const chainLines = chains.slice(0, 5).map((c) => {
-        const strong = /强关联|不可拆/.test(c.strength) ? '【强关联不可拆】' : `[${c.strength || '可单取'}]`;
+        const strong = /强关联|不可拆/.test(c.strength) ? '【不可拆散】' : `[${c.strength || '可单用'}]`;
         return `- ${c.id} ${c.name} ${strong}：${c.members}${c.escalation ? `（升级：${trimCap(c.escalation, 70)}）` : ''}`;
       });
-      blocks.push(`### 中观剧情链清单（剧情/README.md）\n${chainLines.join('\n')}`);
+      blocks.push(`### 连环剧情清单（剧情/README.md）\n${chainLines.join('\n')}`);
     }
     if (units.length) {
       const unitLines = units.slice(0, 8).map((u) => {
@@ -748,10 +748,10 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
     }
     if (blocks.length || avoidLines.length || secondaries.length) {
       pinnedTailBlocks.push(
-        '### 剧情链编排与适应性改编预检\n' +
-          '- ① 标【强关联不可拆】的剧情链须整链按序排入，不得拆散导致因果断链；\n' +
-          '- ② 核对结局净影响与本卷刻度（禁提前烧光后期宿敌/真相/上限）；\n' +
-          '- ③ 核对角色配置与场景前提冲突，彻底换素材、换对手、换道具后落地本卷剧情段。'
+        '### 剧情链安排与改写前核对\n' +
+          '- ① 标【不可拆散】的连环剧情要按顺序整段排进去，别拆散了导致前后因果接不上；\n' +
+          '- ② 核对这段写完后的局面变化与本卷篇幅（别提前烧光后期宿敌、真相或能力上限）；\n' +
+          '- ③ 核对人物配置与场景前提是否与本书冲突，彻底换掉素材、对手和道具再排进本卷。'
       );
     }
   } else {
@@ -792,13 +792,13 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
           if (matchedChain && /强关联|不可拆/.test(matchedChain.strength) && !surfacedChains.has(matchedChain.id)) {
             surfacedChains.add(matchedChain.id);
             unitBlocks.push(
-              `  ↳ 所属【强关联不可拆】剧情链 ${matchedChain.id}「${matchedChain.name}」：顺序 ${matchedChain.members}（${trimCap(matchedChain.escalation, 90)}）`
+              `  ↳ 所属【不可拆散】剧情链 ${matchedChain.id}「${matchedChain.name}」：顺序 ${matchedChain.members}（${trimCap(matchedChain.escalation, 90)}）`
             );
           }
         }
       }
       if (unitBlocks.length) {
-        blocks.push(`### 本批匹配对标剧情单元与链依赖\n${unitBlocks.join('\n')}`);
+        blocks.push(`### 本批可参考的对标剧情单元与前后衔接\n${unitBlocks.join('\n')}`);
       }
     }
     const plotRecall = extractBenchmarkPlotRecall(primary.dir, first, queryHint);
@@ -810,20 +810,20 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
       const styleMetrics = extractBenchmarkStyleMetrics(styleRaw);
       if (styleMetrics && styleMetrics.titleBaseline) {
         pinnedTailBlocks.push(
-          `### 主对标章名风格基线\n- ${styleMetrics.titleBaseline}（起章名宜贴合短脆节奏，优先 4–9 字抓冲突或口语钩子，避免每章写成 14–16 字逗号二分计量句）`
+          `### 主对标章名风格基线\n- ${styleMetrics.titleBaseline}（起章名尽量简短有力，优先 4–9 字抓冲突或鲜活口语，别每章写成十几字、中间带逗号的概括长标题）`
         );
       }
     }
     const secHints = extractSecondaryBenchmarkHints(project, first, queryHint);
     if (secHints) {
-      pinnedTailBlocks.push(`### 副对标局部功能位\n${secHints}`);
+      pinnedTailBlocks.push(`### 副对标单点结构参考\n${secHints}`);
     }
     if (avoidLines.length) {
       pinnedTailBlocks.push(`### 不建议模仿\n- ${trimCap(avoidLines.join('；'), 180)}`);
     }
     if (blocks.length || avoidLines.length || secondaries.length || secHints) {
       pinnedTailBlocks.push(
-        '### 适应性改编检查\n- 借鉴上述模块前必查：① 影响程度是否匹配当前章位；② 出场角色/阵营是否与本书设定冲突；③ 场景与道具是否彻底替换，严禁照抄原书专名与事件顺序。'
+        '### 改写前冲突核对\n- 参考上面套路前先核对：① 结局影响会不会太早把场面掀太大；② 出场角色和阵营是否和本书设定打架；③ 场景与道具是否彻底换新，严禁照抄原书专名和事件顺序。'
       );
     }
   }
@@ -911,7 +911,7 @@ function build(task, volume, chapters, project = null, rulesOnly = false) {
       }
       const benchDigest = buildBenchmarkPlanningDigest(project, 'outline', chapters, unitTexts);
       if (benchDigest) {
-        parts.push([`主对标「${benchDigest.name}」细纲分层召回`, benchDigest.text]);
+        parts.push([`主对标「${benchDigest.name}」细纲参考`, benchDigest.text]);
       }
     }
   }
@@ -924,8 +924,8 @@ function build(task, volume, chapters, project = null, rulesOnly = false) {
     }
     const benchDigest = buildBenchmarkPlanningDigest(project, task, chapters, []);
     if (benchDigest) {
-      const labelMap = { world: '宏观核心梗与关系张力召回', volume: '卷级节奏与剧情链召回' };
-      parts.push([`主对标「${benchDigest.name}」${labelMap[task] || '拆文召回'}`, benchDigest.text]);
+      const labelMap = { world: '主线框架与人物暗线参考', volume: '卷级节奏与连环剧情参考' };
+      parts.push([`主对标「${benchDigest.name}」${labelMap[task] || '拆文参考'}`, benchDigest.text]);
     }
   }
   if (matchedPack) {

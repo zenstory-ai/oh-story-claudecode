@@ -1054,9 +1054,9 @@ def check_long_l1_l6_pipeline_contracts(repo: Repo) -> list[str]:
     # 2) L1/L2：Stage 3 故事框架、剧情链清单、剧情单元清单、单元键值表与校验/召回脚本对齐
     for token, where_desc in (
         ("## 故事框架", "故事框架"),
-        ("核心梗母本", "核心梗母本"),
+        ("核心卖点与换新点", "核心卖点与换新点"),
         ("## 剧情链清单", "剧情链清单"),
-        ("强关联不可拆", "强关联不可拆"),
+        ("不可拆散", "不可拆散"),
         ("## 剧情单元清单", "剧情单元清单"),
         ("| 项目 | 内容 |", "单元键值表"),
     ):
@@ -1079,13 +1079,13 @@ def check_long_l1_l6_pipeline_contracts(repo: Repo) -> list[str]:
             failures.append(f"{LONG_ARCHITECT}: 未消费 L4 角色关系列「{key}」")
 
     # 4) L6：Stage 6 文风模板、validate_long_output.js 与 build_writer_prompt.js 对齐
-    for token in ("文风可用：是", "## 竖屏网感量化指标", "## 高网感技法公式卡", "## 分层模仿建议", "## 不建议模仿"):
+    for token in ("文风可用：是", "## 竖屏网感量化指标", "## 常用场景写法", "## 分层模仿建议", "## 不建议模仿"):
         if token not in style_doc:
             failures.append(f"{STYLE_GENERATOR}: 文风模板缺少 L6 契约项「{token}」")
-    for token in ("文风可用", "竖屏网感量化指标", "高网感技法公式卡"):
+    for token in ("文风可用", "竖屏网感量化指标", "常用场景写法", "高网感技法公式卡"):
         if token not in validator:
             failures.append(f"{LONG_VALIDATOR}: 未校验 L6 文风契约项「{token}」")
-    for token in ("高网感技法公式卡", "分层模仿建议", "不建议模仿"):
+    for token in ("常用场景写法", "高网感技法公式卡", "分层模仿建议", "不建议模仿"):
         if token not in writer:
             failures.append(f"{LONG_WRITER_PROMPT}: 未消费 L6 文风契约项「{token}」")
 
@@ -1211,7 +1211,7 @@ def check_long_l1_l6_pipeline_contracts(repo: Repo) -> list[str]:
                     )
                     for task, extra, expects in (
                         ("world", [], ("负分债务换战力", "严厉督导", "勿在中段塞入冗长设定说明书")),
-                        ("volume", ["--volume", "1"], ("CH-01", "强关联不可拆", "EM-001")),
+                        ("volume", ["--volume", "1"], ("CH-01", "不可拆散", "EM-001")),
                         ("outline", ["--chapters", "1-1"], ("觉醒反杀", "EM-001", "RH-001")),
                     ):
                         arch = subprocess.run(
@@ -1472,8 +1472,8 @@ NEGATIVE_CASES = (
      "## 按检测类别或问题限定范围", "## 定点 Gate 映射", "按检测类别或问题限定范围"),
     ("长篇校验脚本要求报告不存在的小节", LONG_VALIDATOR,
      '"文风一句话",', '"不存在的小节",', "不存在的小节"),
-    ("长篇文风模板改了高网感技法公式卡标题", STYLE_GENERATOR,
-     "## 高网感技法公式卡", "## 技法公式汇总", "高网感技法公式卡"),
+    ("长篇文风模板改了常用场景写法标题", STYLE_GENERATOR,
+     "## 常用场景写法", "## 技法公式汇总", "常用场景写法"),
     ("短篇校验脚本加入未映射题材", SHORT_VALIDATOR,
      "'通用短篇',", "'科幻机甲', '通用短篇',", "科幻机甲"),
     ("短篇召回脚本漏映射世情打脸", SHORT_BENCH_RECALL,

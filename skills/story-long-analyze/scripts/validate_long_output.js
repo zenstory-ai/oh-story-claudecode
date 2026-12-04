@@ -255,9 +255,9 @@ function validateStage3(root, errors, warnings, checked) {
     const fwTables = parseMarkdownTables(fwSec);
     const dataRows = fwTables.flatMap((t) => t.rows).filter((r) => r.length >= 2 && !isPlaceholder(r[1]));
     if (dataRows.length < 2) {
-      errors.push("剧情/故事线.md 缺少有效宏观骨架表格（至少 2 行非占位字段），下游排核心设定时将无法提取核心梗母本");
-    } else if (!/核心梗母本|微创新/.test(slText)) {
-      warnings.push("剧情/故事线.md 未显式标注「核心梗母本 / 微创新切口」（建议补齐 L1 八二微创新字段）");
+      errors.push("剧情/故事线.md 缺少有效故事框架表格（至少 2 行非占位字段），写核心设定时将读不到主线框架与核心卖点");
+    } else if (!/核心卖点|换新点|核心梗母本|微创新/.test(slText)) {
+      warnings.push("剧情/故事线.md 未写明「核心卖点与换新点」（建议补齐沿用经典与换新切口）");
     }
   }
 
@@ -268,7 +268,7 @@ function validateStage3(root, errors, warnings, checked) {
     checked.push("剧情/README.md");
     const chainSec = extractMarkdownSection(readmeText, /^剧情链清单/);
     if (!chainSec) {
-      warnings.push("剧情/README.md 缺少「剧情链清单」小节（L2 强关联剧情链将无法注入卷纲）");
+      warnings.push("剧情/README.md 缺少「剧情链清单」小节（卷纲排布将读不到连环剧情）");
     } else {
       const chainRows = parseMarkdownTables(chainSec)
         .flatMap((t) => t.rows)
@@ -405,12 +405,12 @@ function validateStage6(root, errors, warnings, checked) {
     if (!/^#{2,3}\s+竖屏网感量化指标/m.test(styleText)) {
       errors.push("文风.md 缺少「## 竖屏网感量化指标」小节");
     }
-    const hasFormula = /^#{2,3}\s+高网感技法公式卡/m.test(styleText);
+    const hasFormula = /^#{2,3}\s+(?:常用场景写法|高网感技法公式卡)/m.test(styleText);
     const hasLegacyTech = /^#{2,3}\s+可借鉴技巧/m.test(styleText);
     if (!hasFormula && !hasLegacyTech) {
-      errors.push("文风.md 缺少「## 高网感技法公式卡」或「## 可借鉴技巧」小节");
+      errors.push("文风.md 缺少「## 常用场景写法」（或旧版「## 高网感技法公式卡」/「## 可借鉴技巧」）小节");
     } else if (!hasFormula) {
-      warnings.push("文风.md 尚未包含 L6「## 高网感技法公式卡」场景技法表");
+      warnings.push("文风.md 尚未包含「## 常用场景写法」场景写法表");
     }
     const slices = extractStyleSlices(styleText);
     if (slices.length < 3) {

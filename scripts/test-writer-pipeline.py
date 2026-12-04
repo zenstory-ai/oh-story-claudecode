@@ -1833,10 +1833,10 @@ class Round21RegressionTests(unittest.TestCase):
 
         # WS4 回归：writer prompt 必须注入精炼写作硬底线，并更新语感切片引导语
         self.assertIn('——— 写作硬底线 ———', prompt_p)
-        self.assertIn('叙述保人物内心盘算与口语因果连接', prompt_p)
+        self.assertIn('叙述保住人物内心盘算和自然口语', prompt_p)
         self.assertIn('短对话直接交锋', prompt_p)
         self.assertIn('关键道具和证物', prompt_p)
-        self.assertIn('反派须按私心反咬设阻', prompt_p)
+        self.assertIn('反派要按私心反咬设阻', prompt_p)
         self.assertIn('只学口语连接、句长断行与对话推进感', prompt_p)
 
     def test_v5_genre_pack_section_split_and_fallback(self):
@@ -2164,9 +2164,9 @@ console.log('V5_SLICE_UNIT_OK');
         )
         self.assertEqual(r_vol.returncode, 0, r_vol.stderr)
         vol_body = Path(json.loads(r_vol.stdout)['brief']).read_text(encoding='utf-8')
-        self.assertIn('【强关联不可拆】', vol_body)
+        self.assertIn('【不可拆散】', vol_body)
         self.assertIn('退婚大比 → 秘境夺魁 → 长老审判', vol_body)
-        self.assertIn('剧情链编排与适应性改编预检', vol_body)
+        self.assertIn('剧情链安排与改写前核对', vol_body)
 
         # 3) --task outline --chapters 1-3 注入黄金三章 + 匹配单元与强关联链 + EM(含可替换项)/RH/TR/信息推进 + 副对标结构
         (self.book / '大纲' / '卷纲_第一卷.md').write_text(
@@ -2185,7 +2185,7 @@ console.log('V5_SLICE_UNIT_OK');
         out_body = Path(json.loads(r_out.stdout)['brief']).read_text(encoding='utf-8')
         self.assertIn('主对标黄金三章深度拆解参考', out_body)
         self.assertIn('用具体账单数字替代空洞羞辱台词', out_body)
-        self.assertIn('所属【强关联不可拆】剧情链 C1', out_body)
+        self.assertIn('所属【不可拆散】剧情链 C1', out_body)
         self.assertIn('可替换：身份替换为职场新人或边关小卒', out_body)
         self.assertIn('TR-001', out_body)
         self.assertIn('信息推进参考', out_body)
@@ -2353,14 +2353,14 @@ console.log('V5_SLICE_UNIT_OK');
         self.assertIn('TR-002', prompt_body)
         self.assertIn('信息推进参考', prompt_body)
         self.assertIn('对白与反应：', prompt_body)
-        self.assertIn('技法卡：[对质打脸]', prompt_body)
+        self.assertIn('常用写法：[对质打脸]', prompt_body)
         self.assertIn('主对标「全层正文对标」黄金三章参考', prompt_body)
         self.assertIn('他把账簿往石案上一拍', prompt_body)
-        # 实体与状态多路召回验证（含合法 schema 久别重逢推导 + 去 HTML 注释 + 防越界 + 防角色卡重复注入）
-        self.assertIn('——— 精准实体与状态召回', prompt_body)
+        # 实体与状态多路召回验证（含合法 schema 久未出场推导 + 去 HTML 注释 + 防越界 + 防角色卡重复注入）
+        self.assertIn('——— 本章人物、伏笔与设定提醒', prompt_body)
         self.assertIn('怀揣真账底本', prompt_body)
         self.assertIn('已知铜印刻痕缺角', prompt_body)
-        self.assertIn('周管事【久别重逢·末次活跃第2章】', prompt_body)
+        self.assertIn('周管事【久未出场·上次活跃第2章】', prompt_body)
         self.assertIn('F010', prompt_body)
         self.assertIn('临近到期', prompt_body)
         self.assertIn('沈青河 ↔ 周管事', prompt_body)
@@ -2370,7 +2370,7 @@ console.log('V5_SLICE_UNIT_OK');
         self.assertNotIn('很长的模板注释不应该吃掉', prompt_body)
         self.assertNotIn('绝不能被越界路径读取的书外秘密', prompt_body)
         self.assertNotIn('细纲引用 `设定/角色/沈青河.md`', prompt_body)
-        self.assertIn('精准实体与状态召回：已自动注入', report_body)
+        self.assertIn('本章人物与设定汇总：已自动带入', report_body)
 
         # 回归：卷纲提及 4 名未在本章出场的已追踪旧角色时，绝不可挤掉本章细纲真正出场的角色与首秀无快照角色卡
         for old_name in ('旧配角甲', '旧配角乙', '旧配角丙', '旧配角丁'):
@@ -2400,11 +2400,11 @@ console.log('V5_SLICE_UNIT_OK');
         res_prio = self.run_builder(1)
         self.assertEqual(res_prio.returncode, 0, res_prio.stderr)
         prio_body = res_prio.stdout.split('以下不进 prompt', 1)[0]
-        self.assertIn('本章首秀角色卡（尚无追踪快照）', prio_body)
+        self.assertIn('本章首次出场角色（尚无前文记录）', prio_body)
         self.assertIn('柳掌柜【本章首秀】', prio_body)
         self.assertIn('爱掂算盘珠子慢条斯理开口', prio_body)
         self.assertIn('- 沈青河：', prio_body)
-        self.assertIn('- 周管事【久别重逢', prio_body)
+        self.assertIn('- 周管事【久未出场', prio_body)
         self.assertNotIn('- 旧配角甲：', prio_body)
         self.assertNotIn('- 旧配角丁：', prio_body)
 
@@ -2437,7 +2437,7 @@ console.log('V5_SLICE_UNIT_OK');
         )
         self.assertEqual(r_macro.returncode, 0, r_macro.stderr)
         macro_text = Path(json.loads(r_macro.stdout)['brief']).read_text(encoding='utf-8')
-        self.assertIn('宏观骨架与核心梗母本', macro_text)
+        self.assertIn('主线框架与核心卖点', macro_text)
         self.assertIn('两成现代审计验印', macro_text)
         r_out_alias = subprocess.run(
             [NODE, str(SCRIPTS / 'build_architect_brief.js'), '--project', str(self.book), '--task', 'outline', '--chapters', '1-3'],
@@ -2495,7 +2495,7 @@ console.log('V5_SLICE_UNIT_OK');
         self.assertIn('表面：装糊涂打岔 → 真实：暗中留话护晚辈', w30_text)
         self.assertNotIn('表面：表面装糊涂打岔', w30_text)
         self.assertIn('金手指/核心优势：1. 三代锁具痕检与行规', w30_text)
-        cheat_sec = w30_text.split('### 金手指机制参照')[1].split('### ')[0]
+        cheat_sec = w30_text.split('### 金手指机制参考')[1].split('### ')[0]
         self.assertNotIn('|---|', cheat_sec)
 
         r_v30 = subprocess.run(
@@ -2504,7 +2504,7 @@ console.log('V5_SLICE_UNIT_OK');
         )
         self.assertEqual(r_v30.returncode, 0, r_v30.stderr)
         v30_text = Path(json.loads(r_v30.stdout)['brief']).read_text(encoding='utf-8')
-        self.assertIn('PC-01 水闸旧锁链 【强关联不可拆】', v30_text)
+        self.assertIn('PC-01 水闸旧锁链 【不可拆散】', v30_text)
         self.assertIn('链:PC-01', v30_text)
 
         r_o30 = subprocess.run(
@@ -2514,7 +2514,7 @@ console.log('V5_SLICE_UNIT_OK');
         self.assertEqual(r_o30.returncode, 0, r_o30.stderr)
         o30_text = Path(json.loads(r_o30.stdout)['brief']).read_text(encoding='utf-8')
         self.assertIn('概要：雇主破戒切锁引出封棺灰与电钻改孔铁证', o30_text)
-        self.assertIn('所属【强关联不可拆】剧情链 PC-01「水闸旧锁链」', o30_text)
+        self.assertIn('所属【不可拆散】剧情链 PC-01「水闸旧锁链」', o30_text)
 
         r_wp30 = self.run_builder(1)
         self.assertEqual(r_wp30.returncode, 0, r_wp30.stderr)
@@ -2546,9 +2546,9 @@ console.log('V5_SLICE_UNIT_OK');
             encoding='utf-8',
         )
         for task, extra_args, must_have in [
-            ('world', [], ['副对标参考方向（不读副对标文风）', sec_bench, '核心梗微创新指令']),
-            ('volume', [], ['副对标参考方向（不读副对标文风）', sec_bench, '剧情链编排与适应性改编预检']),
-            ('outline', ['--chapters', '1-3'], ['副对标局部功能位', sec_bench, '适应性改编检查']),
+            ('world', [], ['副对标参考方向（不读副对标文风）', sec_bench, '沿用与换新要求']),
+            ('volume', [], ['副对标参考方向（不读副对标文风）', sec_bench, '剧情链安排与改写前核对']),
+            ('outline', ['--chapters', '1-3'], ['副对标单点结构参考', sec_bench, '改写前冲突核对']),
         ]:
             r_dual = subprocess.run(
                 [NODE, str(SCRIPTS / 'build_architect_brief.js'), '--project', str(self.book), '--task', task, *extra_args],
@@ -2894,7 +2894,7 @@ console.log('V5_SLICE_UNIT_OK');
         )
         self.assertEqual(r_pv.returncode, 0, r_pv.stderr)
         pv_text = Path(json.loads(r_pv.stdout)['brief']).read_text(encoding='utf-8')
-        self.assertNotIn('剧情链编排与适应性改编预检', pv_text)
+        self.assertNotIn('剧情链安排与改写前核对', pv_text)
 
         # outline 与 writer 仍正常消费 第1章_深度拆解.md 与 快速预览.md 不建议模仿
         (partial_bench / '快速预览.md').write_text(
@@ -3210,11 +3210,11 @@ console.log('V5_SLICE_UNIT_OK');
         r_w = self.run_builder(1)
         self.assertEqual(r_w.returncode, 0, r_w.stderr)
         prompt_body, _ = r_w.stdout.split('以下不进 prompt', 1)
-        self.assertIn('竖屏节奏基线：', prompt_body)
+        self.assertIn('对标节奏参考：', prompt_body)
         self.assertIn('p50 / p90 22/44 字', prompt_body)
         self.assertIn('连续裸对白最长 7 轮', prompt_body)
-        self.assertIn('20–35 字轻快短段', prompt_body)
-        self.assertIn('3–6 轮纯裸短对白', prompt_body)
+        self.assertIn('20–35 字短段', prompt_body)
+        self.assertIn('3–6 轮不加旁白的短对话', prompt_body)
         # 2) 同题材：build_architect_brief --task outline 注入主对标章名风格基线
         r_o = subprocess.run(
             [NODE, str(SCRIPTS / 'build_architect_brief.js'), '--project', str(self.book), '--task', 'outline', '--chapters', '1-3'],
@@ -3233,7 +3233,7 @@ console.log('V5_SLICE_UNIT_OK');
         )
         r_cross_w = self.run_builder(1)
         self.assertEqual(r_cross_w.returncode, 0, r_cross_w.stderr)
-        self.assertNotIn('竖屏节奏基线：', r_cross_w.stdout)
+        self.assertNotIn('对标节奏参考：', r_cross_w.stdout)
         r_cross_o = subprocess.run(
             [NODE, str(SCRIPTS / 'build_architect_brief.js'), '--project', str(self.book), '--task', 'outline', '--chapters', '1-3'],
             capture_output=True, encoding='utf-8',
@@ -3268,7 +3268,7 @@ console.log('V5_SLICE_UNIT_OK');
         r_tbl_w = self.run_builder(1)
         self.assertEqual(r_tbl_w.returncode, 0, r_tbl_w.stderr)
         tbl_prompt, _ = r_tbl_w.stdout.split('以下不进 prompt', 1)
-        self.assertIn('竖屏节奏基线：', tbl_prompt)
+        self.assertIn('对标节奏参考：', tbl_prompt)
         self.assertIn('段长 p50/p90 22 字 / 44 字', tbl_prompt)
         self.assertIn('17.4 字 / 2.8% / 7 轮', tbl_prompt)
         r_tbl_o = subprocess.run(

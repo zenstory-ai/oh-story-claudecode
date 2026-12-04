@@ -1104,7 +1104,7 @@ function extractBenchmarkGuardrails(benchDir, styleText, outlineToneHint = '') {
   const parts = [];
   const styleMetrics = extractBenchmarkStyleMetrics(styleText);
   if (styleMetrics && styleMetrics.proseSummary) {
-    parts.push(`竖屏节奏基线：${styleMetrics.proseSummary}`);
+    parts.push(`对标节奏参考：${styleMetrics.proseSummary}`);
   }
   let avoidBlock = extractMarkdownSection(styleText, /^不建议模仿/);
   if (!avoidBlock && benchDir) {
@@ -1134,8 +1134,8 @@ function extractBenchmarkGuardrails(benchDir, styleText, outlineToneHint = '') {
   if (dialogueLines.length) {
     parts.push(trimCap(`对白与反应：${dialogueLines.join('；')}`, 220));
   }
-  // L6 新契约「高网感技法公式卡」优先，缺则兼容旧「可借鉴技巧」
-  const formulaBlock = extractMarkdownSection(styleText, /^高网感技法公式卡/);
+  // L6「常用场景写法」优先，同时兼容旧版「高网感技法公式卡」与「可借鉴技巧」
+  const formulaBlock = extractMarkdownSection(styleText, /^(?:常用场景写法|高网感技法公式卡)/);
   let techText = '';
   if (formulaBlock) {
     const formulaRows = [];
@@ -1143,7 +1143,7 @@ function extractBenchmarkGuardrails(benchDir, styleText, outlineToneHint = '') {
       if (header.length >= 2 && /场景/.test(header[0])) {
         for (const r of rows) {
           if (r.length >= 2 && r[0] && r[1] && !/^\{.*\}$/.test(r[0])) {
-            const line = `[${r[0]}] ${r[1]}${r[3] ? `（边界：${r[3]}）` : ''}`;
+            const line = `[${r[0]}] ${r[1]}${r[3] ? `（注意：${r[3]}）` : ''}`;
             formulaRows.push({ line, score: scoreOverlap(r.join(' '), outlineToneHint) });
           }
         }
@@ -1162,7 +1162,7 @@ function extractBenchmarkGuardrails(benchDir, styleText, outlineToneHint = '') {
     }
   }
   if (techText) {
-    parts.push(trimCap(`技法卡：${techText}`, 220));
+    parts.push(trimCap(`常用写法：${techText}`, 220));
   }
   const joined = parts.join('\n').trim();
   return joined || null;
@@ -1766,7 +1766,7 @@ function recallEntityStateContext(project, chapter, outlineText, unitBlock) {
       (lastActive !== null && lastCommitted > 0 && lastCommitted - lastActive >= 5);
     if (isReturning) stats.returning += 1;
     const tag = isReturning
-      ? `【久别重逢${lastActive !== null ? `·末次活跃第${lastActive}章` : ''}】`
+      ? `【久未出场${lastActive !== null ? `·上次活跃第${lastActive}章` : ''}】`
       : '';
     const bits = [];
     if (snap.identity) bits.push(`身份：${snap.identity}`);
@@ -1785,7 +1785,7 @@ function recallEntityStateContext(project, chapter, outlineText, unitBlock) {
     stats.characters += 1;
   }
   if (charLines.length) {
-    sections.push(`在场角色完整快照（含能力/关系/认知/未结事项）：\n${charLines.join('\n')}`);
+    sections.push(`本章出场角色近况（含能力/关系/已知信息/未结事项）：\n${charLines.join('\n')}`);
   }
 
   // 2. 多路伏笔精准召回（临近到期 <= chapter+3 + 实体关联 + 关键词重合 + 重要度）
@@ -1813,7 +1813,7 @@ function recallEntityStateContext(project, chapter, outlineText, unitBlock) {
       return `- ${row.id}（${row.importance}｜埋第${row.planted_chapter}章｜${due}）：${trimCap(row.summary, 110)}`;
     });
     stats.foreshadow = fsLines.length;
-    sections.push(`关联/临近到期活跃伏笔（仅作埋收边界提醒，严禁提前泄密）：\n${fsLines.join('\n')}`);
+    sections.push(`相关或临近回收的伏笔（仅作提醒，严禁提前写破）：\n${fsLines.join('\n')}`);
   }
 
   // 3. 在场角色关系（从 设定/关系.md 按本章细纲出场权重 + 当章变化节点精准排序，防多阵营群像下前排旧关系挤掉本章主力关系）
@@ -1866,7 +1866,7 @@ function recallEntityStateContext(project, chapter, outlineText, unitBlock) {
         const chosen = (dualHits.length ? dualHits : relHits).slice(0, 4);
         const picked = chosen.map((x) => trimCap(x.line, 110));
         stats.relations = picked.length;
-        sections.push(`在场角色关系（设定/关系.md）：\n${picked.join('\n')}`);
+        sections.push(`出场角色关系（设定/关系.md）：\n${picked.join('\n')}`);
       }
     }
   }
@@ -1913,7 +1913,7 @@ function recallEntityStateContext(project, chapter, outlineText, unitBlock) {
   }
   if (debutLines.length) {
     stats.settings += debutLines.length;
-    sections.splice(charLines.length ? 1 : 0, 0, `本章首秀角色卡（尚无追踪快照）：\n${debutLines.join('\n')}`);
+    sections.splice(charLines.length ? 1 : 0, 0, `本章首次出场角色（尚无前文记录）：\n${debutLines.join('\n')}`);
   }
   const settingsRoot = realOrResolve(path.join(project, '设定'));
   const settingsPrefix = `${settingsRoot}${path.sep}`;
@@ -1943,7 +1943,7 @@ function recallEntityStateContext(project, chapter, outlineText, unitBlock) {
         if (content && substantive(content)) {
           seenSettingPaths.add(rel);
           const flat = content.replace(/^#+\s*/gm, '').replace(/\s+/g, ' ').trim();
-          settingLines.push(`- 命中设定 \`${rel}\`：${trimCap(flat, 100)}`);
+          settingLines.push(`- 相关设定 \`${rel}\`：${trimCap(flat, 100)}`);
         }
       }
     }
@@ -1951,7 +1951,7 @@ function recallEntityStateContext(project, chapter, outlineText, unitBlock) {
   if (settingLines.length) {
     const pickedSettings = settingLines.slice(0, 6);
     stats.settings += pickedSettings.length;
-    sections.push(`自动命中角色口风与设定摘要：\n${pickedSettings.join('\n')}`);
+    sections.push(`本章相关角色口风与设定：\n${pickedSettings.join('\n')}`);
   }
 
   if (!sections.length) return null;
@@ -2329,7 +2329,7 @@ function build(project, chapter, report, options = {}) {
     report.push(`主对标结构参考：已从「${primaryBench.name}」自动匹配 ${benchPlotRecall.tags.join(' + ')}`);
   }
   if (secondaryHints) {
-    report.push('副对标结构参考：已注入局部功能位（不读副对标文风）');
+    report.push('副对标结构参考：已带入单点结构参考（不读副对标文风）');
   }
   if (goldenBench) {
     report.push(`主对标黄金三章参考：已注入「${primaryBench.name}」第${goldenBench.chapter}章深度拆解核心要素`);
@@ -2468,12 +2468,12 @@ function build(project, chapter, report, options = {}) {
   if (entityState) {
     const s = entityState.stats;
     const summaryParts = [
-      s.characters ? `在场角色快照 ${s.characters} 人${s.returning ? `（含久别重逢 ${s.returning} 人）` : ''}` : '',
-      s.foreshadow ? `关联/到期伏笔 ${s.foreshadow} 条` : '',
+      s.characters ? `出场角色近况 ${s.characters} 人${s.returning ? `（含久未出场 ${s.returning} 人）` : ''}` : '',
+      s.foreshadow ? `相关/到期伏笔 ${s.foreshadow} 条` : '',
       s.relations ? `关系 ${s.relations} 条` : '',
-      s.settings ? `命中设定 ${s.settings} 条` : '',
+      s.settings ? `相关设定 ${s.settings} 条` : '',
     ].filter(Boolean);
-    report.push(`精准实体与状态召回：已自动注入 ${summaryParts.join('、')}`);
+    report.push(`本章人物与设定汇总：已自动带入 ${summaryParts.join('、')}`);
   }
 
   parts.push(
@@ -2508,11 +2508,11 @@ function build(project, chapter, report, options = {}) {
       : []),
     ...(entityState
       ? [
-          `——— 精准实体与状态召回（按本章细纲自动多路筛选，严禁提前泄密）———\n${entityState.text}`,
+          `——— 本章人物、伏笔与设定提醒（按细纲自动筛出，严禁提前写破）———\n${entityState.text}`,
         ]
       : []),
-    `——— 本节速记 ———\n${SLOT_MARK} 筛自 \`追踪/上下文.md\`：下章承诺、连贯性风险、本章相关卷级禁忌（上方自动召回已含在场角色完整快照与到期伏笔，此处只补漏项，不下放作者侧未揭真相）。`,
-    `——— 涉及角色 ———\n${SLOT_MARK} 列出本章仍需补读的角色卡（上方已给完整快照与口风者不重复列）。`
+    `——— 本节速记 ———\n${SLOT_MARK} 筛自 \`追踪/上下文.md\`：下章承诺、连贯性风险、本章相关卷级禁忌（上方已自动带入出场角色近况与到期伏笔，此处只补漏项，不下放作者侧未揭真相）。`,
+    `——— 涉及角色 ———\n${SLOT_MARK} 列出本章仍需补读的角色卡（上方已给近况与口风者不重复列）。`
   );
 
   if (matchedCards.length) {
@@ -2578,9 +2578,9 @@ function build(project, chapter, report, options = {}) {
   parts.push(
     `——— 作者偏好（作者记下的写作习惯，低优先级倾向，不逐条追求命中）———\n${memoryBlock}`,
     '——— 写作硬底线 ———\n' +
-      '1. 叙述保人物内心盘算与口语因果连接（以 20–35 字轻快短段与单句成段为主，少堆 >60 字块状长段与书面分号，善用 ？/…… 活人气口），禁抽干内心的动作清单碎句、连刷「因为/毕竟/所以」解释句及旁白人设标签。\n' +
-      '2. 短对话直接交锋（可连续 3–6 轮纯裸短对白推进，忌 ≥50 字演讲式长台词），严禁每句台词捆绑端杯、摸袖口、看表盘等道具微动作或千人一面「没抬头/声音不高/半拍/指节」冷脸模板。\n' +
-      '3. 只留改局势或露破绽的关键道具和证物（非商战/资源线忌堆账单流水与密集数字，每场锚 1–2 个决定胜负实数即可），删没用的材质/服饰/天气光影/声效摆设；反派须按私心反咬设阻，禁走过场；道具经手、时间账目与物理/行业常识须前后自洽。',
+      '1. 叙述保住人物内心盘算和自然口语（多用 20–35 字短段和单句成段，少写超 60 字的大段和书面分号，善用 ？/…… 做出真人说话的语气停顿），别写成只报动作不见心思的流水清单，别连刷「因为/毕竟/所以」解释句，也别用旁白贴人设标签。\n' +
+      '2. 短对话直接交锋（交锋时可连着来 3–6 轮不加旁白的短对话，忌 ≥50 字的演讲式长台词），别每句台词都硬塞端杯、摸袖口、看表盘等动作，也别让所有角色都套用「没抬头/声音不高/半拍/指节」这类面无表情的固定动作。\n' +
+      '3. 只留改局势或露破绽的关键道具和证物（非商战/资源类故事别堆账单流水和密集数字，每场抓 1–2 个决定胜负的关键实数就行），删掉没用的材质、服饰、天气光影和声效摆设；反派要按私心反咬设阻，别走过场；道具经手、时间账目与生活/行业常识要前后对得上。',
     '检查分工：写手负责编排、内容覆盖和格式自检；主会话质量阶段负责语义去味及最终文件扫描，写手不重复整轮去味。',
     '本次照你的铁律 1-8 与被调用协议执行（细纲边界、正文形状、新增物三级、交付三附件均以你的定义为准）。',
     `字数目标按细纲执行；整章一次写完，直接写到最终输出路径（临时文件只放 ${chapterWorkDir(project, chapter)}，不写 /tmp）；不拆逐点配额、不自测字数。`

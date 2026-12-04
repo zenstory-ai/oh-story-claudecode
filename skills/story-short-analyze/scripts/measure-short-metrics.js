@@ -737,7 +737,7 @@ function formatMarkdownTable(m) {
     '|------|--------|------|',
     `| 总字数 | ${m.total_chars} 字 | 不含节号与独立分隔符（含节号 ${m.raw_visible_chars} 字）；${leadNote} |`,
     `| 节数与体量 | ${secSummary} | ${dualNote} |`,
-    `| 段长中位 | ${m.paragraphs.median_chars} 字（≤15 字极短段 ${pct(m.paragraphs.le_15_ratio)}，≤30 字 ${pct(m.paragraphs.short_30_ratio)}，>80 字 ${pct(m.paragraphs.over_80_ratio)}，最长 ${m.paragraphs.max_chars} 字，弹性 CV ${m.paragraphs.paragraph_cv}） | 竖屏短段度与节奏弹性 |`,
+    `| 段长中位 | ${m.paragraphs.median_chars} 字（≤15 字极短段 ${pct(m.paragraphs.le_15_ratio)}，≤30 字 ${pct(m.paragraphs.short_30_ratio)}，>80 字 ${pct(m.paragraphs.over_80_ratio)}，最长 ${m.paragraphs.max_chars} 字，段长起伏度 ${m.paragraphs.paragraph_cv}） | 短段比例与长短起伏 |`,
     `| 单句成段率 | ${pct(m.paragraphs.single_sentence_rate)} | 共 ${m.paragraphs.count} 段 |`,
     `| 对话占比 | ${pct(m.dialogue.ratio)}（≤15字短对白占 ${pct(m.dialogue.short_15_ratio)}，引号：${m.dialogue.quote_style}） | ${m.dialogue.bracket_chars > 0 ? `含【】心声/弹幕 ${m.dialogue.bracket_chars} 字` : '纯引号对白'} |`,
     `| 叙述人称 | ${m.pov.label} | 叙述「我」${m.pov.first_person_per_k}/千字 |`,
