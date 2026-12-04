@@ -1,7 +1,7 @@
 ---
 name: story-cover
 version: 1.0.0
-description: "小说封面生成与提示词设计。根据书名、作者名和题材构建封面提示词；用户只要提示词时不生图，要求封面图时调用 GPT-Image-2，Codex CLI 优先使用内置 ImageGen。触发方式：/story-cover、/封面、「帮我做个封面」「生成封面图」「封面提示词」「封面设计」。"
+description: "小说封面生成与提示词设计。根据书名、作者名和题材构建封面提示词；用户只要提示词时不生图，要求封面图时调用 GPT-Image-2.6，Codex CLI 优先使用内置 ImageGen。触发方式：/story-cover、/封面、「帮我做个封面」「生成封面图」「封面提示词」「封面设计」。"
 metadata: {"openclaw":{"requires":{"env":["GPT_IMAGE_API_KEY"],"bins":["curl","jq","base64"]},"primaryEnv":"GPT_IMAGE_API_KEY","source":"https://github.com/zenstory-ai/oh-story-claudecode"}}
 ---
 # story-cover：小说封面生成
@@ -50,7 +50,7 @@ metadata: {"openclaw":{"requires":{"env":["GPT_IMAGE_API_KEY"],"bins":["curl","j
 
 提示词 = **文字层** + **风格层** + **画面层**。设计指令用英文，书名和笔名保留作者提供的原文。所选题材的字体、标签、色彩、人物、背景、光效都在「风格库」同一节里查。
 
-**文字层**：GPT-Image-2 可直接渲染中文。书名上方居中，笔名下方居中；笔名用 `small`、`at bottom center`、底部留白，与书名呼应且不抢焦点，颜色与背景有对比，可加克制细线或微光（极简风可不加）。
+**文字层**：GPT-Image-2.6 可直接渲染中文。书名上方居中，笔名下方居中；笔名用 `small`、`at bottom center`、底部留白，与书名呼应且不抢焦点，颜色与背景有对比，可加克制细线或微光（极简风可不加）。
 
 **风格层**：目标平台在「平台风格」表里有对应时取其关键词串；无对应（如黑岩、点众）时省掉。
 

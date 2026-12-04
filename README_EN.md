@@ -285,7 +285,7 @@ flowchart LR
 | `story-import` | `/story-import` | Manuscript import — reverse-parses existing chapters into a continuable project directory |
 | `story-review` | `/story-review` | Multi-angle review — full / lean / solo modes with Fanqie, Qidian, and Zhihu rubrics |
 | `story-publish` | `/story-publish` | Launch prep — turns settings and outlines into platform submission copy (title, synopsis, tags; Fanqie supported) |
-| `story-cover` | `/story-cover` | Cover generation — builds cover prompts or generates images via GPT-Image-2 (Codex quota / API) |
+| `story-cover` | `/story-cover` | Cover generation — builds cover prompts or generates images via GPT-Image-2.6 (Codex quota / API) |
 | `browser-cdp` | `/browser-cdp` | Browser automation — scrapes chart data over CDP while reusing your logged-in browser session |
 
 > Local checks separate hard defects from style: deterministic failures (degeneration/truncation, unclosed HTML comments, and mechanical punctuation issues) hard-block, while stylistic rules in `story-deslop` surface as `review_required` (rewrite or pass with an explicit `--ack` rationale in long-form) and `advisory` notes; external detectors like Zhuque are only a rough self-check.
