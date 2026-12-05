@@ -5,14 +5,16 @@
 `.deslop-whitelist` 仍在用（规则在 long-format「书级白名单」一节），本测试守的是它的运行时行为，保留。
 """
 import json
-from pathlib import Path
-import subprocess
 import tempfile
 import unittest
+import sys
+from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS = ROOT / 'skills/story-deslop/scripts'
-HOOK = ROOT / 'skills/story-setup/references/templates/hooks/story_hook_core.js'
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _test_helpers import REPO_ROOT, node_eval, run_node, write_json, write_text
+
+SCRIPTS = REPO_ROOT / 'skills/story-deslop/scripts'
+HOOK = REPO_ROOT / 'skills/story-setup/references/templates/hooks/story_hook_core.js'
 APPROVED = '不是退让，而是给彼此留条路。'
 NOT_IS_PAD = '这不是巧合，而是早有预谋。这不是失误，而是故意试探。'
 BLOCKING_NOT_IS = APPROVED + NOT_IS_PAD
@@ -33,7 +35,10 @@ class StyleTests(unittest.TestCase):
         self.allow = self.book / '.deslop-whitelist'
 
     def node(self, script, *args):
-        return subprocess.run(['node', str(script), *map(str, args)], capture_output=True, encoding='utf-8')
+        return run_node(script, *args)
+
+    def hook_json(self, expr, *args):
+        return node_eval(f"const h=require(process.argv[1]); console.log(JSON.stringify({expr}));", HOOK, *args, parse_json=True)
 
     def scan(self, fail_on='review_required'):
         return self.node(SCRIPTS / 'check-ai-patterns.js', '--json', f'--fail-on={fail_on}', self.file)
@@ -95,7 +100,7 @@ class StyleTests(unittest.TestCase):
         text = BLOCKING_NOT_IS + BLOCKING_VOICE + '\nTODO\n最后还没'
         self.file.write_text(text, encoding='utf-8')
         self.allow.write_text(APPROVED + '\nTODO\n最后还没\n', encoding='utf-8')
-        result = self.node('-e', "const h=require(process.argv[1]); console.log(h.proseAfterWrite(process.argv[2],process.argv[3]));", HOOK, self.root, self.file)
+        result = node_eval("const h=require(process.argv[1]); console.log(h.proseAfterWrite(process.argv[2],process.argv[3]));", HOOK, self.root, self.file)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn('not-is-comparison', result.stdout)
         self.assertIn('voice-contrast', result.stdout)
@@ -103,48 +108,34 @@ class StyleTests(unittest.TestCase):
         self.assertIn('疑似截断', result.stdout)
 
     def test_next_chapter_gate_honors_only_approved_sentence(self):
-        for dirname in ['大纲', '追踪']:
-            (self.book / dirname).mkdir()
         # 细纲须写了内容（不计 # 号和空白 ≥30 字），否则写正文守卫先按空细纲拦下。
-        (self.book / '大纲/细纲_第002章.md').write_text('# 已确认细纲\n她在门口等了一夜，天亮时终于决定不再回头，把钥匙留在了门垫下面。', encoding='utf-8')
-        (self.book / '追踪/_tracking-state.json').write_text(json.dumps({'schema_version': 4, 'state_revision': 0, 'last_committed_chapter': 1}), encoding='utf-8')
-        (self.book / '追踪/上下文.md').write_text('> 状态修订：0', encoding='utf-8')
+        write_text(self.book / '大纲/细纲_第002章.md', '# 已确认细纲\n她在门口等了一夜，天亮时终于决定不再回头，把钥匙留在了门垫下面。')
+        write_json(self.book / '追踪/_tracking-state.json', {'schema_version': 4, 'state_revision': 0, 'last_committed_chapter': 1})
+        write_text(self.book / '追踪/上下文.md', '> 状态修订：0')
         next_file = self.book / '正文/第002章_再见.md'
         for body, approved, should_warn in [
             (BLOCKING_NOT_IS, '', True),
             (BLOCKING_NOT_IS, APPROVED, False),
             (BLOCKING_NOT_IS + BLOCKING_VOICE, APPROVED, True),
         ]:
-            self.file.write_text(body, encoding='utf-8')
-            self.allow.write_text(approved, encoding='utf-8')
-            result = self.node(
-                '-e',
-                "const h=require(process.argv[1]); console.log(JSON.stringify({block: h.proseBlockReason(process.argv[2],process.argv[3]), warnings: h.prosePreWriteWarnings(process.argv[2],process.argv[3])}));",
-                HOOK,
-                self.root,
-                next_file,
-            )
-            self.assertEqual(result.returncode, 0, result.stderr)
-            payload = json.loads(result.stdout)
+            write_text(self.file, body)
+            write_text(self.allow, approved)
+            payload = self.hook_json("{block: h.proseBlockReason(process.argv[2],process.argv[3]), warnings: h.prosePreWriteWarnings(process.argv[2],process.argv[3])}", self.root, next_file)
             self.assertIsNone(payload['block'])
             warnings = payload['warnings']
             self.assertEqual(len(warnings) > 0, should_warn)
             if should_warn:
                 self.assertIn('毒句式', '\n'.join(warnings))
         (self.book / '大纲/细纲_第002章.md').unlink()
-        result = self.node('-e', "console.log(JSON.stringify(require(process.argv[1]).proseBlockReason(process.argv[2],process.argv[3])));", HOOK, self.root, next_file)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('缺少细纲', json.loads(result.stdout))
+        self.assertIn('缺少细纲', self.hook_json("h.proseBlockReason(process.argv[2],process.argv[3])", self.root, next_file))
 
     def test_short_book_lookup(self):
         self.file = self.book / '正文.md'
-        self.file.write_text(BLOCKING_NOT_IS, encoding='utf-8')
+        write_text(self.file, BLOCKING_NOT_IS)
         self.assertEqual(self.scan().returncode, 1)
-        self.allow.write_text(APPROVED, encoding='utf-8')
+        write_text(self.allow, APPROVED)
         self.assertEqual(self.scan().returncode, 0)
-        result = self.node('-e', "console.log(JSON.stringify(require(process.argv[1]).loadStyleWhitelist(process.argv[2])));", HOOK, self.file)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout), [APPROVED])
+        self.assertEqual(self.hook_json("h.loadStyleWhitelist(process.argv[2])", self.file), [APPROVED])
 
 
 if __name__ == '__main__':

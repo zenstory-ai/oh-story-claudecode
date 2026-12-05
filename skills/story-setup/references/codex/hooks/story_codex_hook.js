@@ -7,7 +7,6 @@
 
 const fs = require("node:fs")
 const path = require("node:path")
-const { spawnSync } = require("node:child_process")
 
 const VALID_EVENTS = new Set([
   "session-start",
@@ -20,7 +19,12 @@ const VALID_EVENTS = new Set([
 
 let cachedCore = null
 function loadCore() {
-  if (!cachedCore) cachedCore = require("./story_hook_core.js")
+  if (!cachedCore) {
+    const sibling = path.join(__dirname, "story_hook_core.js")
+    cachedCore = fs.existsSync(sibling)
+      ? require(sibling)
+      : require(path.join(__dirname, "../../templates/hooks/story_hook_core.js"))
+  }
   return cachedCore
 }
 
@@ -43,57 +47,21 @@ function emit(value) {
 }
 
 function hookContext(event, text) {
-  return {
-    hookSpecificOutput: {
-      hookEventName: event,
-      additionalContext: text,
-    },
-  }
-}
-
-function deployedWorkspaceRoot() {
-  try {
-    const hooksDir = path.resolve(__dirname)
-    if (path.basename(hooksDir) === "hooks" && path.basename(path.dirname(hooksDir)) === ".codex") {
-      const root = path.dirname(path.dirname(hooksDir))
-      if (fs.existsSync(root) && fs.statSync(root).isDirectory()) return fs.realpathSync(root)
-    }
-  } catch {}
-  return null
+  return loadCore().hookContextEnvelope(event, text)
 }
 
 function projectRoot() {
-  const { existingDir } = loadCore()
-  for (const name of ["CODEX_PROJECT_DIR", "CLAUDE_PROJECT_DIR"]) {
-    const candidate = existingDir(process.env[name])
-    if (candidate) return candidate
-  }
-  const deployed = deployedWorkspaceRoot()
-  if (deployed) return deployed
-  const inputCwd = existingDir(hookInput.cwd)
-  const cwd = inputCwd || process.cwd()
-  try {
-    const result = spawnSync("git", ["rev-parse", "--show-toplevel"], {
-      cwd,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-      windowsHide: true,
-    })
-    if (result.status === 0 && result.stdout.trim()) {
-      const gitRoot = existingDir(result.stdout.trim())
-      if (gitRoot) return gitRoot
-    }
-  } catch {}
-  return existingDir(cwd) || path.resolve(cwd)
+  return loadCore().resolveProjectRoot({
+    envVars: ["CODEX_PROJECT_DIR", "CLAUDE_PROJECT_DIR"],
+    hooksDir: __dirname,
+    dotDir: ".codex",
+    inputCwd: hookInput.cwd,
+    realpath: true,
+  })
 }
 
 function isPathInside(root, candidate, pathApi = path) {
-  const relation = pathApi.relative(root, candidate)
-  return relation === "" || (
-    !pathApi.isAbsolute(relation)
-    && relation !== ".."
-    && !relation.startsWith(`..${pathApi.sep}`)
-  )
+  return loadCore().isPathInside(root, candidate, pathApi)
 }
 
 function findCommand(value) {
@@ -131,52 +99,30 @@ function targetPaths(input) {
 }
 
 function sessionStart() {
-  const { readSentinel, agentsVersionNotice, discoverActiveBook, safeRelative, continuityFindings } = loadCore()
-  const root = projectRoot()
-  const messages = []
-  const sentinel = readSentinel(root)
-  if (sentinel !== null) {
-    const versionNotice = agentsVersionNotice(root, { sentinel, setupCommand: "$story-setup" })
-    if (versionNotice) messages.push(versionNotice)
-    const targetCli = sentinel.target_cli || ""
-    if (!targetCli) {
-      messages.push("[story-setup] .story-deployed 缺少 target_cli 字段；建议重新运行 $story-setup。")
-    } else if (!targetCli.split(",").map((item) => item.trim()).includes("codex")) {
-      messages.push("[story-setup] 当前部署标记未包含 codex；如需 Codex hooks/agents，请重新运行 $story-setup 并选择 Codex。")
-    }
-  }
-  const book = discoverActiveBook(root)
-  if (book) {
-    const context = path.join(book, "追踪", "上下文.md")
-    if (fs.existsSync(context)) {
-      messages.push(`[story context] Active book: ${safeRelative(root, book)}. Read ${safeRelative(root, context)} before continuing long-form writing.`)
-    } else {
-      messages.push(`[story context] Active story project detected: ${safeRelative(root, book)}.`)
-    }
-  }
-  messages.push(...continuityFindings(root))
+  const messages = loadCore().sessionStartMessages(projectRoot(), {
+    host: "codex",
+    setupCommand: "$story-setup",
+    missingTargetMsg: "[story-setup] .story-deployed 缺少 target_cli 字段；建议重新运行 $story-setup。",
+    wrongTargetMsg: "[story-setup] 当前部署标记未包含 codex；如需 Codex hooks/agents，请重新运行 $story-setup 并选择 Codex。",
+    bookContextMsg: (bookRel, ctxRel) =>
+      `[story context] Active book: ${bookRel}. Read ${ctxRel} before continuing long-form writing.`,
+    bookProjectMsg: (bookRel) => `[story context] Active story project detected: ${bookRel}.`,
+  })
   if (messages.length) emit(hookContext("SessionStart", messages.join("\n")))
 }
 
 function preToolProseGuard() {
-  const { proseBlockReason, prosePreWriteWarnings, formatPreWriteAdvisory } = loadCore()
-  const root = projectRoot()
-  const warnings = []
-  for (const target of targetPaths(hookInput)) {
-    const reason = proseBlockReason(root, target)
-    if (reason) {
-      emit({
-        hookSpecificOutput: {
-          hookEventName: "PreToolUse",
-          permissionDecision: "deny",
-          permissionDecisionReason: reason,
-        },
-      })
-      return
-    }
-    warnings.push(...prosePreWriteWarnings(root, target))
+  const { blocked, advisory } = loadCore().evaluatePreToolProse(projectRoot(), targetPaths(hookInput))
+  if (blocked) {
+    emit({
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: "deny",
+        permissionDecisionReason: blocked,
+      },
+    })
+    return
   }
-  const advisory = formatPreWriteAdvisory(warnings)
   if (advisory) emit(hookContext("PreToolUse", advisory))
 }
 
@@ -188,22 +134,8 @@ function preToolCommitAdvisory() {
   if (warnings) emit(hookContext("PreToolUse", warnings))
 }
 
-function gitNullList(root, args) {
-  try {
-    const result = spawnSync("git", ["-C", root, "-c", "core.quotepath=false", ...args], {
-      encoding: "buffer",
-      stdio: ["ignore", "pipe", "ignore"],
-      windowsHide: true,
-    })
-    if (result.status !== 0 || !result.stdout) return null
-    return result.stdout.toString("utf8").split("\0").filter(Boolean)
-  } catch {
-    return null
-  }
-}
-
 function compactSummary() {
-  const { discoverActiveBook, safeRelative } = loadCore()
+  const { discoverActiveBook, safeRelative, gitNullList } = loadCore()
   const root = projectRoot()
   const lines = ["=== Story Compact Summary ==="]
   const book = discoverActiveBook(root)
@@ -231,7 +163,7 @@ function compactSummary() {
 }
 
 function findChangedProseFiles(root) {
-  const { isProsePath } = loadCore()
+  const { isProsePath, gitNullList } = loadCore()
   const out = []
   const seen = new Set()
   const commands = [

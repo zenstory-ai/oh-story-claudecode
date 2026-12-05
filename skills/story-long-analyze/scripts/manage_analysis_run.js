@@ -14,7 +14,10 @@ const path = require("path");
 const {
   sha256,
   isFile,
+  isDir,
   existsPath,
+  countOccurrences,
+  visibleChars,
   atomicWrite,
   decodeUtf8Strict,
   decodeSource,
@@ -95,26 +98,6 @@ function normalized(text) {
 
 function escapeRegExp(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function countOccurrences(haystack, needle) {
-  let count = 0;
-  let pos = 0;
-  while (true) {
-    const idx = haystack.indexOf(needle, pos);
-    if (idx === -1) break;
-    count += 1;
-    pos = idx + needle.length;
-  }
-  return count;
-}
-
-function isDir(dirPath) {
-  try {
-    return fs.statSync(dirPath).isDirectory();
-  } catch {
-    return false;
-  }
 }
 
 function fileSize(filePath) {
@@ -1561,10 +1544,6 @@ const SPEECH_SPAN_RE = /(“[^”\n]*”|「[^」\n]*」|『[^』\n]*』|"[^"\n]
 const POV_HEADER_LINE_RE = /^\s*【[^】]{1,20}(?:视角|番外|后记|尾声)(?:[（(][^）)】]{1,16}[）)])?】\s*$/;
 const ONOMATOPOEIA_EM_DASH_RE = /^[砰咚轰哐啪嘭呼呜嗡吱嘎叮铛滋哗噼啪哗啦咔嚓]+——[！？。]?$/;
 const DIVIDER_LINE_RE = /^[—\-─━_=*~·…\s]{4,}$/;
-
-function visibleChars(str) {
-  return Array.from(String(str || "").replace(/\s+/g, "")).length;
-}
 
 function round1(value) {
   return Math.round(value * 10) / 10;

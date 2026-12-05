@@ -14,7 +14,7 @@ assert_file() { [ -f "$1" ] || fail "required file missing: $1"; }
 
 ROOT="skills/story-setup/references/antigravity"
 HOOK="$ROOT/hooks/story_antigravity_hook.js"
-CORE="$ROOT/hooks/story_hook_core.js"
+CORE="skills/story-setup/references/templates/hooks/story_hook_core.js"
 GENERATOR="skills/story-setup/scripts/generate-antigravity-agents.mjs"
 
 for file in \
@@ -23,6 +23,7 @@ for file in \
   "$CORE" \
   "$ROOT/rules/oh-story.md" \
   "$GENERATOR" \
+  skills/story-setup/scripts/agent-gen-utils.mjs \
   skills/story-setup/scripts/deploy-antigravity-skills.js \
   skills/story-setup/scripts/merge-hooks.js; do
   assert_file "$file"
@@ -32,10 +33,9 @@ python3 -m json.tool "$ROOT/hooks/hooks.json" >/dev/null
 node --check "$HOOK"
 node --check "$CORE"
 node --check "$GENERATOR"
+node --check skills/story-setup/scripts/agent-gen-utils.mjs
 node --check skills/story-setup/scripts/deploy-antigravity-skills.js
 node --check skills/story-setup/scripts/merge-hooks.js
-cmp -s "$CORE" skills/story-setup/references/templates/hooks/story_hook_core.js \
-  || fail "Antigravity shared hook core is stale"
 
 python3 - <<'PY'
 import json

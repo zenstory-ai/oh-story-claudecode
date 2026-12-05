@@ -218,20 +218,20 @@ bash scripts/check-zcode-adapter.sh
 
 ## OpenCode 模板同步
 
-本项目同时支持 Claude Code、Google Antigravity、OpenCode、Codex、ZCode、OpenClaw 和 Reasonix（Phase 1）。OpenCode 只适配 2.x（npm 包 `@opencode/cli`；停在 1.x 的 `opencode-ai` 不再支持，story-setup 部署前按版本拦截）。OpenCode 的 agent 模板和项目指令模板由 `scripts/sync-opencode.py` 从 Claude Code 模板自动生成。
+本项目同时支持 Claude Code、Google Antigravity、OpenCode、Codex、ZCode、OpenClaw 和 Reasonix（Phase 1）。OpenCode 只适配 2.x（npm 包 `@opencode/cli`；停在 1.x 的 `opencode-ai` 不再支持，story-setup 部署前按版本拦截）。OpenCode 的 agents（`.opencode/agents/*.md`）与 slash commands（`.opencode/commands/*.md`）由 `skills/story-setup/scripts/generate-opencode-assets.mjs` 在部署时从 Claude Code 模板动态生成；项目指令模板 `skills/story-setup/references/opencode/AGENTS.md.tmpl` 也由同一脚本同步。
 
 ### 何时需要同步
 
-当你修改了以下文件后，需要运行同步脚本：
+当你修改了以下文件后，需要同步 `opencode/AGENTS.md.tmpl` 并运行适配层检查：
 
-- `skills/story-setup/references/templates/agents/*.md`（agent 定义）
-- `skills/story-setup/references/templates/CLAUDE.md.tmpl`（项目指令模板）
+- `skills/story-setup/references/templates/agents/*.md`（agent 定义；部署时动态生成 OpenCode agents）
+- `skills/story-setup/references/templates/CLAUDE.md.tmpl`（项目指令模板；需同步 `opencode/AGENTS.md.tmpl`）
 
 ### 同步步骤
 
 ```bash
-python3 scripts/sync-opencode.py
-python3 scripts/sync-opencode.py --check  # 可选：只校验，不改文件
+node skills/story-setup/scripts/generate-opencode-assets.mjs --agents-md-dest skills/story-setup/references/opencode/AGENTS.md.tmpl
+node skills/story-setup/scripts/generate-opencode-assets.mjs --check-agents-md  # 可选：只校验，不改文件
 bash scripts/check-opencode-adapter.sh
 bash scripts/test-opencode-cli-e2e.sh  # 可选：需要本机已安装 OpenCode 2.x（npm i -g @opencode/cli）
 ```
@@ -246,28 +246,25 @@ bash scripts/test-opencode-cli-e2e.sh  # 可选：需要本机已安装 OpenCode
 回归命令：`python3 scripts/test-agent-permissions.py`；传入 `--opencode /path/to/opencode` 用真实 OpenCode 2.x CLI 加本地 mock 模型（`scripts/opencode-mock-llm.mjs`）验证：每个 agent 实际拿到的工具清单，以及允许/拒绝工具的真实执行，不需要模型账号。
 
 脚本会：
-1. 将 `templates/agents/` 下的 Claude Code agent 转换为 opencode 格式，写入 `opencode/agents/`
-2. 将 `CLAUDE.md.tmpl` 复制到 `opencode/AGENTS.md.tmpl`，替换 `.claude/` 路径引用
-3. 输出同步结果摘要
+1. 部署时将 `templates/agents/` 下的 Claude Code agent 转换为 OpenCode 格式写入目标 `.opencode/agents/`，并生成 14 个 slash commands 到 `.opencode/commands/`
+2. 将 `CLAUDE.md.tmpl` 转换为 `opencode/AGENTS.md.tmpl`，替换 `.claude/` 路径引用
+3. 输出生成/校验摘要
 4. 可选真实 CLI e2e 在临时项目里验证 14 个 skills / slash commands、7 个 agents、`story-hooks.ts` 插件状态为 active，并用 mock 模型在真实运行时验证写正文守卫、写后兜底与压缩前注入
 
 ### CI 检测
 
-PR 中如果修改了 Claude Code 模板文件，CI 会自动检测 opencode 模板是否同步，并额外检查 14 个 command、7 个 agent 的结构以及 `plugin.ts` 的实际守卫/收尾行为。`cli-compat.yml` 安装 `@opencode/cli@latest` 跑真实 CLI e2e 与运行时权限测试。如果 CI 报错，请在本地运行同步脚本和 `bash scripts/check-opencode-adapter.sh`，再提交结果。
+PR 中如果修改了 Claude Code 模板文件，CI 会自动检测 `opencode/AGENTS.md.tmpl` 是否同步、部署时生成的 14 个 command 与 7 个 agent 的结构及幂等性，以及 `plugin.ts` 的实际守卫/收尾行为。`cli-compat.yml` 安装 `@opencode/cli@latest` 跑真实 CLI e2e 与运行时权限测试。如果 CI 报错，请在本地重新同步 `AGENTS.md.tmpl` 并运行 `bash scripts/check-opencode-adapter.sh`，再提交结果。
 
 ### 手动维护的部分
 
-以下文件无法自动生成，需要手动维护：
+以下文件不从 Claude 模板生成，需要手动维护：
 
 - `skills/story-setup/references/opencode/plugin.ts` — hooks 逻辑
-- `skills/story-setup/references/opencode/commands/` — slash commands
 
-### sync-opencode.py 已知局限
+### generate-opencode-assets.mjs 说明
 
-运行同步脚本后需进行以下手动检查：
-
-- **路径解析段**：已由 `fix_path_rules_section()` 自动处理，无需手动修复
-- **agent 数量**：确认 `opencode/agents/` 下始终为 7 个文件
+- **路径解析段**：已由 `fixPathRulesSection()` 自动处理，无需手动修复
+- **agent / command 数量**：部署时自动生成 7 个 agent 与 14 个 command，不再提交静态副本到仓库
 
 ### OpenCode 关键兼容性问题
 
@@ -378,12 +375,11 @@ REASONIX_REAL_CHECK=1 bash scripts/check-reasonix-adapter.sh  # 本机安装 rea
 - repo-local skills：`.agents/skills` 是指向 `skills/` 的相对 symlink（`../skills`，agentskills.io 标准路径），Codex 扫描它发现 skill，别复制第二份。必须是有效相对 symlink（`check-codex-adapter.sh` 守卫 target=`../skills`；无效/绝对会让发现失效，见 openai/codex#11314）；Windows 需 git `core.symlinks=true`。OpenClaw 原生扫 workspace `skills/`，不依赖它。
 - project deployment hooks：`skills/story-setup/references/codex/hooks/hooks.json` 面向 `$story-setup` 部署到写作项目。POSIX `command` 与 Windows `commandWindows` 都从当前目录向上寻找 `.codex/hooks/run-story-hook.*`，不依赖 Git 仓库；找到后由共享 launcher 统一完成事件白名单、Node.js 18+ 探测、`CODEX_PROJECT_DIR` 注入与 `story_codex_hook.js`（复用共享 `story_hook_core.js`）调度。
 - Windows hooks：Codex 在 Windows 下用 `%COMSPEC% /C`（cmd.exe）启动 `commandWindows`。当前注册命令用 PowerShell 做逐级向上定位，再调用 `run-story-hook.cmd`；因此嵌套工作目录与 POSIX 行为一致，而不是只支持项目根目录。改事件清单或 launcher 后必须重跑适配检查，禁止在六个注册项里手工复制探测逻辑。
-- custom agents：`skills/story-setup/references/codex/agents/*.toml` 由 `scripts/generate-codex-agents.py` 从 `references/templates/agents/*.md` 生成。修改 Claude agent 模板后必须重新生成并提交。
+- custom agents：`.codex/agents/*.toml` 由 `skills/story-setup/scripts/generate-codex-agents.mjs` 在部署时从 `references/templates/agents/*.md` 动态生成，不再提交静态 `.toml` 副本。
 
-### Codex 同步步骤
+### Codex 验证步骤
 
 ```bash
-python3 scripts/generate-codex-agents.py
 bash scripts/check-codex-adapter.sh
 node --test scripts/test-codex-hooks.mjs
 ```

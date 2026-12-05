@@ -20,12 +20,15 @@ WORKSPACE="$TMP_ROOT/workspace"
 mkdir -p "$WORKSPACE/.agents" "$WORKSPACE/.codex/agents" "$WORKSPACE/.codex/hooks"
 cp -R "$REPO_ROOT/skills" "$WORKSPACE/skills"
 ln -s ../skills "$WORKSPACE/.agents/skills"
-cp "$REPO_ROOT"/skills/story-setup/references/codex/agents/*.toml \
-  "$WORKSPACE/.codex/agents/"
+node "$REPO_ROOT/skills/story-setup/scripts/generate-codex-agents.mjs" \
+  --source "$REPO_ROOT/skills/story-setup/references/templates/agents" \
+  --dest "$WORKSPACE/.codex/agents" >/dev/null
 cp "$REPO_ROOT/skills/story-setup/references/codex/hooks/hooks.json" \
   "$WORKSPACE/.codex/hooks.json"
-cp "$REPO_ROOT"/skills/story-setup/references/codex/hooks/{story_codex_hook.js,story_hook_core.js,run-story-hook.sh,run-story-hook.cmd} \
+cp "$REPO_ROOT"/skills/story-setup/references/codex/hooks/{story_codex_hook.js,run-story-hook.sh,run-story-hook.cmd} \
   "$WORKSPACE/.codex/hooks/"
+cp "$REPO_ROOT/skills/story-setup/references/templates/hooks/story_hook_core.js" \
+  "$WORKSPACE/.codex/hooks/story_hook_core.js"
 cp "$REPO_ROOT/skills/story-setup/references/codex/AGENTS.md.tmpl" \
   "$WORKSPACE/AGENTS.md"
 git -C "$WORKSPACE" init -q

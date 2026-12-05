@@ -5,38 +5,24 @@ from __future__ import annotations
 
 import copy
 import json
-import subprocess
 import tempfile
+import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _test_helpers import REPO_ROOT, read_json, run_node, write_json
 
-ROOT = Path(__file__).resolve().parents[1]
-MERGER_PATH = ROOT / "skills/story-setup/scripts/merge-hooks.js"
-TEMPLATE_PATH = ROOT / "skills/story-setup/references/codex/hooks/hooks.json"
+MERGER_PATH = REPO_ROOT / "skills/story-setup/scripts/merge-hooks.js"
+TEMPLATE_PATH = REPO_ROOT / "skills/story-setup/references/codex/hooks/hooks.json"
 
 
 def run_merger(existing_obj: object, template_obj: object, root: Path, name: str):
-    existing_path = root / f"{name}-existing.json"
-    template_path = root / f"{name}-template.json"
+    existing_path = write_json(root / f"{name}-existing.json", existing_obj)
+    template_path = write_json(root / f"{name}-template.json", template_obj)
     output_path = root / f"{name}-output.json"
-    existing_path.write_text(json.dumps(existing_obj, ensure_ascii=False), encoding="utf-8")
-    template_path.write_text(json.dumps(template_obj, ensure_ascii=False), encoding="utf-8")
-    proc = subprocess.run(
-        [
-            "node",
-            str(MERGER_PATH),
-            "--host",
-            "codex",
-            "--existing",
-            str(existing_path),
-            "--template",
-            str(template_path),
-            "--output",
-            str(output_path),
-        ],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
+    proc = run_node(
+        MERGER_PATH, "--host", "codex",
+        "--existing", existing_path, "--template", template_path, "--output", output_path,
     )
     return proc, output_path
 
@@ -80,8 +66,7 @@ def legacy_document(template: dict[str, object]) -> dict[str, object]:
             f"python .codex\\hooks\\story_codex_hook.py legacy-{index}"
         )
     legacy["approval_policy"] = "on-request"
-    first_block = legacy["hooks"]["PreToolUse"][0]
-    first_block["hooks"].append(
+    legacy["hooks"]["PreToolUse"][0]["hooks"].append(
         {"type": "command", "command": "./user-check.sh", "timeout": 3}
     )
     legacy["hooks"]["UserEvent"] = [
@@ -91,14 +76,14 @@ def legacy_document(template: dict[str, object]) -> dict[str, object]:
 
 
 def main() -> None:
-    template = json.loads(TEMPLATE_PATH.read_text(encoding="utf-8"))
+    template = read_json(TEMPLATE_PATH)
     legacy = legacy_document(template)
 
     with tempfile.TemporaryDirectory(prefix="codex-hook-merge-") as tmp:
         root = Path(tmp)
         proc, out = run_merger(legacy, template, root, "upgrade")
         assert proc.returncode == 0, proc.stderr
-        merged = json.loads(out.read_text(encoding="utf-8"))
+        merged = read_json(out)
 
         commands = list(all_commands(merged))
         rendered = json.dumps(merged, ensure_ascii=False)
@@ -124,7 +109,7 @@ def main() -> None:
         # 未与模板撞名的非数组事件值仍原样保留（保留用户已有配置的契约不能被上面的校验收紧）。
         proc_user, out_user = run_merger({"hooks": {"UserEvent": {"a": 1}}}, template, root, "preserve")
         assert proc_user.returncode == 0, proc_user.stderr
-        preserved = json.loads(out_user.read_text(encoding="utf-8"))
+        preserved = read_json(out_user)
         assert preserved["hooks"]["UserEvent"] == {"a": 1}, preserved
 
     print("OK: Codex hook merge replaces v17 registrations and preserves user hooks")

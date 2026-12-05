@@ -1819,6 +1819,116 @@ function detectStoryGaps(root) {
   return `=== 写作缺口检测 ===\n${blocks.join("\n")}\n`
 }
 
+function isPathInside(root, candidate, pathApi = path) {
+  const relation = pathApi.relative(root, candidate)
+  return relation === "" || (
+    !pathApi.isAbsolute(relation)
+    && relation !== ".."
+    && !relation.startsWith(`..${pathApi.sep}`)
+  )
+}
+
+function readHookJsonInput() {
+  if (process.stdin.isTTY) return {}
+  try {
+    const raw = fs.readFileSync(0, "utf8")
+    if (raw.trim()) {
+      const parsed = JSON.parse(raw)
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed
+    }
+  } catch {}
+  return {}
+}
+
+function hookContextEnvelope(event, text) {
+  return {
+    hookSpecificOutput: {
+      hookEventName: event,
+      additionalContext: text,
+    },
+  }
+}
+
+function gitNullList(root, args) {
+  try {
+    const result = spawnSync("git", ["-C", root, "-c", "core.quotepath=false", ...args], {
+      encoding: "buffer",
+      stdio: ["ignore", "pipe", "ignore"],
+      windowsHide: true,
+    })
+    if (result.status !== 0 || !result.stdout) return null
+    return result.stdout.toString("utf8").split("\0").filter(Boolean)
+  } catch {
+    return null
+  }
+}
+
+function resolveProjectRoot({ envVars = [], hooksDir = "", dotDir = "", inputCwd = "", realpath = false } = {}) {
+  for (const name of envVars) {
+    const candidate = existingDir(process.env[name])
+    if (candidate) return candidate
+  }
+  if (hooksDir && dotDir) {
+    try {
+      const resolvedHooks = path.resolve(hooksDir)
+      if (path.basename(resolvedHooks) === "hooks" && path.basename(path.dirname(resolvedHooks)) === dotDir) {
+        const root = path.dirname(path.dirname(resolvedHooks))
+        if (!realpath) return root
+        if (fs.existsSync(root) && fs.statSync(root).isDirectory()) return fs.realpathSync(root)
+      }
+    } catch {}
+  }
+  const cwd = existingDir(inputCwd) || process.cwd()
+  try {
+    const result = spawnSync("git", ["rev-parse", "--show-toplevel"], {
+      cwd,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      windowsHide: true,
+    })
+    if (result.status === 0 && result.stdout.trim()) {
+      if (!realpath) return path.resolve(result.stdout.trim())
+      const gitRoot = existingDir(result.stdout.trim())
+      if (gitRoot) return gitRoot
+    }
+  } catch {}
+  return realpath ? (existingDir(cwd) || path.resolve(cwd)) : path.resolve(cwd)
+}
+
+function sessionStartMessages(root, { host, setupCommand, missingTargetMsg, wrongTargetMsg, bookContextMsg, bookProjectMsg }) {
+  const messages = []
+  const sentinel = readSentinel(root)
+  if (sentinel !== null) {
+    const versionNotice = agentsVersionNotice(root, { sentinel, setupCommand })
+    if (versionNotice) messages.push(versionNotice)
+    const targetCli = sentinel.target_cli || ""
+    if (!targetCli) {
+      messages.push(missingTargetMsg)
+    } else if (!targetCli.split(",").map((item) => item.trim()).includes(host)) {
+      messages.push(wrongTargetMsg)
+    }
+  }
+  const book = discoverActiveBook(root)
+  if (book) {
+    const context = path.join(book, "追踪", "上下文.md")
+    const bookRel = safeRelative(root, book)
+    if (fs.existsSync(context)) messages.push(bookContextMsg(bookRel, safeRelative(root, context)))
+    else messages.push(bookProjectMsg(bookRel))
+  }
+  messages.push(...continuityFindings(root))
+  return messages
+}
+
+function evaluatePreToolProse(root, targets) {
+  const warnings = []
+  for (const target of targets) {
+    const reason = proseBlockReason(root, target)
+    if (reason) return { blocked: reason, warnings: [] }
+    warnings.push(...prosePreWriteWarnings(root, target))
+  }
+  return { blocked: "", warnings, advisory: formatPreWriteAdvisory(warnings) }
+}
+
 module.exports = {
   CURRENT_AGENTS_VERSION,
   readSentinel,
@@ -1826,6 +1936,13 @@ module.exports = {
   existingDir,
   safeRelative,
   resolveTarget,
+  isPathInside,
+  readHookJsonInput,
+  hookContextEnvelope,
+  gitNullList,
+  resolveProjectRoot,
+  sessionStartMessages,
+  evaluatePreToolProse,
   firstLine,
   findFirst,
   discoverActiveBook,

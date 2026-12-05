@@ -134,10 +134,10 @@ mkdir -p \
   "$PROJECT/.opencode/commands" \
   "$PROJECT/.opencode/plugins/lib" \
   "$PROJECT/skills/story-setup/references"
-cp -R "$ROOT/agents/." "$PROJECT/.opencode/agents/"
-cp -R "$ROOT/commands/." "$PROJECT/.opencode/commands/"
+node "$REPO_ROOT/skills/story-setup/scripts/generate-opencode-assets.mjs" \
+  --opencode-dir "$PROJECT/.opencode" >/dev/null
 cp "$ROOT/plugin.ts" "$PROJECT/.opencode/plugins/story-hooks.ts"
-cp "$ROOT/story_hook_core.js" "$PROJECT/.opencode/plugins/lib/story_hook_core.js"
+cp "$REPO_ROOT/skills/story-setup/references/templates/hooks/story_hook_core.js" "$PROJECT/.opencode/plugins/lib/story_hook_core.js"
 cp "$ROOT/AGENTS.md.tmpl" "$PROJECT/AGENTS.md"
 cp -R "$REPO_ROOT/skills/story-setup/references/agent-references" \
   "$PROJECT/skills/story-setup/references/agent-references"

@@ -4,17 +4,30 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
+import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _test_helpers import (
+    LONG_WRITE_SCRIPTS,
+    REPO_ROOT as ROOT,
+    make_tracking_init,
+    make_tracking_position,
+    node_call,
+    node_eval,
+    read_json,
+    read_text,
+    run_node,
+    write_files,
+    write_json,
+    write_text,
+)
 
-ROOT = Path(__file__).resolve().parents[1]
-STORYCTL_PATH = ROOT / "skills/story-long-write/scripts/storyctl.js"
-WORDCOUNT_PATH = ROOT / "skills/story-long-write/scripts/wordcount_core.js"
-TRACKING_PATH = ROOT / "skills/story-long-write/scripts/tracking_commit.js"
-NODE = shutil.which("node") or "node"
+STORYCTL_PATH = LONG_WRITE_SCRIPTS / "storyctl.js"
+WORDCOUNT_PATH = LONG_WRITE_SCRIPTS / "wordcount_core.js"
+TRACKING_PATH = LONG_WRITE_SCRIPTS / "tracking_commit.js"
 
 
 class WordcountError(ValueError):
@@ -22,28 +35,7 @@ class WordcountError(ValueError):
 
 
 def _node_call(module_path: Path, fn_name: str, args: list[object]) -> object:
-    code = (
-        'const fs = require("fs");'
-        'const mod = require(process.argv[1]);'
-        'const args = JSON.parse(fs.readFileSync(0, "utf8"));'
-        'try {'
-        '  const out = mod[process.argv[2]](...args);'
-        '  process.stdout.write(JSON.stringify({ ok: true, value: out }));'
-        '} catch (err) {'
-        '  process.stdout.write(JSON.stringify({ ok: false, name: err.name, message: err.message }));'
-        '}'
-    )
-    completed = subprocess.run(
-        [NODE, "-e", code, str(module_path), fn_name],
-        input=json.dumps(args, ensure_ascii=False),
-        cwd=ROOT, text=True, encoding="utf-8", capture_output=True, check=True,
-    )
-    res = json.loads(completed.stdout)
-    if not res["ok"]:
-        if res.get("name") == "WordcountError":
-            raise WordcountError(res["message"])
-        raise RuntimeError(f"{res.get('name')}: {res.get('message')}")
-    return res["value"]
+    return node_call(module_path, fn_name, args, error_map={"WordcountError": WordcountError})
 
 
 class _StoryctlProxy:
@@ -99,11 +91,7 @@ class _StoryctlProxy:
             'mod._hooks.checkBlockingQuality = () => ({ status: "pass", blocking_findings: [], advisories: [], semantic_advisories: 0, tool_errors: [] });'
             'process.stdout.write(JSON.stringify(mod.chapterCheck(process.argv[2], Number(process.argv[3]))));'
         )
-        completed = subprocess.run(
-            [NODE, "-e", code, str(STORYCTL_PATH), str(project), str(chapter)],
-            cwd=ROOT, text=True, encoding="utf-8", capture_output=True, check=True,
-        )
-        return json.loads(completed.stdout)
+        return node_eval(code, STORYCTL_PATH, project, chapter, parse_json=True)
 
     def _tracking_module(self):
         return self
@@ -116,14 +104,7 @@ storyctl = _StoryctlProxy()
 
 
 def run_cli(*arguments: str) -> tuple[subprocess.CompletedProcess[str], dict[str, object]]:
-    completed = subprocess.run(
-        [NODE, str(STORYCTL_PATH), *arguments],
-        cwd=ROOT,
-        text=True,
-        encoding="utf-8",
-        capture_output=True,
-        check=False,
-    )
+    completed = run_node(STORYCTL_PATH, *arguments, cwd=ROOT)
     try:
         payload = json.loads(completed.stdout)
     except json.JSONDecodeError as error:
@@ -392,31 +373,7 @@ class StoryctlCliTests(unittest.TestCase):
             (project / "正文/第001章_测试.md").write_text(
                 "# 第一章\n" + "字" * 999 + "。", encoding="utf-8"
             )
-            tracking = storyctl._tracking_module()
-            tracking.initialize(
-                project,
-                {
-                    "schema_version": 1,
-                    "book_title": "BOM 大纲测试",
-                    "last_chapter": 0,
-                    "context": {
-                        "position": {
-                            "volume": "第一卷",
-                            "volume_start_chapter": 1,
-                            "story_time": "当日",
-                            "scene": "测试",
-                        },
-                        "long_term_constraints": ["只写批准内容。"],
-                        "active_character_names": [],
-                        "continuity_risks": [],
-                        "recent_chapters": [],
-                        "next_chapter_commitments": [],
-                    },
-                    "character_snapshots": {},
-                    "foreshadow": [],
-                    "timeline_events": [],
-                },
-            )
+            _init_tracking(project, title="BOM 大纲测试")
             # 改稿流程留在 正文/ 的原稿备份不算本章正文（否则「本章正文不唯一」直接失败）。
             (project / "正文/第001章_测试_原稿_20260925.md").write_text(
                 "# 第一章\n" + "旧" * 500 + "。", encoding="utf-8"
@@ -577,25 +534,14 @@ class StoryctlCliTests(unittest.TestCase):
 
 
 
-def _init_tracking(project: Path) -> None:
+def _init_tracking(project: Path, *, title: str = "测试") -> None:
     storyctl._tracking_module().initialize(
         project,
-        {
-            "schema_version": 1,
-            "book_title": "测试",
-            "last_chapter": 0,
-            "context": {
-                "position": {"volume": "第一卷", "volume_start_chapter": 1, "story_time": "当日", "scene": "测试"},
-                "long_term_constraints": ["只写批准内容。"],
-                "active_character_names": [],
-                "continuity_risks": [],
-                "recent_chapters": [],
-                "next_chapter_commitments": [],
-            },
-            "character_snapshots": {},
-            "foreshadow": [],
-            "timeline_events": [],
-        },
+        make_tracking_init(
+            book_title=title,
+            position=make_tracking_position(volume="第一卷", start=1, story_time="当日", scene="测试"),
+            long_term_constraints=["只写批准内容。"],
+        ),
     )
 
 
@@ -604,10 +550,8 @@ class ToolFailureTests(unittest.TestCase):
 
     def _quality_with(self, script: str, returncode: int, stdout: str) -> dict[str, object]:
         with tempfile.TemporaryDirectory(prefix="storyctl-tool-") as directory:
-            outline = Path(directory) / "细纲_第001章.md"
-            outline.write_text("- 字数目标：1000 字\n", encoding="utf-8")
-            body = Path(directory) / "第001章_测试.md"
-            body.write_text("## 第1章 测试\n他推门进去，屋里没人。\n", encoding="utf-8")
+            outline = write_text(Path(directory) / "细纲_第001章.md", "- 字数目标：1000 字\n")
+            body = write_text(Path(directory) / "第001章_测试.md", "## 第1章 测试\n他推门进去，屋里没人。\n")
             code = (
                 'const path = require("path");'
                 'const mod = require(process.argv[1]);'
@@ -621,11 +565,7 @@ class ToolFailureTests(unittest.TestCase):
                 '};'
                 'process.stdout.write(JSON.stringify(mod.checkBlockingQuality(process.argv[5], process.argv[6])));'
             )
-            completed = subprocess.run(
-                [NODE, "-e", code, str(STORYCTL_PATH), script, str(returncode), stdout, str(outline), str(body)],
-                cwd=ROOT, text=True, encoding="utf-8", capture_output=True, check=True,
-            )
-            return json.loads(completed.stdout)
+            return node_eval(code, STORYCTL_PATH, script, returncode, stdout, outline, body, parse_json=True)
 
     @unittest.skipUnless(shutil.which("node"), "node absent")
     def test_unparseable_detector_output_is_tool_unavailable(self) -> None:
@@ -788,9 +728,7 @@ class FragmentationTests(unittest.TestCase):
             self.assertIn("只作参考，不拦", text)
             for jargon in ("needs_decision", "blocking", "status", "advisory"):
                 self.assertNotIn(jargon, text)
-            completed = subprocess.run(
-                [NODE, str(STORYCTL_PATH), "chapter", "check", "--project", str(project), "--chapter", "9", "--plain"],
-                text=True, encoding="utf-8", capture_output=True, check=False)
+            completed = run_node(STORYCTL_PATH, "chapter", "check", "--project", project, "--chapter", "9", "--plain")
             self.assertEqual(completed.returncode, 2)
             self.assertIn("第 9 章没有细纲", completed.stdout)
 
@@ -878,14 +816,7 @@ class FragmentationTests(unittest.TestCase):
                 self.assertNotIn(jargon, plain)
 
         for flag in ("--help", "-h"):
-            completed = subprocess.run(
-                [NODE, str(STORYCTL_PATH), flag],
-                cwd=ROOT,
-                text=True,
-                encoding="utf-8",
-                capture_output=True,
-                check=False,
-            )
+            completed = run_node(STORYCTL_PATH, flag, cwd=ROOT)
             self.assertEqual(completed.returncode, 0, completed.stderr)
             self.assertIn("storyctl.js", completed.stdout)
             self.assertEqual(completed.stderr, "")
@@ -965,45 +896,29 @@ class FragmentationTests(unittest.TestCase):
             self.assertIsNone(result["state_revision"])
 
             # 2) tracking_commit.js init --help 返回 0，非法 schema_version 报出期望版本
-            help_run = subprocess.run(
-                [NODE, str(TRACKING_PATH), "init", "--help"],
-                capture_output=True, text=True, encoding="utf-8",
-            )
+            help_run = run_node(TRACKING_PATH, "init", "--help")
             self.assertEqual(help_run.returncode, 0, help_run.stderr)
-            bad_init = project / "bad_init.json"
-            bad_init.write_text(json.dumps({"schema_version": 4, "book_title": "测试"}), encoding="utf-8")
-            bad_run = subprocess.run(
-                [NODE, str(TRACKING_PATH), "init", "--project", str(project), "--input", str(bad_init)],
-                capture_output=True, text=True, encoding="utf-8",
-            )
+            bad_init = write_json(project / "bad_init.json", {"schema_version": 4, "book_title": "测试"})
+            bad_run = run_node(TRACKING_PATH, "init", "--project", project, "--input", bad_init)
             self.assertNotEqual(bad_run.returncode, 0)
             self.assertIn("schema_version=1", bad_run.stderr + bad_run.stdout)
 
             # 3) --allow-gap 跳章提交持久化 skipped_chapters 后，check --strict 通过且不刷告警
             _init_tracking(project)
             draft5 = project / "tx5.json"
-            d_run = subprocess.run(
-                [NODE, str(TRACKING_PATH), "draft", "--project", str(project), "--chapter", "5", "--allow-gap", "--out", str(draft5)],
-                capture_output=True, text=True, encoding="utf-8",
-            )
+            d_run = run_node(TRACKING_PATH, "draft", "--project", project, "--chapter", "5", "--allow-gap", "--out", draft5)
             self.assertEqual(d_run.returncode, 0, d_run.stderr)
-            tx = json.loads(draft5.read_text(encoding="utf-8"))
+            tx = read_json(draft5)
             tx["chapter_title"] = "跨卷跳章"
             tx["delta"]["result"] = "跳至第5章推进主线。"
             tx["context"]["position"]["story_time"] = "第5日"
             tx["context"]["position"]["scene"] = "码头"
-            draft5.write_text(json.dumps(tx, ensure_ascii=False), encoding="utf-8")
-            c_run = subprocess.run(
-                [NODE, str(TRACKING_PATH), "commit", "--project", str(project), "--input", str(draft5), "--allow-gap"],
-                capture_output=True, text=True, encoding="utf-8",
-            )
+            write_json(draft5, tx)
+            c_run = run_node(TRACKING_PATH, "commit", "--project", project, "--input", draft5, "--allow-gap")
             self.assertEqual(c_run.returncode, 0, c_run.stderr)
-            strict_run = subprocess.run(
-                [NODE, str(TRACKING_PATH), "check", "--project", str(project), "--strict"],
-                capture_output=True, text=True, encoding="utf-8",
-            )
+            strict_run = run_node(TRACKING_PATH, "check", "--project", project, "--strict")
             self.assertEqual(strict_run.returncode, 0, strict_run.stdout + strict_run.stderr)
-            state = json.loads((project / "追踪/_tracking-state.json").read_text(encoding="utf-8"))
+            state = read_json(project / "追踪/_tracking-state.json")
             self.assertEqual(state.get("skipped_chapters"), [1, 2, 3, 4])
 
     def test_ws4_prose_balance_telemetry_and_camera_report_advisory(self) -> None:

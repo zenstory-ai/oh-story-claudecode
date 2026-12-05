@@ -27,11 +27,6 @@ const {
   findPrimaryBenchmarkDir,
   findSecondaryBenchmarkDirs,
   isPrimaryBenchmarkCrossGenre,
-  extractMarkdownSection,
-  parseMarkdownTables,
-  cleanBulletLines,
-  trimCap,
-  scoreOverlap,
   extractBenchmarkSceneProgression,
   extractBenchmarkPlotRecall,
   extractBenchmarkStyleMetrics,
@@ -42,51 +37,25 @@ const {
   extractGoldenChapterBenchmark,
   extractProseSlices,
   findBenchmarkStyleFile,
-  readText,
+} = require('./build_writer_prompt.js');
+const {
   isFile,
   isDir,
-} = require('./build_writer_prompt.js');
+  readText,
+  escapeRegExp,
+  isPlaceholder,
+  cleanOne,
+  parseMarkdownTables,
+  extractMarkdownSection,
+  trimCap,
+  cleanBulletLines,
+  scoreOverlap,
+  formatTableCompact,
+} = require('./long_write_utils.js');
 
 const VALID_STAGES = new Set(['world', 'opening', 'volume', 'outline', 'draft', 'revise', 'all']);
 const USAGE =
   '用法: node recall_long_benchmark.js --stage world|opening|volume|outline|draft|revise|all [--project <书目录>] [--benchmark <书名或拆文目录>] [--volume N] [--chapters A-B] [--chapter N] [--query <关键词>] [--json]\n';
-
-function isPlaceholder(val) {
-  const t = String(val || '').trim();
-  if (!t) return true;
-  if (/^[-—–…·./]+$/.test(t)) return true;
-  if (/^\{[^}]*\}$/.test(t)) return true;
-  if (/^\[(?:待补充|待填写|待补全|待完善|待填|示例|TODO|TBD)\]$/i.test(t)) return true;
-  if (/^(?:待填|待补|示例|样本|占位|暂无|N\/A|TODO|TBD|无)$/i.test(t)) return true;
-  return false;
-}
-
-function cleanOne(line) {
-  return String(line || '')
-    .replace(/^[-*+\d.)、\s]+/, '')
-    .replace(/\*\*/g, '')
-    .replace(/[；。;]+$/, '')
-    .trim();
-}
-
-function formatTableCompact(text, maxRows = 6, maxRowChars = 130) {
-  const out = [];
-  for (const { header, rows } of parseMarkdownTables(text)) {
-    if (!header.length || !rows.length) continue;
-    for (const r of rows) {
-      if (!r.length || isPlaceholder(r[0])) continue;
-      const pairs = header
-        .map((h, i) => {
-          const v = (r[i] || '').replace(/\*\*/g, '').trim();
-          return v && !isPlaceholder(v) ? `${h}：${v}` : '';
-        })
-        .filter(Boolean);
-      if (pairs.length) out.push(`- ${trimCap(pairs.join('｜'), maxRowChars)}`);
-      if (out.length >= maxRows) return out;
-    }
-  }
-  return out;
-}
 
 function parseKvTable(text) {
   const fields = {};
@@ -120,7 +89,7 @@ function pickField(fields, re) {
 function extractLabeledLine(text, labels) {
   if (!text) return '';
   for (const label of labels) {
-    const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const escaped = escapeRegExp(label);
     const m = new RegExp(`(?:^|\\n|[｜|])[ \\t]*(?:[-*+][ \\t]*)?\\*{0,2}${escaped}\\*{0,2}[ \\t]*[：:][ \\t]*([^\\n]+)`).exec(text);
     if (m) {
       const val = m[1]

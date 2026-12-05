@@ -15,7 +15,12 @@
 
 const fs = require("fs");
 const path = require("path");
-const { decodeUtf8Strict } = require("./build_chapter_index.js");
+const {
+  isDir,
+  isNonEmptyFile,
+  readNonEmptyUtf8: readUtf8,
+  visibleChars,
+} = require("./build_chapter_index.js");
 
 const USAGE =
   "用法: node scripts/validate_long_output.js [--json] [--stage stage1|stage3|stage4|stage5|stage6] <拆文目录>\n";
@@ -32,36 +37,6 @@ const REPORT_REQUIRED_SECTIONS = [
   "不建议模仿",
   "文风一句话",
 ];
-
-function isNonEmptyFile(filePath) {
-  try {
-    const st = fs.statSync(filePath);
-    return st.isFile() && st.size > 0;
-  } catch {
-    return false;
-  }
-}
-
-function isDir(dirPath) {
-  try {
-    return fs.statSync(dirPath).isDirectory();
-  } catch {
-    return false;
-  }
-}
-
-function readUtf8(filePath) {
-  if (!isNonEmptyFile(filePath)) return null;
-  try {
-    return decodeUtf8Strict(fs.readFileSync(filePath)).replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-  } catch {
-    return null;
-  }
-}
-
-function visibleChars(str) {
-  return Array.from(String(str || "").replace(/\s+/g, "")).length;
-}
 
 const STUB_PLACEHOLDER_RE = /(?:^|[\s>])\[(?:待补充|待填写|待补全|待完善|TODO|TBD)\](?:[\s]|$)/m;
 const SCENE_PLACEHOLDER_RE =

@@ -9,23 +9,19 @@
 const fs = require("node:fs")
 const os = require("node:os")
 const path = require("node:path")
-const core = require("./story_hook_core.js")
 
-function readInput() {
-  try {
-    const raw = fs.readFileSync(0, "utf8")
-    const value = raw.trim() ? JSON.parse(raw) : {}
-    return value && typeof value === "object" && !Array.isArray(value) ? value : {}
-  } catch {
-    return {}
-  }
+function loadStoryHookCore() {
+  const sibling = path.join(__dirname, "story_hook_core.js")
+  if (fs.existsSync(sibling)) return require(sibling)
+  return require(path.join(__dirname, "../../templates/hooks/story_hook_core.js"))
 }
+const core = loadStoryHookCore()
 
 function emit(value) {
   process.stdout.write(JSON.stringify(value && typeof value === "object" ? value : {}))
 }
 
-const hookInput = readInput()
+const hookInput = core.readHookJsonInput()
 
 function deployedRoot() {
   try {
@@ -65,8 +61,7 @@ function firstString(object, keys) {
 }
 
 function isInside(root, candidate) {
-  const relation = path.relative(path.resolve(root), path.resolve(candidate))
-  return relation === "" || (!path.isAbsolute(relation) && relation !== ".." && !relation.startsWith(`..${path.sep}`))
+  return core.isPathInside(path.resolve(root), path.resolve(candidate))
 }
 
 function targetPaths(call) {
@@ -153,16 +148,11 @@ function hardPendingMessage(state) {
 function preToolUse() {
   const call = toolCall()
   const root = projectRoot()
-  const warnings = []
-  for (const target of targetPaths(call)) {
-    const reason = core.proseBlockReason(root, target)
-    if (reason) return emit({ decision: "deny", reason })
-    warnings.push(...core.prosePreWriteWarnings(root, target))
-  }
+  const { blocked, advisory } = core.evaluatePreToolProse(root, targetPaths(call))
+  if (blocked) return emit({ decision: "deny", reason: blocked })
 
   const advisories = []
-  const preWriteAdvisory = core.formatPreWriteAdvisory(warnings)
-  if (preWriteAdvisory) advisories.push(preWriteAdvisory)
+  if (advisory) advisories.push(advisory)
 
   if (call && call.name === "run_command") {
     const command = firstString(callArgs(call), ["CommandLine", "command", "cmd"])
@@ -202,26 +192,15 @@ function postToolUse() {
 
 function sessionContext() {
   if (hookInput.invocationNum !== 0 || Number(hookInput.initialNumSteps || 0) > 1) return ""
-  const root = projectRoot()
-  const messages = []
-  const sentinel = core.readSentinel(root)
-  if (sentinel !== null) {
-    const versionNotice = core.agentsVersionNotice(root, { sentinel, setupCommand: "story-setup" })
-    if (versionNotice) messages.push(versionNotice)
-    const targetCli = sentinel.target_cli || ""
-    if (!targetCli) messages.push("[story-setup] .story-deployed is missing target_cli; rerun story-setup.")
-    else if (!targetCli.split(",").map((value) => value.trim()).includes("antigravity")) {
-      messages.push("[story-setup] This deployment does not include antigravity; rerun story-setup and select Antigravity.")
-    }
-  }
-  const book = core.discoverActiveBook(root)
-  if (book) {
-    const context = path.join(book, "追踪", "上下文.md")
-    if (fs.existsSync(context)) messages.push(`[story context] Active book: ${core.safeRelative(root, book)}. Read ${core.safeRelative(root, context)} before continuing long-form writing.`)
-    else messages.push(`[story context] Detected writing project: ${core.safeRelative(root, book)}.`)
-  }
-  messages.push(...core.continuityFindings(root))
-  return messages.join("\n")
+  return core.sessionStartMessages(projectRoot(), {
+    host: "antigravity",
+    setupCommand: "story-setup",
+    missingTargetMsg: "[story-setup] .story-deployed is missing target_cli; rerun story-setup.",
+    wrongTargetMsg: "[story-setup] This deployment does not include antigravity; rerun story-setup and select Antigravity.",
+    bookContextMsg: (bookRel, ctxRel) =>
+      `[story context] Active book: ${bookRel}. Read ${ctxRel} before continuing long-form writing.`,
+    bookProjectMsg: (bookRel) => `[story context] Detected writing project: ${bookRel}.`,
+  }).join("\n")
 }
 
 function preInvocation() {

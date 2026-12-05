@@ -22,9 +22,13 @@
  *   node {SKILL_DIR}/browser-cdp/scripts/setup-cdp-chrome.js 9222
  */
 
-const fs = require("fs");
-const path = require("path");
 const { ab, sleep, evalJSONBase64, getArg, localDateStamp, runCli } = require("./cdp-utils");
+const {
+  verifyPageHost,
+  formatWan,
+  parseCommonCli,
+  writeOutputFile,
+} = require("./long_scan_utils");
 
 const BASE_URL = "https://www.jjwxc.net/topten.php";
 
@@ -39,14 +43,6 @@ const RANK_TYPES = [
 
 // 详情请求批大小（async fetch 并发，整批控制在 ab() 20s 超时内）
 const DETAIL_CHUNK = 6;
-
-/** 连通性 + 页面就绪自检 */
-function probePage(port) {
-  return evalJSONBase64(
-    port,
-    "JSON.stringify({host:location.host,len:(document.body&&document.body.innerText||'').length})"
-  );
-}
 
 // ---------------------------------------------------------------------------
 // 列表页提取
@@ -166,11 +162,7 @@ function fetchDetails(port, ids) {
 // ---------------------------------------------------------------------------
 
 function fmtWan(s, unit) {
-  if (s == null || s === "") return "";
-  const n = parseInt(String(s).replace(/[^0-9]/g, ""), 10);
-  if (isNaN(n)) return "";
-  if (n >= 10000) return (n / 10000).toFixed(1) + "万" + (unit || "");
-  return n + (unit || "");
+  return formatWan(s, { unit: unit || "", fallback: "", stripNonDigits: true });
 }
 
 // ---------------------------------------------------------------------------
@@ -178,8 +170,7 @@ function fmtWan(s, unit) {
 // ---------------------------------------------------------------------------
 
 const args = process.argv.slice(2);
-const PORT = parseInt(getArg(args, "--port") || "9222", 10);
-const OUTDIR = getArg(args, "--outdir") || ".";
+const { port: PORT, outDir: OUTDIR } = parseCommonCli(args);
 const RANKTYPE = getArg(args, "--type") || "12";
 const CHANNEL = getArg(args, "--channel") || "0";
 const TOP = parseInt(getArg(args, "--top") || "10", 10);
@@ -204,17 +195,7 @@ function scrapeRank(port, rankTypeId, channelId) {
     sleep(4000);
 
     // 连通性自检：CDP 未起/被重定向时给可操作报错，而非误报"结构已变"
-    const probe = probePage(port);
-    if (!probe) {
-      console.error(
-        `  ✗ CDP 无响应。请确认已用 browser-cdp 启动 Chrome（端口 ${port}），且 agent-browser 可用。`
-      );
-      return null;
-    }
-    if (probe.host && probe.host.indexOf("jjwxc") === -1) {
-      console.error(`  ✗ 当前页面非晋江（host=${probe.host}），可能被重定向，已跳过。`);
-      return null;
-    }
+    if (!verifyPageHost(port, "jjwxc", "晋江")) return null;
 
     data = extractRankData(port);
     if (!data?.channels?.length) {
@@ -377,9 +358,7 @@ function main() {
         const rtInfo = RANK_TYPES.find((r) => r.id === rt);
         const chLabel = ch === "0" ? "全站" : `频道${ch}`;
         const filename = `晋江${rtInfo.label}_${chLabel}_${localDateStamp()}.md`;
-        fs.mkdirSync(OUTDIR, { recursive: true });
-        const filepath = path.join(OUTDIR, filename);
-        fs.writeFileSync(filepath, result.content, "utf-8");
+        const filepath = writeOutputFile(OUTDIR, filename, result.content);
         written++;
         console.log(`  ✓ 已保存: ${filepath}`);
       } catch (rankErr) {

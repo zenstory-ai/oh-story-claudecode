@@ -9,18 +9,19 @@
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-LONG = ROOT / "skills" / "story-long-scan" / "scripts" / "aggregate-rank.js"
-FANQIE = ROOT / "skills" / "story-long-scan" / "scripts" / "fanqie-rank-scraper.js"
-SHORT = ROOT / "skills" / "story-short-scan" / "scripts" / "aggregate-rank.js"
-NODE = shutil.which("node")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _test_helpers import REPO_ROOT, run_node, run_node_json, write_files, write_json, write_text
+
+LONG = REPO_ROOT / "skills/story-long-scan/scripts/aggregate-rank.js"
+FANQIE = REPO_ROOT / "skills/story-long-scan/scripts/fanqie-rank-scraper.js"
+SHORT = REPO_ROOT / "skills/story-short-scan/scripts/aggregate-rank.js"
+TZ_ENV = {"TZ": "Asia/Shanghai"}
 
 FAILURES: list[str] = []
 
@@ -30,15 +31,12 @@ def check(cond: bool, message: str) -> None:
         FAILURES.append(message)
 
 
-def run(script: Path, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        [NODE, str(script), *args],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=60,
-        env={**os.environ, "TZ": "Asia/Shanghai"},
-    )
+def run(script: Path, *args: object) -> subprocess.CompletedProcess[str]:
+    return run_node(script, *args, timeout=60, env=TZ_ENV)
+
+
+def run_json(script: Path, *args: object) -> dict:
+    return run_node_json(script, *args, "--json", timeout=60, env=TZ_ENV, expect=None)
 
 
 # ---------------------------------------------------------------------------
@@ -166,48 +164,47 @@ def big_fanqie(genre_count: int = 37, per_genre: int = 20) -> str:
 
 def write_fixture(tmp: Path) -> Path:
     scan = tmp / "scan"
-    scan.mkdir()
-    (scan / "番茄男频阅读榜_全题材_20260926.md").write_text(fanqie("男频", "阅读榜", {
-        "都市日常": [
-            ("开局签到神豪系统", "甲", "88.2万", "120.5万", "系统、神豪"),
-            ("都市之最强奶爸", "乙", "35.0万", "80.0万", "奶爸、系统"),
-            ("（标题待解析）", "未知", "未知", "未知", ""),
-        ],
-        "东方仙侠": [
-            ("我在仙门当杂役", "丙", "120.0万", "210.3万", "修仙、苟道"),
-        ],
-        "悬疑脑洞": [],
-    }), encoding="utf-8")
-    (scan / "番茄男频新书榜_全题材_20260926.md").write_text(fanqie("男频", "新书榜", {
-        "都市日常": [
-            ("开局签到神豪系统", "甲", "90.0万", "121.0万", "系统、神豪、爽文"),
-            ("重生之我是首富", "丁", "5.5万", "8.8万", "重生"),
-        ],
-    }), encoding="utf-8")
-    (scan / "起点月票榜_20260925.md").write_text(qidian("月票榜", [
-        ("诡秘之主续", "乌贼", "玄幻·东方玄幻", "1234567", "12.3万", "克系、群像"),
-        ("赤心巡天续", "情何以甚", "仙侠·古典仙侠", "3500000", "30.0万", ""),
-    ]), encoding="utf-8")
-    (scan / "七猫女生榜大热榜日榜_20260926.md").write_text(qimao([
-        ("总裁的替身娇妻", "猫一", "现代言情", "豪门总裁", "123.4万字", "567.8万"),
-        ("宫阙", "猫二", "古代言情", "宫斗宅斗", "45.0万字", ""),
-    ]), encoding="utf-8")
-    (scan / "晋江收入金榜_全站_20260926.md").write_text(jjwxc(), encoding="utf-8")
-    (scan / "刺猬猫月票榜_20260926.md").write_text(ciweimao(), encoding="utf-8")
-    (scan / "点众女频短篇_20260926.md").write_text(dianzhong(), encoding="utf-8")
-    (scan / "黑岩书库列表_female_20260926.md").write_text(heiyan(), encoding="utf-8")
-    # 作者手动提供、按 manual-rank-input.md 格式整理的榜单
-    (scan / "知乎盐言热门榜_20260926.md").write_text("\n".join([
-        "# 知乎盐言 · 热门榜", "",
-        "### #1 替嫁后我成了首辅夫人", "*盐一 · 古言 · 已完结 · 12000字 · 2.3万收藏*", "**标签：** 先婚后爱、追妻",
-        "", "> 嫁过去的第一晚，他递来一纸和离书。", "",
-        "### #2 我妈的第二个女儿", "*盐二 · 现实 · 已完结 · 9000字 · 8000收藏*", "",
-    ]), encoding="utf-8")
-    # 非榜单文件：自家产物与作者笔记，都不该被当成榜单
-    (scan / "选题决策.md").write_text("# 选题决策：番茄男频\n\n### #1 不是榜单\n", encoding="utf-8")
-    (scan / "扫榜聚合.md").write_text("# 扫榜聚合\n", encoding="utf-8")
-    (scan / "短篇扫榜结论.md").write_text("# 短篇扫榜结论：点众 · 女频\n\n### #1 不是榜单\n", encoding="utf-8")
-    (scan / "笔记.md").write_text("# 随手记\n\n- 想写都市\n", encoding="utf-8")
+    write_files(scan, {
+        "番茄男频阅读榜_全题材_20260926.md": fanqie("男频", "阅读榜", {
+            "都市日常": [
+                ("开局签到神豪系统", "甲", "88.2万", "120.5万", "系统、神豪"),
+                ("都市之最强奶爸", "乙", "35.0万", "80.0万", "奶爸、系统"),
+                ("（标题待解析）", "未知", "未知", "未知", ""),
+            ],
+            "东方仙侠": [("我在仙门当杂役", "丙", "120.0万", "210.3万", "修仙、苟道")],
+            "悬疑脑洞": [],
+        }),
+        "番茄男频新书榜_全题材_20260926.md": fanqie("男频", "新书榜", {
+            "都市日常": [
+                ("开局签到神豪系统", "甲", "90.0万", "121.0万", "系统、神豪、爽文"),
+                ("重生之我是首富", "丁", "5.5万", "8.8万", "重生"),
+            ],
+        }),
+        "起点月票榜_20260925.md": qidian("月票榜", [
+            ("诡秘之主续", "乌贼", "玄幻·东方玄幻", "1234567", "12.3万", "克系、群像"),
+            ("赤心巡天续", "情何以甚", "仙侠·古典仙侠", "3500000", "30.0万", ""),
+        ]),
+        "七猫女生榜大热榜日榜_20260926.md": qimao([
+            ("总裁的替身娇妻", "猫一", "现代言情", "豪门总裁", "123.4万字", "567.8万"),
+            ("宫阙", "猫二", "古代言情", "宫斗宅斗", "45.0万字", ""),
+        ]),
+        "晋江收入金榜_全站_20260926.md": jjwxc(),
+        "刺猬猫月票榜_20260926.md": ciweimao(),
+        "点众女频短篇_20260926.md": dianzhong(),
+        "黑岩书库列表_female_20260926.md": heiyan(),
+        # 作者手动提供、按 manual-rank-input.md 格式整理的榜单
+        "知乎盐言热门榜_20260926.md": "\n".join([
+            "# 知乎盐言 · 热门榜", "",
+            "### #1 替嫁后我成了首辅夫人", "*盐一 · 古言 · 已完结 · 12000字 · 2.3万收藏*", "**标签：** 先婚后爱、追妻",
+            "", "> 嫁过去的第一晚，他递来一纸和离书。", "",
+            "### #2 我妈的第二个女儿", "*盐二 · 现实 · 已完结 · 9000字 · 8000收藏*", "",
+        ]),
+        # 非榜单文件：自家产物与作者笔记，都不该被当成榜单
+        "选题决策.md": "# 选题决策：番茄男频\n\n### #1 不是榜单\n",
+        "扫榜聚合.md": "# 扫榜聚合\n",
+        "短篇扫榜结论.md": "# 短篇扫榜结论：点众 · 女频\n\n### #1 不是榜单\n",
+        "笔记.md": "# 随手记\n\n- 想写都市\n",
+    })
     return scan
 
 
@@ -411,13 +408,11 @@ u.evalJSONBase64 = (port, js) => {
 """
 
 
-def run_library(tmp: Path, out: Path, channel: str, **env: str) -> subprocess.CompletedProcess:
-    stub = tmp / "cdp-stub.js"
-    stub.write_text(CDP_STUB, encoding="utf-8")
-    return subprocess.run(
-        [NODE, "-r", str(stub), str(FANQIE), "--source", "library", "--channel", channel, "--pages", "3", "--outdir", str(out)],
-        capture_output=True, text=True, encoding="utf-8", timeout=60,
-        env={**os.environ, "CDP_UTILS": str(FANQIE.parent / "cdp-utils.js"), **env},
+def run_library(tmp: Path, out: Path, channel: str, **env: str) -> subprocess.CompletedProcess[str]:
+    stub = write_text(tmp / "cdp-stub.js", CDP_STUB)
+    return run_node(
+        "-r", stub, FANQIE, "--source", "library", "--channel", channel, "--pages", "3", "--outdir", out,
+        timeout=60, env={"CDP_UTILS": str(FANQIE.parent / "cdp-utils.js"), **env},
     )
 
 
@@ -503,16 +498,13 @@ process.stdout.write(result);
 
 
 def test_fanqie_detail_parsing(tmp: Path) -> None:
-    fixture = tmp / "detail-pages.json"
-    fixture.write_text(json.dumps({
+    fixture = write_json(tmp / "detail-pages.json", {
         "/page/7001": DETAIL_WITH_BOOK_ID,
         "/page/7002": DETAIL_TITLE_ONLY,
         "/page/7003": DETAIL_UNANCHORED,
-    }, ensure_ascii=False), encoding="utf-8")
-    runner = tmp / "detail-vm.js"
-    runner.write_text(DETAIL_VM, encoding="utf-8")
-    proc = subprocess.run([NODE, str(runner), str(FANQIE), str(fixture)],
-                          capture_output=True, text=True, encoding="utf-8", timeout=60)
+    })
+    runner = write_text(tmp / "detail-vm.js", DETAIL_VM)
+    proc = run_node(runner, FANQIE, fixture, timeout=60)
     check(proc.returncode == 0, f"buildDetailJS must run in a plain JS context: {proc.stderr}")
     if proc.returncode != 0:
         return
@@ -925,59 +917,44 @@ def test_ciweimao_manual_and_sparse(tmp: Path) -> None:
           "explicit --sparse applies to every platform")
 
 
-def test_jjwxc_partial_detail_keeps_collect_metric(tmp: Path) -> None:
-    """LIVE-BUG-03: 晋江全站榜 ~432 本但默认抽样补采 100 本详情（23.1% < 30%）；
-    按文件头「详情采集：100 / 100」折算门槛分母后应保留「收藏」口径；若详情本身大面积失败（10 / 100）则仍退回名次。"""
-    ok_case = tmp / "jj-partial-detail-ok"
-    ok_case.mkdir()
+def jjwxc_partial(detailed_limit: int, quality: str, title_prefix: str, *, include_links: bool = True) -> str:
     lines = [
         "# 晋江 · 收入金榜", "", "- 来源：https://www.jjwxc.net/topten.php?orderstr=12&t=0",
         "- 抓取时间：2026-10-17T02:00:00.000Z", "- 频道数：18", "- 总条目数：432",
-        "- 详情采集：100 / 100（每频道前 10，上限 100）", "- 数据质量：[OK]", "", "---", "",
+        f"- 详情采集：{detailed_limit} / 100（每频道前 10，上限 100）", f"- 数据质量：{quality}", "", "---", "",
     ]
     detailed = 0
     for ch in range(18):
         lines += [f"## 频道{ch + 1:02d} — 24 本", ""]
         for rank in range(1, 25):
             idx = ch * 24 + rank
-            lines.append(f"### #{rank} 晋江样书{idx}")
-            if rank <= 10 and detailed < 100:
+            lines.append(f"### #{rank} {title_prefix}{idx}")
+            if rank <= 10 and detailed < detailed_limit:
                 detailed += 1
-                lines.append(f"*作者{idx} · 收藏 {20.0 - rank * 0.5:.1f}万 · 字数 30.0万字 · 连载*")
+                base = 20.0 - rank * 0.5 if include_links else 15.0 - rank * 0.2
+                lines.append(f"*作者{idx} · 收藏 {base:.1f}万 · 字数 30.0万字 · 连载*")
             else:
                 lines.append(f"*作者{idx}*")
-            lines += [f"[作品页](https://www.jjwxc.net/onebook.php?novelid={idx})", ""]
+            if include_links:
+                lines.append(f"[作品页](https://www.jjwxc.net/onebook.php?novelid={idx})")
+            lines.append("")
         lines += ["---", ""]
-    (ok_case / "晋江收入金榜_全站_20261017.md").write_text("\n".join(lines), encoding="utf-8")
-    res_ok = json.loads(run(LONG, str(ok_case), "--json").stdout)
-    jj_ok = platform(res_ok, "晋江")
+    return "\n".join(lines)
+
+
+def test_jjwxc_partial_detail_keeps_collect_metric(tmp: Path) -> None:
+    """LIVE-BUG-03: 晋江全站榜 ~432 本但默认抽样补采 100 本详情（23.1% < 30%）；
+    按文件头「详情采集：100 / 100」折算门槛分母后应保留「收藏」口径；若详情本身大面积失败（10 / 100）则仍退回名次。"""
+    ok_case = tmp / "jj-partial-detail-ok"
+    write_text(ok_case / "晋江收入金榜_全站_20261017.md", jjwxc_partial(100, "[OK]", "晋江样书", include_links=True))
+    jj_ok = platform(run_json(LONG, ok_case), "晋江")
     check(jj_ok["metric"] == "收藏", f"晋江默认 100/100 抽样详情应保留收藏口径: {jj_ok['metric']!r}")
-    md_ok = run(LONG, str(ok_case)).stdout
+    md_ok = run(LONG, ok_case).stdout
     check("## 晋江（432 本，热度口径：收藏）" in md_ok, f"晋江聚合标题应显示收藏口径: {md_ok[:300]}")
 
     fail_case = tmp / "jj-partial-detail-broken"
-    fail_case.mkdir()
-    broken_lines = [
-        "# 晋江 · 收入金榜", "", "- 来源：https://www.jjwxc.net/topten.php?orderstr=12&t=0",
-        "- 抓取时间：2026-10-17T02:00:00.000Z", "- 频道数：18", "- 总条目数：432",
-        "- 详情采集：10 / 100（每频道前 10，上限 100）", "- 数据质量：[部分详情缺失]", "", "---", "",
-    ]
-    detailed = 0
-    for ch in range(18):
-        broken_lines += [f"## 频道{ch + 1:02d} — 24 本", ""]
-        for rank in range(1, 25):
-            idx = ch * 24 + rank
-            broken_lines.append(f"### #{rank} 晋江坏书{idx}")
-            if rank <= 10 and detailed < 10:
-                detailed += 1
-                broken_lines.append(f"*作者{idx} · 收藏 {15.0 - rank * 0.2:.1f}万 · 字数 30.0万字 · 连载*")
-            else:
-                broken_lines.append(f"*作者{idx}*")
-            broken_lines.append("")
-        broken_lines += ["---", ""]
-    (fail_case / "晋江收入金榜_全站_20261017.md").write_text("\n".join(broken_lines), encoding="utf-8")
-    res_fail = json.loads(run(LONG, str(fail_case), "--json").stdout)
-    jj_fail = platform(res_fail, "晋江")
+    write_text(fail_case / "晋江收入金榜_全站_20261017.md", jjwxc_partial(10, "[部分详情缺失]", "晋江坏书", include_links=False))
+    jj_fail = platform(run_json(LONG, fail_case), "晋江")
     check(jj_fail["metric"] == "", f"晋江详情仅命中 10/100（<30%）必须退回名次: {jj_fail['metric']!r}")
 
 
@@ -997,7 +974,7 @@ def test_collect_date_is_local(tmp: Path) -> None:
 
 
 def main() -> int:
-    if not NODE:
+    if not shutil.which("node"):
         print("SKIP: node not found")
         return 0
     tmp = Path(tempfile.mkdtemp(prefix="scan-aggregate-"))

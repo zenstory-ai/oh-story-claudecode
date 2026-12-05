@@ -6,115 +6,82 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import subprocess
-import sys
 import tempfile
 import unittest
+import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _test_helpers import (
+    LONG_WRITE_SCRIPTS,
+    REPO_ROOT as ROOT,
+    make_tracking_init,
+    make_tracking_position,
+    make_tracking_tx,
+    read_json,
+    read_text,
+    run_node,
+    run_node_json,
+    write_json,
+    write_text,
+)
 
-ROOT = Path(__file__).resolve().parents[1]
-STORYCTL = ROOT / "skills/story-long-write/scripts/storyctl.js"
-TRACKING = ROOT / "skills/story-long-write/scripts/tracking_commit.js"
-BUILD_PROMPT = ROOT / "skills/story-long-write/scripts/build_writer_prompt.js"
-NODE = shutil.which("node") or "node"
+STORYCTL = LONG_WRITE_SCRIPTS / "storyctl.js"
+TRACKING = LONG_WRITE_SCRIPTS / "tracking_commit.js"
+BUILD_PROMPT = LONG_WRITE_SCRIPTS / "build_writer_prompt.js"
 
 
 def position() -> dict[str, object]:
-    return {"volume": "第一卷", "volume_start_chapter": 1, "story_time": "当日", "scene": "剪辑室"}
+    return make_tracking_position(volume="第一卷", start=1, story_time="当日", scene="剪辑室")
 
 
 def initial_document() -> dict[str, object]:
-    return {
-        "schema_version": 1,
-        "book_title": "最终闭环测试",
-        "last_chapter": 0,
-        "context": {
-            "position": position(),
-            "long_term_constraints": ["只写批准内容。"],
-            "active_character_names": [],
-            "continuity_risks": [],
-            "recent_chapters": [],
-            "next_chapter_commitments": [],
-        },
-        "character_snapshots": {},
-        "foreshadow": [],
-        "timeline_events": [],
-    }
+    return make_tracking_init(book_title="最终闭环测试", position=position(), long_term_constraints=["只写批准内容。"])
 
 
 def transaction(chapter: int, revision: int) -> dict[str, object]:
-    return {
-        "schema_version": 1,
-        "mode": "append",
-        "chapter": chapter,
-        "chapter_title": f"闭环测试·{chapter}",
-        "expected_state_revision": revision,
-        "delta": {
-            "result": f"第{chapter}章完成。",
-            "character_changes": [],
-            "foreshadow_changes": [],
-            "timeline_events": [],
-            "constraints": [],
-            "next_chapter_commitments": ["继续批准剧情。"],
-        },
-        "context": {
-            "position": position(),
-            "long_term_constraints": ["只写批准内容。"],
-            "active_character_names": [],
-            "continuity_risks": [],
-        },
-        "character_snapshots": {},
-    }
+    return make_tracking_tx(
+        chapter,
+        expected_revision=revision,
+        chapter_title=f"闭环测试·{chapter}",
+        result=f"第{chapter}章完成。",
+        position=position(),
+        long_term_constraints=["只写批准内容。"],
+        next_commitment="继续批准剧情。",
+    )
 
 
 class FinalChapterFlowTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory(prefix="final-wordcount-flow-")
+        self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
         self.project = self.root / "book"
         self.project.mkdir()
         self.run_tracking("init", initial_document())
 
-    def tearDown(self) -> None:
-        self.temporary.cleanup()
-
     def write_input(self, label: str, document: dict[str, object]) -> Path:
-        path = self.root / f"{label}-{os.urandom(4).hex()}.json"
-        path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
-        return path
+        return write_json(self.root / f"{label}-{os.urandom(4).hex()}.json", document)
 
-    def run_process(
-        self, args: list[str], *, expect: int = 0, env: dict[str, str] | None = None
+    def run_script(
+        self, script: Path, *args: object, expect: int = 0, env: dict[str, str] | None = None
     ) -> dict[str, object]:
-        completed = subprocess.run(
-            args, cwd=ROOT, text=True, encoding="utf-8", capture_output=True, check=False, env=env
-        )
-        self.assertEqual(completed.returncode, expect, f"stdout:\n{completed.stdout}\nstderr:\n{completed.stderr}")
-        lines = completed.stdout.strip().splitlines()
-        self.assertTrue(lines, completed.stderr)
-        return json.loads(lines[-1])
+        return run_node_json(script, *args, cwd=ROOT, env=env, expect=expect, last_line=True)
 
     def run_tracking(self, command: str, document: dict[str, object]) -> dict[str, object]:
-        path = self.write_input(command, document)
-        return self.run_process(
-            [NODE, str(TRACKING), command, "--project", str(self.project), "--input", str(path)]
-        )
+        return self.run_script(TRACKING, command, "--project", self.project, "--input", self.write_input(command, document))
 
     def run_chapter(
         self, command: str, chapter: int, *, document: dict[str, object] | None = None, expect: int = 0,
         extra: list[str] | None = None, env: dict[str, str] | None = None,
     ) -> dict[str, object]:
-        args = [
-            NODE, str(STORYCTL), "chapter", command,
-            "--project", str(self.project), "--chapter", str(chapter), *(extra or []),
-        ]
+        args: list[object] = ["chapter", command, "--project", self.project, "--chapter", chapter, *(extra or [])]
         if document is not None:
-            args.extend(["--input", str(self.write_input(f"chapter-{chapter}", document))])
-        return self.run_process(args, expect=expect, env=env)
+            args.extend(["--input", self.write_input(f"chapter-{chapter}", document)])
+        return self.run_script(STORYCTL, *args, expect=expect, env=env)
 
     def state(self) -> dict[str, object]:
-        return json.loads((self.project / "追踪/_tracking-state.json").read_text(encoding="utf-8"))
+        return read_json(self.project / "追踪/_tracking-state.json")
 
     def write_contract(
         self,
@@ -126,49 +93,39 @@ class FinalChapterFlowTests(unittest.TestCase):
         review_prefix: str = "",
         extra: str = "",
     ) -> None:
-        (self.project / "大纲").mkdir(exist_ok=True)
-        (self.project / "正文").mkdir(exist_ok=True)
-        (self.project / "大纲" / f"细纲_第{chapter:03d}章.md").write_text(
+        write_text(
+            self.project / "大纲" / f"细纲_第{chapter:03d}章.md",
             f"- 字数目标：{target} 字\n- 字数口径：visible_chars_v1\n{extra}\n"
             "| # | 情节点（谁做了什么） | 功能标签 | 执行边界 |\n|---|---|---|---|\n"
             "| 1 | 江晨完成一次审核 | 推进 | 不新增支线 |\n",
-            encoding="utf-8",
         )
         prefix = "作为AI，我无法继续创作这部分内容。" if blocking else review_prefix
         fill = max(0, actual - len(prefix) - 1)
-        (self.project / "正文" / f"第{chapter:03d}章_测试.md").write_text(
-            f"# 第{chapter}章\n{prefix}" + "字" * fill + "。",
-            encoding="utf-8",
-        )
+        write_text(self.project / "正文" / f"第{chapter:03d}章_测试.md", f"# 第{chapter}章\n{prefix}" + "字" * fill + "。")
 
     def test_fix_punctuation_normalizes_body_before_the_single_check(self) -> None:
         self.write_contract(1, 1000)
-        body = self.project / "正文" / "第001章_测试.md"
-        body.write_text(body.read_text(encoding="utf-8").replace("字字字字字字", "字...字--字", 1), encoding="utf-8")
+        body = self.project / "正文/第001章_测试.md"
+        write_text(body, read_text(body).replace("字字字字字字", "字...字--字", 1))
         plain = self.run_chapter("check", 1, expect=1)
         self.assertEqual(plain["status"], "blocked")
         self.assertEqual(plain["quality"]["status"], "fail")
         self.assertNotIn("punctuation_fixed", plain)
-        args = [NODE, str(STORYCTL), "chapter", "check", "--project", str(self.project),
-                "--chapter", "1", "--fix-punctuation"]
-        fixed = self.run_process(args)
+        fixed = self.run_chapter("check", 1, extra=["--fix-punctuation"])
         self.assertTrue(fixed["punctuation_fixed"])
         self.assertEqual(fixed["quality"]["status"], "pass")
-        fixed_text = body.read_text(encoding="utf-8")
+        fixed_text = read_text(body)
         self.assertIn("……", fixed_text)
         self.assertNotIn("...", fixed_text)
         self.assertIn("——", fixed_text)
         self.assertNotIn("--", fixed_text)
-        self.assertFalse(self.run_process(args)["punctuation_fixed"])
+        self.assertFalse(self.run_chapter("check", 1, extra=["--fix-punctuation"])["punctuation_fixed"])
 
     def test_complete_user_flow_without_persisted_approval_state(self) -> None:
         # Checkpoint is pure: one call changes neither tracking state nor prose.
-        segment = self.root / "segment.md"
-        segment.write_text("# 前半段\n" + "字" * 500, encoding="utf-8")
+        segment = write_text(self.root / "segment.md", "# 前半段\n" + "字" * 500)
         before = self.state()
-        checkpoint = self.run_process(
-            [NODE, str(STORYCTL), "wordcount", "checkpoint", "--file", str(segment), "--target", "1000"]
-        )
+        checkpoint = self.run_script(STORYCTL, "wordcount", "checkpoint", "--file", segment, "--target", "1000")
         self.assertEqual(checkpoint["remaining_user_range"], {"min": 350, "max": 650})
         self.assertEqual(self.state(), before)
 
@@ -272,7 +229,7 @@ class FinalChapterFlowTests(unittest.TestCase):
         record = self.state()["wordcount_records"]["1"]
         self.assertEqual(record["author_range"], {"min": 1000, "max": 1300})
         self.assertEqual(record["status"], "internal_pass")
-        self.run_process([NODE, str(TRACKING), "check", "--project", str(self.project)])
+        self.run_script(TRACKING, "check", "--project", self.project)
         # 超长时的删除字数也按作者区间算。
         self.write_contract(2, 1400, target=1200, extra="- 字数范围：1100-1300\n")
         over = self.run_chapter("check", 2)
@@ -308,21 +265,15 @@ class FinalChapterFlowTests(unittest.TestCase):
         runtime.mkdir()
         for name in ("storyctl.js", "wordcount_core.js", "tracking_commit.js"):
             shutil.copy2(STORYCTL.parent / name, runtime / name)
-        checked = self.run_process(
-            [NODE, str(runtime / "storyctl.js"), "chapter", "check", "--project", str(self.project), "--chapter", "1"],
-            expect=3,
-        )
+        checked = self.run_script(runtime / "storyctl.js", "chapter", "check", "--project", self.project, "--chapter", "1", expect=3)
         self.assertEqual(checked["status"], "tool_unavailable")
         self.assertEqual(checked["quality"]["status"], "unavailable")
         self.assertEqual(checked["quality"]["blocking_findings"], [])
         self.assertIn("missing", checked["quality"]["tool_errors"][0]["message"])
         self.assertEqual(checked["length"]["status"], "internal_pass")
-        refused = self.run_process(
-            [
-                NODE, str(runtime / "storyctl.js"), "chapter", "commit",
-                "--project", str(self.project), "--chapter", "1",
-                "--input", str(self.write_input("chapter-1-missing", transaction(1, self.state()["state_revision"]))),
-            ],
+        refused = self.run_script(
+            runtime / "storyctl.js", "chapter", "commit", "--project", self.project, "--chapter", "1",
+            "--input", self.write_input("chapter-1-missing", transaction(1, self.state()["state_revision"])),
             expect=3,
         )
         self.assertEqual((refused["schema"], refused["error_code"]), ("story-chapter-error/v1", "TOOL_UNAVAILABLE"))
@@ -349,10 +300,7 @@ class FinalChapterFlowTests(unittest.TestCase):
         for name in ("normalize-punctuation.js", "check-outline-copy.js"):
             (runtime / name).write_text("process.exit(0)\n", encoding="utf-8")
         self.write_contract(1, 1000)
-        checked = self.run_process([
-            NODE, str(runtime / "storyctl.js"), "chapter", "check",
-            "--project", str(self.project), "--chapter", "1",
-        ])
+        checked = self.run_script(runtime / "storyctl.js", "chapter", "check", "--project", self.project, "--chapter", "1")
         self.assertEqual(
             checked["quality"]["advisories"],
             [{"source": "ai-pattern", **row} for row in findings]
@@ -365,14 +313,9 @@ class FinalChapterFlowTests(unittest.TestCase):
         self.write_contract(1, 1000)
         self.run_chapter("commit", 1, document=transaction(1, self.state()["state_revision"]))
         self.write_contract(1, 950)
-        draft = self.run_process([
-            NODE, str(TRACKING), "draft", "--project", str(self.project), "--chapter", "1",
-        ])
+        draft = self.run_script(TRACKING, "draft", "--project", self.project, "--chapter", "1")
         self.assertEqual(draft["mode"], "revision")
-        committed = self.run_process([
-            NODE, str(STORYCTL), "chapter", "commit", "--project", str(self.project),
-            "--chapter", "1", "--input", draft["draft"],
-        ])
+        committed = self.run_script(STORYCTL, "chapter", "commit", "--project", self.project, "--chapter", "1", "--input", draft["draft"])
         self.assertEqual(committed["mode"], "revision")
         self.assertEqual(committed["work_dir_removed"], ".story/work/第001章")
         self.assertEqual(self.state()["wordcount_records"]["1"]["actual"], 950)
@@ -383,10 +326,10 @@ class FinalChapterFlowTests(unittest.TestCase):
         (self.root / ".active-book").write_text("book\n", encoding="utf-8")
         self.write_contract(1, 1000)
         document = transaction(1, self.state()["state_revision"])
-        committed = self.run_process([
-            NODE, str(STORYCTL), "chapter", "commit", "--project", str(self.root), "--chapter", "1",
-            "--input", str(self.write_input("chapter-1", document)),
-        ])
+        committed = self.run_script(
+            STORYCTL, "chapter", "commit", "--project", self.root, "--chapter", "1",
+            "--input", self.write_input("chapter-1", document),
+        )
         self.assertTrue(committed["tracking_committed"])
         self.assertEqual(self.state()["last_committed_chapter"], 1)
         for script, args in (
@@ -395,41 +338,29 @@ class FinalChapterFlowTests(unittest.TestCase):
             (STORYCTL, ["chapter", "check", "--chapter", "1"]),
             (BUILD_PROMPT, ["--chapter", "1"]),
         ):
-            outputs = []
-            for project in (self.project, self.root):
-                completed = subprocess.run(
-                    [NODE, str(script), *args, "--project", str(project)],
-                    cwd=ROOT, text=True, encoding="utf-8", capture_output=True, check=False,
-                )
-                outputs.append((completed.returncode, completed.stdout, completed.stderr))
+            outputs = [
+                (p.returncode, p.stdout, p.stderr)
+                for p in (run_node(script, *args, "--project", proj, cwd=ROOT) for proj in (self.project, self.root))
+            ]
             self.assertEqual(outputs[0], outputs[1], (script.name, args))
 
     def test_active_book_pointing_outside_the_workspace_names_the_fix(self) -> None:
-        (self.root / ".active-book").write_text("../elsewhere\n", encoding="utf-8")
-        completed = subprocess.run(
-            [NODE, str(TRACKING), "check", "--project", str(self.root)],
-            cwd=ROOT, text=True, encoding="utf-8", capture_output=True, check=False,
-        )
+        write_text(self.root / ".active-book", "../elsewhere\n")
+        completed = run_node(TRACKING, "check", "--project", self.root, cwd=ROOT)
         self.assertEqual(completed.returncode, 2)
         self.assertIn("--project 直接传书目录", completed.stderr)
 
     def test_chapter_work_dir_survives_failure_and_is_removed_after_commit(self) -> None:
         work = self.project / ".story/work/第001章"
-        work.mkdir(parents=True)
         memory = self.project / ".story/作者记忆"
         memory.mkdir(parents=True)
-        (work / "前组.md").write_text("# 前组\n" + "字" * 400, encoding="utf-8")
-        (work / "writer_prompt.md").write_text("prompt", encoding="utf-8")
+        write_text(work / "前组.md", "# 前组\n" + "字" * 400)
+        write_text(work / "writer_prompt.md", "prompt")
         tracking_input = work / "tracking.json"
 
         def commit(expect: int) -> dict[str, object]:
-            tracking_input.write_text(
-                json.dumps(transaction(1, self.state()["state_revision"]), ensure_ascii=False), encoding="utf-8"
-            )
-            return self.run_process([
-                NODE, str(STORYCTL), "chapter", "commit", "--project", str(self.project),
-                "--chapter", "1", "--input", str(tracking_input),
-            ], expect=expect)
+            write_json(tracking_input, transaction(1, self.state()["state_revision"]))
+            return self.run_script(STORYCTL, "chapter", "commit", "--project", self.project, "--chapter", "1", "--input", tracking_input, expect=expect)
 
         # A rejected commit keeps every scratch file so the same transaction can be rerun.
         self.write_contract(1, 800)
@@ -466,10 +397,7 @@ class FinalChapterFlowTests(unittest.TestCase):
         self.assertIn("--ack", checked["review_guidance"])
 
         # --plain output clearly lists rule IDs, line numbers, excerpts, and --ack instructions.
-        plain_proc = subprocess.run(
-            [NODE, str(STORYCTL), "chapter", "check", "--project", str(self.project), "--chapter", "1", "--plain"],
-            cwd=ROOT, text=True, encoding="utf-8", capture_output=True, check=False,
-        )
+        plain_proc = run_node(STORYCTL, "chapter", "check", "--project", self.project, "--chapter", "1", "--plain", cwd=ROOT)
         self.assertEqual(plain_proc.returncode, 0, plain_proc.stderr)
         self.assertIn("[em-dash]", plain_proc.stdout)
         self.assertIn("[voice-contrast]", plain_proc.stdout)

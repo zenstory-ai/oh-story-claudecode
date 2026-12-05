@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url"
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const source = path.join(repo, "skills/story-setup/references/antigravity/hooks")
+const coreSource = path.join(repo, "skills/story-setup/references/templates/hooks/story_hook_core.js")
 const fixture = fs.mkdtempSync(path.join(os.tmpdir(), "oh story 中文 hook-"))
 const hookDir = path.join(fixture, ".agents/hooks")
 const artifact = path.join(fixture, ".antigravity-artifacts")
@@ -64,7 +65,7 @@ try {
   fs.mkdirSync(hookDir, { recursive: true })
   fs.mkdirSync(artifact, { recursive: true })
   fs.copyFileSync(path.join(source, "story_antigravity_hook.js"), hook)
-  fs.copyFileSync(path.join(source, "story_hook_core.js"), path.join(hookDir, "story_hook_core.js"))
+  fs.copyFileSync(coreSource, path.join(hookDir, "story_hook_core.js"))
   fs.copyFileSync(path.join(source, "hooks.json"), path.join(fixture, ".agents/hooks.json"))
 
   // All four registered commands must launch in a project path containing spaces

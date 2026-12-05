@@ -3,36 +3,26 @@
 
 from __future__ import annotations
 
-import json
 import re
 import subprocess
 import tempfile
 import unittest
+import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _test_helpers import REPO_ROOT, SCRIPTS_DIR, read_json, run_node, write_files, write_json
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
-CHECKER = REPO_ROOT / "scripts" / "check-doc-budget.mjs"
+CHECKER = SCRIPTS_DIR / "check-doc-budget.mjs"
 
 
 class DocBudgetCliTests(unittest.TestCase):
     def run_checker(self, files: dict[str, str], manifest: dict) -> subprocess.CompletedProcess[str]:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            for relative, content in files.items():
-                target = root / relative
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(content, encoding="utf-8")
-            manifest_path = root / "budget.json"
-            manifest_path.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
-            return subprocess.run(
-                ["node", str(CHECKER), "--root", str(root), "--manifest", str(manifest_path)],
-                text=True,
-                encoding="utf-8",
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                check=False,
-            )
+            write_files(root, files)
+            manifest_path = write_json(root / "budget.json", manifest)
+            return run_node(CHECKER, "--root", root, "--manifest", manifest_path, merge_stderr=True)
 
     def test_computes_non_whitespace_sum_for_group_only_files(self) -> None:
         result = self.run_checker(
@@ -264,7 +254,7 @@ class DocBudgetCliTests(unittest.TestCase):
         self.assertIn("路径「incomplete route」登记的文件不存在：missing.md", result.stdout)
 
     def test_repo_long_paths_pin_heaviest_genre_pack(self) -> None:
-        manifest = json.loads((REPO_ROOT / "scripts" / "doc-budget.json").read_text(encoding="utf-8"))
+        manifest = read_json(SCRIPTS_DIR / "doc-budget.json")
         long_dir = REPO_ROOT / "skills" / "story-long-write" / "references" / "genre-styles"
         weights = {
             fp.name: len(re.sub(r"\s+", "", fp.read_text(encoding="utf-8")))
