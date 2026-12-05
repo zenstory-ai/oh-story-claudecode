@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const srcDir = path.join(repoRoot, "skills/story-setup/references/opencode");
+const coreSrc = path.join(repoRoot, "skills/story-setup/references/templates/hooks/story_hook_core.js");
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "story-opencode-plugin-")));
 const originalCwd = process.cwd();
 const originalExecSync = childProcess.execSync;
@@ -35,7 +36,7 @@ const deployDir = path.join(tmp, "plugins");
 fs.mkdirSync(path.join(deployDir, "lib"), { recursive: true });
 fs.copyFileSync(path.join(srcDir, "plugin.ts"), path.join(deployDir, "plugin.ts"));
 fs.copyFileSync(
-  path.join(srcDir, "story_hook_core.js"),
+  coreSrc,
   path.join(deployDir, "lib", "story_hook_core.js")
 );
 const pluginPath = path.join(deployDir, "plugin.ts");

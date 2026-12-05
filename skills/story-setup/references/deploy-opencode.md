@@ -18,18 +18,17 @@
 | Source path | Target path | Owner class | Merge mode | Validation check |
 |-------------|-------------|-------------|------------|------------------|
 | `skills/story-setup/references/opencode/AGENTS.md.tmpl` | `AGENTS.md` | user+managed | managed block merge | contains story skill routing sections |
-| `skills/story-setup/references/opencode/agents/` | `.opencode/agents/` | story-setup managed | replace | 7 agent files exist（replace 前按下方「保留已有模型配置」缓存现有 `model:`，避免覆盖用户已配模型） |
+| `skills/story-setup/scripts/generate-opencode-assets.mjs` + `references/templates/agents/` | `.opencode/agents/` & `.opencode/commands/` | story-setup managed | generate then replace | 7 agent files + 14 command files exist（replace 前按下方「保留已有模型配置」缓存现有 `model:`，避免覆盖用户已配模型） |
 | `skills/story-setup/references/opencode/plugin.ts` | `.opencode/plugins/story-hooks.ts` | story-setup managed | replace | TypeScript plugin file exists |
-| `skills/story-setup/references/opencode/story_hook_core.js` | `.opencode/plugins/lib/story_hook_core.js` | story-setup managed | replace | Node syntax valid；与 Claude/Codex/ZCode/Antigravity 副本字节一致；被 story-hooks.ts import |
-| `skills/story-setup/references/opencode/commands/` | `.opencode/commands/` | story-setup managed | replace | 14 command files exist |
+| `skills/story-setup/references/templates/hooks/story_hook_core.js` | `.opencode/plugins/lib/story_hook_core.js` | story-setup managed | replace | Node syntax valid；共享真源；被 story-hooks.ts import |
 | repository `skills/story-setup/references/agent-references/` | `skills/story-setup/references/agent-references/` | story-setup managed | replace | every reference resolves |
 | `skills/story-setup/references/opencode/pre-commit.sh` | `.git/hooks/pre-commit` | user+managed | append or create | file exists and is executable；含 marker 块则替换块内容，不含则检测 exit 0 位置智能插入 |
 
 ## 部署步骤
 
 1. **先缓存已有模型配置**：执行下方「配置 Agent 模型」的「保留已有模型配置」，再做第 2 步的 replace。先覆盖会丢失用户已配模型。
-2. 复制 `references/opencode/agents/` 到 `.opencode/agents/`。Agent 正文以 Claude Code Markdown 为真源，这里是仓库里预生成的产物，部署只做复制。
-3. 复制 `plugin.ts` 到 `.opencode/plugins/story-hooks.ts`，`story_hook_core.js` 到 `.opencode/plugins/lib/`，`commands/` 到 `.opencode/commands/`，`pre-commit.sh` 按清单行合并进 `.git/hooks/pre-commit`。
+2. 执行 `node "{story-setup skill目录}/scripts/generate-opencode-assets.mjs" --opencode-dir "{项目}/.opencode"`，从 `references/templates/agents/` 确定性生成 7 个 `.opencode/agents/*.md` 与 14 个 `.opencode/commands/*.md`。
+3. 复制 `references/opencode/plugin.ts` 到 `.opencode/plugins/story-hooks.ts`，`references/templates/hooks/story_hook_core.js` 到 `.opencode/plugins/lib/story_hook_core.js`，`references/opencode/pre-commit.sh` 按清单行合并进 `.git/hooks/pre-commit`。
 4. 按 SKILL.md 先清理 `skills/story-setup/references/agent-references/` 内源端已退役的旧文件（`status: safe` 时），再复制当前 agent references。OpenCode 只使用当前规范前缀 `skills/`，不在运行时遍历历史备选路径。
 5. 将 `references/opencode/AGENTS.md.tmpl` 按 SKILL.md「项目指令合并」写入根 `AGENTS.md`（`--host opencode`）。
 6. 执行「配置 Agent 模型」其余步骤。
@@ -57,7 +56,7 @@
 
 - 检查 `.opencode/agents/` 下的 7 个 agent 定义文件是否存在，且 frontmatter 包含 `mode: subagent` 和 `permissions` 规则列表
 - 检查 `.opencode/plugins/story-hooks.ts` 是否存在
-- 检查 `.opencode/plugins/lib/story_hook_core.js` 存在且 `node --check` 通过（story-hooks.ts import 之，与 Claude/Codex/ZCode/Antigravity 副本字节一致的共享写正文守卫核；置于 `lib/` 子目录以避开 OpenCode 对 `.opencode/plugins/*.js` 的插件自动发现，`lib/` 里不得放 `index.*` / `server.*`）
+- 检查 `.opencode/plugins/lib/story_hook_core.js` 存在且 `node --check` 通过（story-hooks.ts import 之，来自唯一共享真源 `templates/hooks/story_hook_core.js`；置于 `lib/` 子目录以避开 OpenCode 对 `.opencode/plugins/*.js` 的插件自动发现，`lib/` 里不得放 `index.*` / `server.*`）
 - 检查 `.opencode/commands/` 下的 14 个 command 文件是否存在
 - 按源目录相对路径核对 `skills/story-setup/references/agent-references/`，含子目录
 - 检查 `opencode.json` / `opencode.jsonc`（如有）的 `plugin`、`plugins` 数组不再含指向 story-hooks.ts 的项

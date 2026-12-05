@@ -13,7 +13,7 @@ assert_grep() { grep -Eq "$1" "$2" || fail "$3 ($2)"; }
 
 ROOT="skills/story-setup/references/zcode"
 HOOK="$ROOT/hooks/story_zcode_hook.js"
-HOOK_CORE="$ROOT/hooks/story_hook_core.js"
+HOOK_CORE="skills/story-setup/references/templates/hooks/story_hook_core.js"
 
 echo "ZCode adapter check"
 echo "==================="
@@ -38,7 +38,9 @@ for file in .zcode-plugin/plugin.json marketplace.json "$ROOT/config.json.patch"
 done
 node --check "$HOOK"
 node --check "$HOOK_CORE"
-echo "  OK JSON/JavaScript syntax"
+# Verify ZCode plugin direct execution resolves canonical story_hook_core.js without a sibling copy.
+printf '{"tool_name":"Write","tool_input":{"file_path":"notes.md"}}\n' | node "$HOOK" pre-tool-prose-guard >/dev/null
+echo "  OK JSON/JavaScript syntax (and direct plugin hook core resolution)"
 
 python3 - <<'PY'
 import json

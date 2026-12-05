@@ -3,8 +3,8 @@
 #
 # Codex support here is repo skill discovery (.agents/skills symlink) plus
 # `$story-setup` project deployment (.codex/agents + .codex/hooks). There is no
-# materialized plugin package; agent TOMLs are generated from the Claude agent
-# templates by scripts/generate-codex-agents.py.
+# materialized plugin package; agent TOMLs are generated at deploy time from the
+# Claude agent templates by skills/story-setup/scripts/generate-codex-agents.mjs.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -24,30 +24,29 @@ echo "==================="
 echo "Repo: $REPO_ROOT"
 
 CODEX_DIR="skills/story-setup/references/codex"
+CORE_PATH="skills/story-setup/references/templates/hooks/story_hook_core.js"
+GENERATOR="skills/story-setup/scripts/generate-codex-agents.mjs"
 assert_path ".agents/skills"
 assert_file "$CODEX_DIR/AGENTS.md.tmpl"
 assert_file "$CODEX_DIR/hooks/hooks.json"
 assert_file "$CODEX_DIR/hooks/story_codex_hook.js"
-assert_file "$CODEX_DIR/hooks/story_hook_core.js"
+assert_file "$CORE_PATH"
 assert_file "$CODEX_DIR/hooks/run-story-hook.sh"
 assert_file "$CODEX_DIR/hooks/run-story-hook.cmd"
-assert_path "$CODEX_DIR/agents"
-assert_file "scripts/generate-codex-agents.py"
+assert_file "$GENERATOR"
+assert_file "skills/story-setup/scripts/agent-gen-utils.mjs"
 assert_file "scripts/test-codex-hook-merge.py"
 assert_file "skills/story-setup/scripts/merge-hooks.js"
 
 python3 -m json.tool "$CODEX_DIR/hooks/hooks.json" >/dev/null
-python3 - <<'PY'
-from pathlib import Path
-for name in ('scripts/generate-codex-agents.py',):
-    compile(Path(name).read_text(encoding='utf-8'), name, 'exec')
-PY
+node --check "$GENERATOR"
+node --check "skills/story-setup/scripts/agent-gen-utils.mjs"
 node --check "$CODEX_DIR/hooks/story_codex_hook.js"
-node --check "$CODEX_DIR/hooks/story_hook_core.js"
+node --check "$CORE_PATH"
 node --check "skills/story-setup/scripts/merge-hooks.js"
 python3 scripts/test-codex-hook-merge.py
 
-echo "  OK JSON/Node/Python syntax"
+echo "  OK JSON/Node syntax"
 
 # .agents/skills is a relative symlink to skills/ (the agentskills.io path Codex scans), so
 # there is no second skill copy. Must be a valid relative symlink: an invalid/absolute one
@@ -64,26 +63,25 @@ done
 
 echo "  OK .agents/skills discovery symlink ($skill_count skills)"
 
-# Custom-agent TOMLs are generated deterministically from the Claude templates.
-python3 scripts/generate-codex-agents.py --dest "$TMP_DIR/agents" >/dev/null
-diff -qr "$TMP_DIR/agents" "$CODEX_DIR/agents" >/dev/null \
-  || fail "generated Codex agents are stale; run scripts/generate-codex-agents.py"
-if grep -RInE '当前 Claude 部署|(^|[^[:alnum:]_])/story(-[a-z0-9-]+)?' "$CODEX_DIR/agents"; then
+# Custom-agent TOMLs are generated deterministically at deploy time from the Claude templates.
+node "$GENERATOR" --dest "$TMP_DIR/agents" >/dev/null
+node "$GENERATOR" --dest "$TMP_DIR/agents-second" >/dev/null
+diff -qr "$TMP_DIR/agents" "$TMP_DIR/agents-second" >/dev/null \
+  || fail "Codex agent generator output is non-deterministic"
+if grep -RInE '当前 Claude 部署|(^|[^[:alnum:]_])/story(-[a-z0-9-]+)?' "$TMP_DIR/agents"; then
   fail "generated Codex agents must use Codex platform wording and \$story* invocations"
 fi
 
-# A missing/empty source must fail before touching the destination. Otherwise a
-# typo in --source silently prunes every generated TOML while returning success.
+# A missing/empty source must fail before touching the destination.
 mkdir -p "$TMP_DIR/empty-source" "$TMP_DIR/safe-dest"
 printf 'keep\n' > "$TMP_DIR/safe-dest/sentinel.toml"
-if python3 scripts/generate-codex-agents.py \
+if node "$GENERATOR" \
   --source "$TMP_DIR/empty-source" --dest "$TMP_DIR/safe-dest" >/dev/null 2>&1; then
   fail "Codex generator must reject an empty source directory"
 fi
 assert_file "$TMP_DIR/safe-dest/sentinel.toml"
 
-# A malformed later source must also fail before any earlier valid source is
-# written. This locks the generator's validate-all-then-write behavior.
+# A malformed later source must fail before any earlier valid source is written.
 mkdir -p "$TMP_DIR/malformed-source" "$TMP_DIR/transactional-dest"
 cat >"$TMP_DIR/malformed-source/a.md" <<'EOF'
 ---
@@ -96,7 +94,7 @@ printf 'missing frontmatter\n' >"$TMP_DIR/malformed-source/b.md"
 printf 'keep old a\n' >"$TMP_DIR/transactional-dest/a.toml"
 printf 'keep sentinel\n' >"$TMP_DIR/transactional-dest/sentinel.toml"
 cp -R "$TMP_DIR/transactional-dest" "$TMP_DIR/transactional-before"
-if python3 scripts/generate-codex-agents.py \
+if node "$GENERATOR" \
   --source "$TMP_DIR/malformed-source" \
   --dest "$TMP_DIR/transactional-dest" >/dev/null 2>&1; then
   fail "Codex generator must reject malformed agent source"
@@ -104,9 +102,7 @@ fi
 diff -qr "$TMP_DIR/transactional-before" "$TMP_DIR/transactional-dest" >/dev/null \
   || fail "Codex generator modified destination before validating all sources"
 
-# A filesystem failure while publishing a later rendered file must not expose an
-# earlier update.  Keep b.toml as a directory so the second write fails after
-# a.toml has already been prepared.
+# A filesystem failure while publishing a later rendered file must not expose an earlier update.
 mkdir -p "$TMP_DIR/write-failure-source" "$TMP_DIR/write-failure-dest/b.toml"
 cat >"$TMP_DIR/write-failure-source/a.md" <<'EOF'
 ---
@@ -125,7 +121,7 @@ EOF
 printf 'keep old a\n' > "$TMP_DIR/write-failure-dest/a.toml"
 printf 'keep manual asset\n' > "$TMP_DIR/write-failure-dest/manual.txt"
 cp -R "$TMP_DIR/write-failure-dest" "$TMP_DIR/write-failure-before"
-if python3 scripts/generate-codex-agents.py \
+if node "$GENERATOR" \
   --source "$TMP_DIR/write-failure-source" \
   --dest "$TMP_DIR/write-failure-dest" >/dev/null 2>&1; then
   fail "Codex generator must fail when a generated target is a directory"
@@ -133,108 +129,71 @@ fi
 diff -qr "$TMP_DIR/write-failure-before" "$TMP_DIR/write-failure-dest" >/dev/null \
   || fail "Codex generator exposed a partial update after a destination write failure"
 
-# Also inject a failure during the second atomic commit (after a.toml was
-# replaced) and verify the rollback restores every generated byte while keeping
-# unrelated files in the destination directory.
-python3 - "scripts/generate-codex-agents.py" "$TMP_DIR" <<'PY'
-import importlib.util
-import sys
-from pathlib import Path
+# Inject a commit failure + un-removable stale file rollback check directly against publishRendered.
+node --input-type=module - "$GENERATOR" "$TMP_DIR" <<'JS'
+import assert from "node:assert/strict"
+import fs from "node:fs"
+import path from "node:path"
+import { pathToFileURL } from "node:url"
 
-script = Path(sys.argv[1]).resolve()
-dest = Path(sys.argv[2]) / "codex-commit-failure"
-dest.mkdir()
-(dest / "a.toml").write_text("old a\n", encoding="utf-8")
-(dest / "b.toml").write_text("old b\n", encoding="utf-8")
-(dest / "manual.txt").write_text("manual\n", encoding="utf-8")
-before = {path.name: path.read_bytes() for path in dest.iterdir()}
-spec = importlib.util.spec_from_file_location("generate_codex_atomic", script)
-module = importlib.util.module_from_spec(spec)
-assert spec.loader is not None
-spec.loader.exec_module(module)
-real_replace = module.os.replace
-calls = 0
+const genPath = path.resolve(process.argv[2])
+const tmpDir = process.argv[3]
+const { publishRendered } = await import(pathToFileURL(genPath).href)
 
-def fail_second(src, dst):
-    global calls
-    calls += 1
-    if calls == 2:
-        raise OSError("injected second-commit failure")
-    return real_replace(src, dst)
+const snap = (dir) =>
+  Object.fromEntries(fs.readdirSync(dir).sort().map((n) => [n, fs.readFileSync(path.join(dir, n), "utf8")]))
 
-module.os.replace = fail_second
-try:
-    module.publish_rendered({"a.toml": "new a\n", "b.toml": "new b\n"}, dest)
-except OSError:
-    pass
-else:
-    raise SystemExit("Codex publisher did not surface injected commit failure")
-after = {path.name: path.read_bytes() for path in dest.iterdir()}
-if after != before:
-    raise SystemExit("Codex publisher failed to roll back an interrupted commit")
-PY
+// Second-commit failure rollback
+const commitDest = path.join(tmpDir, "codex-commit-failure")
+fs.mkdirSync(commitDest)
+fs.writeFileSync(path.join(commitDest, "a.toml"), "old a\n")
+fs.writeFileSync(path.join(commitDest, "b.toml"), "old b\n")
+fs.writeFileSync(path.join(commitDest, "manual.txt"), "manual\n")
+const beforeCommit = snap(commitDest)
+let calls = 0
+assert.throws(
+  () =>
+    publishRendered(
+      { "a.toml": "new a\n", "b.toml": "new b\n" },
+      commitDest,
+      {
+        renameSync(src, dst) {
+          calls += 1
+          if (calls === 2) throw new Error("injected second-commit failure")
+          fs.renameSync(src, dst)
+        },
+      }
+    ),
+  /injected second-commit failure/
+)
+assert.deepEqual(snap(commitDest), beforeCommit, "Codex publisher failed to roll back interrupted commit")
 
-# A stale generated file that cannot be removed (immutable flag, lock, read-only
-# mount) must not abort the rollback: every restorable file returns to its prior
-# bytes and the un-removable file keeps its original content.
-python3 - "scripts/generate-codex-agents.py" "$TMP_DIR" <<'PY'
-import importlib.util
-import sys
-from pathlib import Path
+// Immutable stale file rollback
+const staleDest = path.join(tmpDir, "codex-immutable-stale")
+fs.mkdirSync(staleDest)
+fs.writeFileSync(path.join(staleDest, "a.toml"), "old a\n")
+fs.writeFileSync(path.join(staleDest, "stale.toml"), "old stale\n")
+fs.writeFileSync(path.join(staleDest, "manual.txt"), "manual\n")
+const beforeStale = snap(staleDest)
+const victim = path.resolve(staleDest, "stale.toml")
+assert.throws(
+  () =>
+    publishRendered({ "a.toml": "new a\n" }, staleDest, {
+      unlinkSync(p) {
+        if (path.resolve(p) === victim) throw new Error("simulated immutable stale file")
+        fs.unlinkSync(p)
+      },
+      copyFileSync(src, dst) {
+        if (path.resolve(dst) === victim) throw new Error("simulated immutable stale file")
+        fs.copyFileSync(src, dst)
+      },
+    }),
+  /simulated immutable stale file/
+)
+assert.deepEqual(snap(staleDest), beforeStale, "Codex rollback left partial update past un-removable file")
+JS
 
-script = Path(sys.argv[1]).resolve()
-dest = Path(sys.argv[2]) / "codex-immutable-stale"
-dest.mkdir()
-(dest / "a.toml").write_text("old a\n", encoding="utf-8")
-(dest / "stale.toml").write_text("old stale\n", encoding="utf-8")
-(dest / "manual.txt").write_text("manual\n", encoding="utf-8")
-before = {path.name: path.read_bytes() for path in dest.iterdir()}
-spec = importlib.util.spec_from_file_location("generate_codex_immutable", script)
-module = importlib.util.module_from_spec(spec)
-assert spec.loader is not None
-spec.loader.exec_module(module)
-
-real_unlink = Path.unlink
-real_copy2 = module.shutil.copy2
-# Key the fault on the file's OWN path, not its name: a real immutable file
-# still allows being read/copied into the backup dir, so only writes and unlinks
-# targeting stale.toml itself must fail. Keying on the name would also block the
-# backup copy and abort before the rollback path is ever exercised.
-victim = (dest / "stale.toml").resolve()
-
-
-def blocked_unlink(self, *args, **kwargs):
-    if self.resolve() == victim:
-        raise PermissionError("simulated immutable stale file")
-    return real_unlink(self, *args, **kwargs)
-
-
-def blocked_copy2(src, dst, *args, **kwargs):
-    if Path(dst).resolve() == victim:
-        raise PermissionError("simulated immutable stale file")
-    return real_copy2(src, dst, *args, **kwargs)
-
-
-Path.unlink = blocked_unlink
-module.shutil.copy2 = blocked_copy2
-try:
-    module.publish_rendered({"a.toml": "new a\n"}, dest)
-except PermissionError:
-    pass
-else:
-    raise SystemExit("Codex publisher did not surface the un-removable stale file")
-finally:
-    Path.unlink = real_unlink
-    module.shutil.copy2 = real_copy2
-after = {path.name: path.read_bytes() for path in dest.iterdir()}
-if after != before:
-    raise SystemExit(
-        f"Codex rollback left a partial update past an un-removable file: {before} -> {after}"
-    )
-PY
-
-# Agent names become output filenames. Reject path-like or filename-mismatched
-# names before staging so hostile/mistyped frontmatter cannot escape --dest.
+# Reject path-like or filename-mismatched names before staging.
 mkdir -p "$TMP_DIR/escape-source" "$TMP_DIR/escape-dest"
 cat >"$TMP_DIR/escape-source/safe.md" <<'EOF'
 ---
@@ -244,7 +203,7 @@ description: must be rejected
 body
 EOF
 printf 'outside sentinel\n' > "$TMP_DIR/victim.toml"
-if python3 scripts/generate-codex-agents.py \
+if node "$GENERATOR" \
   --source "$TMP_DIR/escape-source" \
   --dest "$TMP_DIR/escape-dest" >/dev/null 2>&1; then
   fail "Codex generator must reject path-like agent names"
@@ -254,7 +213,8 @@ fi
 [ -z "$(find "$TMP_DIR/escape-dest" -mindepth 1 -print -quit)" ] \
   || fail "Codex generator touched the destination for an invalid agent name"
 
-python3 - <<'PY'
+python3 - "$TMP_DIR/agents" <<'PY'
+import sys
 try:
     import tomllib
 except ModuleNotFoundError:
@@ -269,7 +229,7 @@ expected = {
 }
 read_only = {'consistency-checker', 'story-explorer'}  # chapter-extractor 写批次输入文件，不再只读
 found = set()
-for path in sorted(Path('skills/story-setup/references/codex/agents').glob('*.toml')):
+for path in sorted(Path(sys.argv[1]).glob('*.toml')):
     data = tomllib.loads(path.read_text(encoding='utf-8'))
     for key in ('name', 'description', 'developer_instructions'):
         assert data.get(key), f'{path}: missing {key}'
@@ -354,7 +314,7 @@ PY
 echo "  OK generated launcher routing + cmd.exe commandWindows"
 
 # Reference-path contract: generated Codex agents use only the bundle story-setup deploys.
-python3 - "$CODEX_DIR/agents" <<'PY'
+python3 - "$TMP_DIR/agents" <<'PY'
 import sys
 from pathlib import Path
 for path in sorted(Path(sys.argv[1]).glob("*.toml")):

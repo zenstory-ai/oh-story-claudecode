@@ -18,18 +18,19 @@ from pathlib import Path
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-CODEX_GENERATOR = REPO_ROOT / "scripts/generate-codex-agents.py"
-OPENCODE_GENERATOR = REPO_ROOT / "scripts/sync-opencode.py"
+CODEX_GENERATOR = REPO_ROOT / "skills/story-setup/scripts/generate-codex-agents.mjs"
+OPENCODE_GENERATOR = (
+    REPO_ROOT / "skills/story-setup/scripts/generate-opencode-assets.mjs"
+)
 ANTIGRAVITY_GENERATOR = (
     REPO_ROOT / "skills/story-setup/scripts/generate-antigravity-agents.mjs"
 )
 TEMPLATES = REPO_ROOT / "skills/story-setup/references/templates"
-OPENCODE_BASELINE = REPO_ROOT / "skills/story-setup/references/opencode"
 
 
 def run(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, *args],
+        ["node", *args],
         cwd=cwd,
         text=True,
         capture_output=True,
@@ -114,19 +115,17 @@ def antigravity_tools(path: Path) -> list[str]:
 def prepare_opencode_root(root: Path, source_agents: Path) -> Path:
     result = run_opencode_fixture(root, source_agents)
     assert result.returncode == 0, result.stdout + result.stderr
-    return root / "skills/story-setup/references/opencode"
+    return root
 
 
 def run_opencode_fixture(root: Path, source_agents: Path) -> subprocess.CompletedProcess[str]:
-    scripts = root / "scripts"
-    scripts.mkdir(parents=True)
-    shutil.copy2(OPENCODE_GENERATOR, scripts / OPENCODE_GENERATOR.name)
-    template_root = root / "skills/story-setup/references/templates"
-    shutil.copytree(source_agents, template_root / "agents")
-    (template_root / "CLAUDE.md.tmpl").write_text(
-        "# Fixture instructions\n", encoding="utf-8"
+    return run(
+        str(OPENCODE_GENERATOR),
+        "--source",
+        str(source_agents),
+        "--agents-dest",
+        str(root / "agents"),
     )
-    return run(str(scripts / OPENCODE_GENERATOR.name), cwd=root)
 
 
 def assert_invalid_capabilities_fail_before_publish(capability_lines: str) -> None:
@@ -151,9 +150,8 @@ def assert_invalid_capabilities_fail_before_publish(capability_lines: str) -> No
         assert not (codex_dest / "invalid-capabilities.toml").exists()
 
         opencode_root = root / "opencode-fixture"
-        opencode_dest = opencode_root / "skills/story-setup/references/opencode"
-        (opencode_dest / "agents").mkdir(parents=True)
-        opencode_sentinel = opencode_dest / "agents/existing.md"
+        (opencode_root / "agents").mkdir(parents=True)
+        opencode_sentinel = opencode_root / "agents/existing.md"
         opencode_sentinel.write_text("existing opencode output\n", encoding="utf-8")
         result = run_opencode_fixture(opencode_root, source)
         assert result.returncode != 0, result.stdout + result.stderr
@@ -161,7 +159,7 @@ def assert_invalid_capabilities_fail_before_publish(capability_lines: str) -> No
             opencode_sentinel.read_text(encoding="utf-8")
             == "existing opencode output\n"
         )
-        assert not (opencode_dest / "agents/invalid-capabilities.md").exists()
+        assert not (opencode_root / "agents/invalid-capabilities.md").exists()
 
         antigravity_dest = root / "antigravity"
         antigravity_dest.mkdir()
@@ -332,9 +330,10 @@ def test_opencode_runtime(cli: str) -> None:
         }.items():
             write_raw_agent(source, name, declaration)
         generated = prepare_opencode_root(root / "generator", source)
+        baseline = prepare_opencode_root(root / "baseline", TEMPLATES / "agents")
         project = root / "project"
         shutil.copytree(generated / "agents", project / ".opencode/agents")
-        shutil.copytree(OPENCODE_BASELINE / "agents", project / ".opencode/agents", dirs_exist_ok=True)
+        shutil.copytree(baseline / "agents", project / ".opencode/agents", dirs_exist_ok=True)
         (project / "canary.txt").write_text("PERMISSION_CANARY\n", encoding="utf-8")
         probe_skill = project / ".opencode/skills/probe/SKILL.md"
         probe_skill.parent.mkdir(parents=True)

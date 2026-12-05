@@ -7,117 +7,57 @@
 
 const fs = require("node:fs")
 const path = require("node:path")
-const { spawnSync } = require("node:child_process")
-const core = require("./story_hook_core.js")
+
+function loadStoryHookCore() {
+  const sibling = path.join(__dirname, "story_hook_core.js")
+  if (fs.existsSync(sibling)) return require(sibling)
+  return require(path.join(__dirname, "../../templates/hooks/story_hook_core.js"))
+}
+const core = loadStoryHookCore()
 const {
-  readSentinel,
-  agentsVersionNotice,
   existingDir,
-  safeRelative,
   resolveTarget,
-  firstLine,
-  findFirst,
-  discoverActiveBook,
-  discoverAllBooks,
+  isPathInside,
+  readHookJsonInput,
+  hookContextEnvelope,
+  resolveProjectRoot,
+  sessionStartMessages,
+  evaluatePreToolProse,
   continuityFindings,
   extractProseTargets,
   extractPatchTargets,
-  proseBlockReason,
-  prosePreWriteWarnings,
-  formatPreWriteAdvisory,
-  isProsePath,
-  duplicateTitleFindings,
   proseAfterWrite,
-  shellWords,
   isGitCommitCommand,
   stagedMarkdownWarnings,
-  skippableLine,
   proseNetFindings,
 } = core
 
 let hookInput = {}
 
-function readHookInput() {
-  if (process.stdin.isTTY) return {}
-  try {
-    const raw = fs.readFileSync(0, "utf8")
-    if (raw.trim()) {
-      const parsed = JSON.parse(raw)
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed
-    }
-  } catch {}
-  return {}
-}
-
 function emit(value) {
   if (value && typeof value === "object") process.stdout.write(JSON.stringify(value))
 }
 
-function hookContext(event, text) {
-  return {
-    hookSpecificOutput: {
-      hookEventName: event,
-      additionalContext: text,
-    },
-  }
-}
-
-function deployedWorkspaceRoot() {
-  try {
-    const hooksDir = __dirname
-    if (path.basename(hooksDir) === "hooks" && path.basename(path.dirname(hooksDir)) === ".zcode") {
-      return path.dirname(path.dirname(hooksDir))
-    }
-  } catch {}
-  return null
-}
-
 function projectRoot() {
-  for (const name of ["ZCODE_PROJECT_DIR", "CLAUDE_PROJECT_DIR"]) {
-    const candidate = existingDir(process.env[name])
-    if (candidate) return candidate
-  }
-  const deployed = deployedWorkspaceRoot()
-  if (deployed) return deployed
-  const inputCwd = existingDir(hookInput.cwd)
-  const cwd = inputCwd || process.cwd()
-  try {
-    const result = spawnSync("git", ["rev-parse", "--show-toplevel"], {
-      cwd,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-      windowsHide: true,
-    })
-    if (result.status === 0 && result.stdout.trim()) return path.resolve(result.stdout.trim())
-  } catch {}
-  return path.resolve(cwd)
+  return resolveProjectRoot({
+    envVars: ["ZCODE_PROJECT_DIR", "CLAUDE_PROJECT_DIR"],
+    hooksDir: __dirname,
+    dotDir: ".zcode",
+    inputCwd: hookInput.cwd,
+  })
 }
 
 function sessionStart() {
-  const root = projectRoot()
-  const messages = []
-  const sentinel = readSentinel(root)
-  if (sentinel !== null) {
-    const versionNotice = agentsVersionNotice(root, { sentinel, setupCommand: "$story-setup" })
-    if (versionNotice) messages.push(versionNotice)
-    const targetCli = sentinel.target_cli || ""
-    if (!targetCli) {
-      messages.push("[story-setup] .story-deployed 缺少 target_cli；建议重新运行 $story-setup。")
-    } else if (!targetCli.split(",").map((item) => item.trim()).includes("zcode")) {
-      messages.push("[story-setup] 当前部署标记未包含 zcode；如需 ZCode 项目适配，请重新运行 $story-setup 并选择 ZCode。")
-    }
-  }
-  const book = discoverActiveBook(root)
-  if (book) {
-    const context = path.join(book, "追踪", "上下文.md")
-    if (fs.existsSync(context)) {
-      messages.push(`[story context] 当前书目：${safeRelative(root, book)}。继续长篇写作前先读取 ${safeRelative(root, context)}。`)
-    } else {
-      messages.push(`[story context] 检测到写作项目：${safeRelative(root, book)}。`)
-    }
-  }
-  messages.push(...continuityFindings(root))
-  if (messages.length) emit(hookContext("SessionStart", messages.join("\n")))
+  const messages = sessionStartMessages(projectRoot(), {
+    host: "zcode",
+    setupCommand: "$story-setup",
+    missingTargetMsg: "[story-setup] .story-deployed 缺少 target_cli；建议重新运行 $story-setup。",
+    wrongTargetMsg: "[story-setup] 当前部署标记未包含 zcode；如需 ZCode 项目适配，请重新运行 $story-setup 并选择 ZCode。",
+    bookContextMsg: (bookRel, ctxRel) =>
+      `[story context] 当前书目：${bookRel}。继续长篇写作前先读取 ${ctxRel}。`,
+    bookProjectMsg: (bookRel) => `[story context] 检测到写作项目：${bookRel}。`,
+  })
+  if (messages.length) emit(hookContextEnvelope("SessionStart", messages.join("\n")))
 }
 
 function toolName(input) {
@@ -130,15 +70,6 @@ function toolPayload(input) {
     if (value && typeof value === "object" && !Array.isArray(value)) return value
   }
   return {}
-}
-
-function isPathInside(root, candidate, pathApi = path) {
-  const relation = pathApi.relative(root, candidate)
-  return relation === "" || (
-    !pathApi.isAbsolute(relation)
-    && relation !== ".."
-    && !relation.startsWith(`..${pathApi.sep}`)
-  )
 }
 
 function targetPaths(input) {
@@ -163,24 +94,18 @@ function targetPaths(input) {
 }
 
 function preToolProseGuard() {
-  const root = projectRoot()
-  const warnings = []
-  for (const target of targetPaths(hookInput)) {
-    const reason = proseBlockReason(root, target)
-    if (reason) {
-      emit({
-        hookSpecificOutput: {
-          hookEventName: "PreToolUse",
-          permissionDecision: "deny",
-          permissionDecisionReason: reason,
-        },
-      })
-      return
-    }
-    warnings.push(...prosePreWriteWarnings(root, target))
+  const { blocked, advisory } = evaluatePreToolProse(projectRoot(), targetPaths(hookInput))
+  if (blocked) {
+    emit({
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: "deny",
+        permissionDecisionReason: blocked,
+      },
+    })
+    return
   }
-  const advisory = formatPreWriteAdvisory(warnings)
-  if (advisory) emit(hookContext("PreToolUse", advisory))
+  if (advisory) emit(hookContextEnvelope("PreToolUse", advisory))
 }
 
 function preToolCommitAdvisory() {
@@ -188,18 +113,18 @@ function preToolCommitAdvisory() {
   const command = typeof payload.command === "string" ? payload.command : ""
   if (!command || !isGitCommitCommand(command)) return
   const warnings = stagedMarkdownWarnings(projectRoot())
-  if (warnings) emit(hookContext("PreToolUse", warnings))
+  if (warnings) emit(hookContextEnvelope("PreToolUse", warnings))
 }
 
 function postToolProseCheck() {
   const root = projectRoot()
   const notes = targetPaths(hookInput).map((target) => proseAfterWrite(root, target)).filter(Boolean)
-  if (notes.length) emit(hookContext("PostToolUse", notes.join("\n\n")))
+  if (notes.length) emit(hookContextEnvelope("PostToolUse", notes.join("\n\n")))
 }
 
 function main() {
   const event = process.argv[2] || ""
-  hookInput = readHookInput()
+  hookInput = readHookJsonInput()
   try {
     if (event === "session-start") sessionStart()
     else if (event === "pre-tool-prose-guard") preToolProseGuard()

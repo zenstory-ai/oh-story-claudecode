@@ -7,16 +7,15 @@
 | Source path | Target path | Owner class | Merge mode | Validation check |
 |-------------|-------------|-------------|------------|------------------|
 | `skills/story-setup/references/codex/AGENTS.md.tmpl` | `AGENTS.md` | user+managed | managed block merge | contains Codex story skill routing sections |
-| `skills/story-setup/references/codex/agents/` | `.codex/agents/` | story-setup managed | replace | 7 TOML agent files parse and contain `name`/`description`/`developer_instructions` |
+| `skills/story-setup/scripts/generate-codex-agents.mjs` + `references/templates/agents/` | `.codex/agents/` | story-setup managed | generate then replace | 7 TOML agent files parse and contain `name`/`description`/`developer_instructions` |
 | `skills/story-setup/references/codex/hooks/hooks.json` | `.codex/hooks.json` | user+managed | replace managed registrations by stable hook identity | hook JSON valid; all stale direct/launcher registrations removed, current 6 registrations present exactly once |
-| `skills/story-setup/references/codex/hooks/{story_codex_hook.js,story_hook_core.js,run-story-hook.sh,run-story-hook.cmd}` | `.codex/hooks/` 同名文件 | story-setup managed | replace（升级删退役 `story_codex_hook.py`） | 适配器、共享核与 launcher 齐全且无退役 `story_codex_hook.py`；`story_hook_core.js` 与 Claude/OpenCode/ZCode/Antigravity 副本字节一致 |
+| `skills/story-setup/references/codex/hooks/{story_codex_hook.js,run-story-hook.sh,run-story-hook.cmd}` + `references/templates/hooks/story_hook_core.js` | `.codex/hooks/` 同名文件 | story-setup managed | replace（升级删退役 `story_codex_hook.py`） | 适配器、共享核与 launcher 齐全且无退役 `story_codex_hook.py`；共享核来自 `templates/hooks/story_hook_core.js` |
 | `skills/story-setup/scripts/merge-hooks.js` | 部署时执行，不复制到项目 | story-setup helper | execute (`--host codex`) | 替换已知管理注册、保留用户 hooks 与未知顶层字段，结果幂等 |
 | `skills/story-setup/references/agent-references/` | `.codex/skills/story-setup/references/agent-references/` | story-setup managed | recursive replace (`--prune-orphans`) | all refs resolve |
 
 ## 部署 Codex Agents
 
-- 读取 `skills/story-setup/references/codex/agents/` 下所有 `.toml` 文件，复制到用户项目 `.codex/agents/`
-- Agent 文件由 story-setup 管理，可覆盖。Claude Code Markdown 是正文真源；仓库根 `scripts/generate-codex-agents.py` 确定性生成 `references/codex/agents/` TOML，部署只复制这些产物
+- Claude Code Markdown 是正文真源。执行 `node "{story-setup skill目录}/scripts/generate-codex-agents.mjs" --source "{story-setup skill目录}/references/templates/agents" --dest "{项目}/.codex/agents"` 在部署时确定性生成 7 个 `.toml`（先全量校验再原子发布、保留用户非 `.toml` 文件）
 - 校验每个 TOML 都能解析，且包含 Codex 必需字段：`name`、`description`、`developer_instructions`
 - 只读职责 agent（`consistency-checker`、`story-explorer`）必须保留 `sandbox_mode = "read-only"`；`chapter-extractor` 要写批次输入文件，不设只读沙箱
 - **部署后必须 trust + 新开 Codex 会话**（报告文案与 fallback 规则见下方「安装报告必须提示」）；hooks 未在 `/hooks` 信任前会被 Codex 直接跳过（不报错也不提示），包括写正文前的大纲守卫；若运行时返回 `unknown agent_type`，调用方必须降级 solo/direct 并报告 fallback。
@@ -24,7 +23,7 @@
 
 ## Codex hooks.json 合并算法
 
-Codex 项目 hooks 部署到 `.codex/hooks.json`；运行脚本部署到 `.codex/hooks/story_codex_hook.js`、`story_hook_core.js`、`run-story-hook.sh`、`run-story-hook.cmd`（升级若残留退役 `.codex/hooks/story_codex_hook.py` 则删除并记入报告）。JSON 只负责定位项目根与传递 event，Node.js 运行时探测由平台 launcher 统一处理。
+Codex 项目 hooks 部署到 `.codex/hooks.json`；运行脚本从 `references/codex/hooks/`（`story_codex_hook.js`、`run-story-hook.sh`、`run-story-hook.cmd`）与 `references/templates/hooks/story_hook_core.js` 部署到 `.codex/hooks/`（升级若残留退役 `.codex/hooks/story_codex_hook.py` 则删除并记入报告）。JSON 只负责定位项目根与传递 event，Node.js 运行时探测由平台 launcher 统一处理。
 
 1. 定位当前 story-setup skill 目录，读取 `references/codex/hooks/hooks.json` 作为唯一当前模板，读取项目 `.codex/hooks.json`（不存在时视为空对象）。
 2. 确认 PATH 中存在 `node`（Node.js 18+）；不可用时停止，不手写或简化 JSON 合并。

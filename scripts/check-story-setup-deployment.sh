@@ -15,6 +15,8 @@ DEPLOY_HOSTS="claude-code opencode codex antigravity zcode openclaw reasonix gen
 deploy_file() { printf '%s/references/deploy-%s.md' "$SKILL_DIR" "$1"; }
 DEPLOY_CLAUDE="$(deploy_file claude-code)"
 DEPLOY_OPENCODE="$(deploy_file opencode)"
+DEPLOY_CODEX="$(deploy_file codex)"
+DEPLOY_ANTIGRAVITY="$(deploy_file antigravity)"
 DEPLOY_ZCODE="$(deploy_file zcode)"
 DEPLOY_OPENCLAW="$(deploy_file openclaw)"
 DEPLOY_REASONIX="$(deploy_file reasonix)"
@@ -219,19 +221,23 @@ assert_file "$SKILL_DIR/references/zcode/AGENTS.md.tmpl"
 assert_file "$SKILL_DIR/references/zcode/config.json.patch"
 assert_file "$SKILL_DIR/references/zcode/hooks/hooks.json"
 assert_file "$SKILL_DIR/references/zcode/hooks/story_zcode_hook.js"
-assert_file "$SKILL_DIR/references/zcode/hooks/story_hook_core.js"
 assert_file "$SKILL_DIR/references/antigravity/rules/oh-story.md"
 assert_file "$SKILL_DIR/references/antigravity/hooks/hooks.json"
 assert_file "$SKILL_DIR/references/antigravity/hooks/story_antigravity_hook.js"
-assert_file "$SKILL_DIR/references/antigravity/hooks/story_hook_core.js"
+assert_file "$SKILL_DIR/scripts/agent-gen-utils.mjs"
 assert_file "$SKILL_DIR/scripts/generate-antigravity-agents.mjs"
+assert_file "$SKILL_DIR/scripts/generate-codex-agents.mjs"
+assert_file "$SKILL_DIR/scripts/generate-opencode-assets.mjs"
 assert_file "$SKILL_DIR/scripts/deploy-antigravity-skills.js"
 assert_file "$SKILL_DIR/scripts/merge-hooks.js"
-# OpenCode shares the same prose-guard core (byte-identity guarded by check-opencode-adapter.sh);
-# it deploys alongside plugin.ts as .opencode/plugins/lib/story_hook_core.js (lib/ subdir so it
-# escapes OpenCode's single-level .opencode/plugins/*.js plugin auto-discovery).
-assert_file "$SKILL_DIR/references/opencode/story_hook_core.js"
-assert_grep 'opencode/story_hook_core\.js' "$DEPLOY_OPENCODE" "deployment manifest missing OpenCode shared prose-guard core"
+# OpenCode/Codex/Antigravity/ZCode share the single canonical story_hook_core.js under templates/hooks/
+# and deploy it to each host's runtime hook directory (.opencode/plugins/lib/, .codex/hooks/, etc.).
+assert_grep 'templates/hooks/story_hook_core\.js' "$DEPLOY_OPENCODE" "deployment manifest missing OpenCode shared prose-guard core"
+assert_grep 'templates/hooks/story_hook_core\.js' "$DEPLOY_CODEX" "deployment manifest missing Codex shared prose-guard core"
+assert_grep 'templates/hooks/story_hook_core\.js' "$DEPLOY_ANTIGRAVITY" "deployment manifest missing Antigravity shared prose-guard core"
+assert_grep 'templates/hooks/story_hook_core\.js' "$DEPLOY_ZCODE" "deployment manifest missing ZCode shared prose-guard core"
+assert_grep 'generate-codex-agents\.mjs' "$DEPLOY_CODEX" "Codex deploy doc must invoke deploy-time generate-codex-agents.mjs"
+assert_grep 'generate-opencode-assets\.mjs' "$DEPLOY_OPENCODE" "OpenCode deploy doc must invoke deploy-time generate-opencode-assets.mjs"
 assert_grep 'references/openclaw/AGENTS\.md\.tmpl' "$DEPLOY_OPENCLAW" "deployment manifest missing OpenClaw AGENTS template"
 assert_grep 'OpenClaw skills-only' "$DEPLOY_OPENCLAW" "story-setup must document OpenClaw skills-only deployment"
 assert_grep 'references/generic/AGENTS\.md\.tmpl' "$DEPLOY_GENERIC" "deployment manifest missing generic AGENTS template"
@@ -991,7 +997,7 @@ assert_grep '默认停在细纲交付|最远停在细纲交付|默认停靠.*Pha
 assert_grep '单轮最多 3 章' "$REPO_ROOT/skills/story-long-write/references/flow-drafting.md" "daily workflow must bound batch size to 3 chapters"
 assert_grep '写满即停' "$REPO_ROOT/skills/story-long-write/references/flow-drafting.md" "daily workflow must stop after bounded batch"
 assert_grep '细纲边界|不得自造剧情' "$SKILL_DIR/references/templates/agents/narrative-writer.md" "narrative-writer must enforce the outline boundary"
-# 锚在源模板；OpenCode/Codex 生成副本由 sync-opencode.py --check 与 Codex 生成器确定性检查保持一致。
+# 锚在源模板；OpenCode/Codex 部署时由 generate-opencode-assets.mjs / generate-codex-agents.mjs 直接从源模板生成。
 assert_grep '`under` 不补.*`over`.*`compress-once`' "$SKILL_DIR/references/templates/agents/narrative-writer.md" "narrative-writer must keep asymmetric wordcount handling"
 assert_grep 'over 单次压缩.*净删.*不增语义' "$SKILL_DIR/references/templates/agents/narrative-writer.md" "narrative-writer must keep one-pass semantic-preserving compression"
 assert_grep '推荐先 `/story-setup`|导入续写入口顺序|推荐顺序.*story-setup' "$REPO_ROOT/skills/story-import/SKILL.md" "story-import must answer setup-vs-import order before asking for source"

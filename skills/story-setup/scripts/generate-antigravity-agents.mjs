@@ -9,6 +9,7 @@ import fs from "node:fs"
 import path from "node:path"
 import process from "node:process"
 import { fileURLToPath } from "node:url"
+import { parseCapabilityList as parseSharedCapabilityList } from "./agent-gen-utils.mjs"
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
 const DEFAULT_SOURCE = path.resolve(SCRIPT_DIR, "../references/templates/agents")
@@ -23,7 +24,6 @@ const TOOL_MAP = new Map([
   ["Bash", ["run_command"]],
 ])
 const CAPABILITY_FIELDS = new Set(["tools", "disallowedTools"])
-const CAPABILITY_NAME_RE = /^[A-Za-z][A-Za-z0-9_-]*$/
 
 function fail(message) {
   process.stderr.write(`generate-antigravity-agents: ${message}\n`)
@@ -82,30 +82,11 @@ function parseFrontmatter(text, source) {
 
 function parseCapabilityList(value, field, source) {
   if (value === undefined) return []
-  if (!value) fail(`${source}: ${field}: empty or block-style capability declarations are unsupported`)
-  const match = String(value).match(/^\[\s*(.*?)\s*\]$/)
-  if (!match) fail(`${source}: ${field}: expected an inline list like [Read, Glob]`)
-  if (!match[1].trim()) return []
-  return match[1].split(",").map((rawItem) => {
-    let item = rawItem.trim()
-    if (!item) fail(`${source}: ${field}: empty capability-list item`)
-    if (item[0] === '"' || item[0] === "'") {
-      const quote = item[0]
-      if (item.length < 2 || item.at(-1) !== quote || item.slice(1, -1).includes(quote)) {
-        fail(`${source}: ${field}: malformed quoted capability ${JSON.stringify(item)}`)
-      }
-      item = item.slice(1, -1)
-    } else if (item.includes('"') || item.includes("'")) {
-      fail(`${source}: ${field}: malformed quoted capability ${JSON.stringify(item)}`)
-    }
-    if (!CAPABILITY_NAME_RE.test(item)) {
-      fail(`${source}: ${field}: invalid capability name ${JSON.stringify(item)}`)
-    }
-    if (!TOOL_MAP.has(item)) {
-      fail(`${source}: ${field}: unsupported Antigravity capability ${JSON.stringify(item)}`)
-    }
-    return item
-  })
+  try {
+    return parseSharedCapabilityList(value, field, TOOL_MAP, "Antigravity")
+  } catch (error) {
+    fail(`${source}: ${error instanceof Error ? error.message : String(error)}`)
+  }
 }
 
 function parseInlineList(value) {

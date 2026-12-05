@@ -73,16 +73,6 @@
       ]
     },
     {
-      "name": "story-hook-core",
-      "source": "skills/story-setup/references/templates/hooks/story_hook_core.js",
-      "targets": [
-        "skills/story-setup/references/antigravity/hooks/story_hook_core.js",
-        "skills/story-setup/references/codex/hooks/story_hook_core.js",
-        "skills/story-setup/references/opencode/story_hook_core.js",
-        "skills/story-setup/references/zcode/hooks/story_hook_core.js"
-      ]
-    },
-    {
       "name": "outline-contract-verifier",
       "source": "skills/story-long-write/scripts/check-outline-contract.js",
       "targets": [

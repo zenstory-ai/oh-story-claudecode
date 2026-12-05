@@ -454,7 +454,7 @@ test("OpenCode pre-commit.sh delegates to shared story_hook_core.js and is valid
     fs.copyFileSync(preCommitSrc, hook)
     fs.chmodSync(hook, 0o755)
     fs.mkdirSync(path.join(repo, ".opencode/plugins/lib"), { recursive: true })
-    fs.copyFileSync(path.join(OPENCODE_SRC, "story_hook_core.js"), path.join(repo, ".opencode/plugins/lib/story_hook_core.js"))
+    fs.copyFileSync(path.join(HOOKS_SRC, "story_hook_core.js"), path.join(repo, ".opencode/plugins/lib/story_hook_core.js"))
 
     write(path.join(repo, "book/正文/第1章.md"), "身高: 180\n")
     write(path.join(repo, "设定/关系.md"), "# 角色关系图\n")

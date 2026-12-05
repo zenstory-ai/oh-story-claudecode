@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url"
 const require = createRequire(import.meta.url)
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const HOOKS_SRC = path.join(REPO_ROOT, "skills/story-setup/references/zcode/hooks")
+const CORE_SRC = path.join(REPO_ROOT, "skills/story-setup/references/templates/hooks/story_hook_core.js")
 const CONTRACT = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "scripts/current-contract.json"), "utf8"))
 const CURRENT_AGENTS_VERSION = CONTRACT.agents_version
 
@@ -42,7 +43,7 @@ function deployZCodeHooks(root) {
   const dst = path.join(root, ".zcode/hooks")
   fs.mkdirSync(dst, { recursive: true })
   fs.copyFileSync(path.join(HOOKS_SRC, "story_zcode_hook.js"), path.join(dst, "story_zcode_hook.js"))
-  fs.copyFileSync(path.join(HOOKS_SRC, "story_hook_core.js"), path.join(dst, "story_hook_core.js"))
+  fs.copyFileSync(CORE_SRC, path.join(dst, "story_hook_core.js"))
   return path.join(dst, "story_zcode_hook.js")
 }
 
@@ -477,6 +478,16 @@ test("ZCode post-tool-prose-check, session-start (context, agents_version stalen
     })
     assert.equal(selfRes.status, 0, selfRes.stderr)
     assert.equal(selfRes.stdout, "", "deployed __dirname self-location")
+
+    // direct plugin execution from repo (no sibling story_hook_core.js -> falls back to ../../templates/hooks/)
+    const pluginHook = path.join(HOOKS_SRC, "story_zcode_hook.js")
+    const pluginOut = runHook(
+      pluginHook,
+      "pre-tool-prose-guard",
+      { tool_name: "Write", tool_input: { file_path: "book/正文/第99章_无纲.md" } },
+      { cwd: root, env: { ZCODE_PROJECT_DIR: root } }
+    )
+    assert.match(pluginOut, /permissionDecision.*deny/)
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true })
   }

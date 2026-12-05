@@ -15,9 +15,9 @@
 | `check-plugin-packaging.py` | Claude/ZCode/Reasonix catalog 与原生 manifest 的单 bundle 身份、版本锚点、默认组件发现和 14 个根 Skills | CI（三平台）；改 plugin packaging 后 |
 | `check-story-setup-deployment.sh` | story-setup 部署/运行时回归（慢，>2min） | CI（Linux） |
 | `check-claude-adapter.sh` | Claude marketplace、根 plugin manifest 与 14 个 skill 自动发现；可选真实 CLI 生命周期 | CI（静态）；`CLAUDE_REAL_CHECK=1`（真实 CLI） |
-| `check-codex-adapter.sh` | Codex 适配层：repo skills symlink、agent TOML、Node hooks 与跨平台 launcher | CI（调 generate-codex-agents.py 验生成确定性） |
+| `check-codex-adapter.sh` | Codex 适配层：repo skills symlink、部署时生成 agent TOML、Node hooks 与跨平台 launcher | CI（调 `generate-codex-agents.mjs` 验生成确定性） |
 | `check-antigravity-adapter.sh` | Antigravity 2.0 适配层：项目 Skills、生成 Agents、Always-On Rule、named-group Hooks 与行为回归 | CI（调 generator、merge 与 hook tests） |
-| `check-opencode-adapter.sh` | OpenCode 2.x 适配层同步 + commands/agents 结构 + 生成权限的 2.x 裁决矩阵 + plugin 行为回归 | CI（调 sync-opencode.py） |
+| `check-opencode-adapter.sh` | OpenCode 2.x 适配层同步 + 部署时生成 commands/agents 结构 + 生成权限的 2.x 裁决矩阵 + plugin 行为回归 | CI（调 `generate-opencode-assets.mjs`） |
 | `check-openclaw-skills.sh` | OpenClaw AgentSkills/frontmatter 兼容性 | CI（静态）；`OPENCLAW_REAL_CHECK=1`（真实 CLI） |
 | `check-zcode-adapter.sh` | ZCode plugin/marketplace、Skills/Commands/Agents/Hooks、角色生成一致性与部署锚点 | CI（Linux） |
 | `check-reasonix-adapter.sh` | Reasonix plugin manifest（schema、14 Skills、版本与 skills/story/VERSION 同步） | CI（静态）；`REASONIX_REAL_CHECK=1`（真实 CLI） |
@@ -64,16 +64,18 @@
 | `test-claude-plugin-lifecycle.py` | 隔离 HOME 后用真实 Claude CLI 演练 13 个旧身份迁移为单 bundle、更新/卸载及无关插件保留 | `CLAUDE_REAL_CHECK=1`，由 `check-claude-adapter.sh` 调用 |
 | `test-codex-cli-e2e.sh` | 隔离 HOME 后用真实 Codex CLI 检查 repo 14 个 skill 的发现结果 | CLI compatibility CI；需已安装 `codex` |
 | `test-opencode-cli-e2e.sh` | 真实 OpenCode 2.x CLI e2e：repo 14 skills 发现 / 14 commands / 7 agents / 插件 active，并用 mock 模型验证写正文拦截、写后兜底与 compaction 注入 | CLI compatibility CI；需已安装 OpenCode 2.x |
+| `_test_helpers.py` | Python 回归脚本共享子进程执行、文件读写与领域夹具构造工具 | 被 `scripts/test-*.py` 复用 |
 | `opencode-mock-llm.mjs` | OpenAI 兼容 mock 模型：按剧本文件发出工具调用并记录请求，供 OpenCode CLI 真实测试驱动运行时 | 被 `test-opencode-cli-e2e.sh`、`test-agent-permissions.py --opencode` 调用 |
 
 ## 代码生成 / 同步
 
 | 脚本 | 干什么 | 何时跑 |
 |---|---|---|
-| `sync-opencode.py` | 从 Claude agent 模板 + `CLAUDE.md.tmpl` 生成 `opencode/agents/` 与 `AGENTS.md.tmpl`；`--check` 只读验同步 | 改 agent 模板后手动跑；被 `check-opencode-adapter.sh` 调 |
-| `generate-codex-agents.py` | 从 Claude agent 模板生成 Codex `.toml` agents | 改 agent 模板后手动跑；被 `check-codex-adapter.sh` 调验确定性 |
 | `generate-zcode-agents.py` | 从 Claude agent 模板生成 ZCode 插件 Markdown agents；继承模型、保留工具白名单，不移植 inline hooks；`--check` 只读验同步 | 改 agent 模板后；被 `check-zcode-adapter.sh` 调用 |
+| `skills/story-setup/scripts/generate-codex-agents.mjs` | 部署时从 Claude agent 真源生成 Codex `.codex/agents/*.toml` | story-setup 部署时 + 被 `check-codex-adapter.sh` 调验 |
+| `skills/story-setup/scripts/generate-opencode-assets.mjs` | 部署时从 Claude agent 真源生成 OpenCode `.opencode/{agents,commands}/*.md`，并同步/校验 `opencode/AGENTS.md.tmpl` | story-setup 部署时 + 改 `CLAUDE.md.tmpl` 后同步 + 被 `check-opencode-adapter.sh` 调验 |
 | `skills/story-setup/scripts/generate-antigravity-agents.mjs` | 从 Claude agent 真源生成 Antigravity `.agents/agents/agent-name/agent.md`，转换官方工具名、模型档、reference root 与调用术语 | story-setup 部署时 + 被 `check-antigravity-adapter.sh` 调验 |
+| `skills/story-setup/scripts/agent-gen-utils.mjs` | 部署时 agent/command 生成器共享能力清单解析与事务性落盘工具 | 被 `generate-{codex,opencode,antigravity}-*.mjs` 复用 |
 | `skills/story-setup/scripts/merge-hooks.js` | 统一合并 Claude / Codex / Antigravity 宿主 hook 配置（`--host claude\|codex\|antigravity`），原子替换管理组并保留所有用户配置 | story-setup 部署时 + merge 回归 |
 | `skills/story-setup/scripts/deploy-antigravity-skills.js` | 把 14 个 oh-story Skills 物化为项目 `.agents/skills` 真实目录；只替换已知名、保留用户 Skill，symlink 需显式迁移且不穿透写目标 | story-setup 部署时 + materialization 回归 |
 | `skills/story-setup/scripts/copy-path-safety.js` / `merge-project-instructions.js` | Node.js 18+ 部署路径安全校验与项目指令模板合并 | story-setup 部署时 + 被 `check-story-setup-deployment.sh` 调验 |

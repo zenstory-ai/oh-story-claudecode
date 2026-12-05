@@ -4,31 +4,143 @@
 from __future__ import annotations
 
 import argparse
-import importlib.util
+import os
 import re
+import shutil
+import tempfile
 from pathlib import Path
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-CANONICAL_GENERATOR = REPO_ROOT / "scripts/generate-codex-agents.py"
 TOOL_ORDER = ("Read", "Glob", "Grep", "Write", "Edit", "Bash")
 ZCODE_TOOLS = frozenset(TOOL_ORDER)
+SUPPORTED_TOOLS = ZCODE_TOOLS | {"NotebookEdit", "PowerShell"}
+CAPABILITY_FIELDS = frozenset({"tools", "disallowedTools"})
+CAPABILITY_NAME_RE = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
 CLAUDE_MODEL_ALIASES = frozenset({"opus", "sonnet", "haiku"})
 SAFE_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 
 
-def load_canonical_helpers():
-    spec = importlib.util.spec_from_file_location(
-        "oh_story_codex_agent_generator", CANONICAL_GENERATOR
-    )
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"unable to load canonical parser: {CANONICAL_GENERATOR}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module.parse_frontmatter, module.parse_tool_list, module.publish_rendered
+def parse_frontmatter(text: str) -> tuple[dict[str, str], str]:
+    if not text.startswith("---\n"):
+        raise ValueError("missing frontmatter")
+    end = text.find("\n---\n", 4)
+    if end < 0:
+        raise ValueError("unterminated frontmatter")
+    raw = text[4:end]
+    body = text[end + len("\n---\n") :].lstrip()
+    data: dict[str, str] = {}
+    lines = raw.splitlines()
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if not line.strip() or line.lstrip().startswith("#"):
+            i += 1
+            continue
+        m = re.match(r"^([A-Za-z_][A-Za-z0-9_-]*):(?:\s*(.*))?$", line)
+        if not m:
+            i += 1
+            continue
+        key, value = m.group(1), (m.group(2) or "").rstrip()
+        if value == "|":
+            block: list[str] = []
+            i += 1
+            while i < len(lines):
+                nxt = lines[i]
+                if nxt and not nxt.startswith((" ", "\t")):
+                    break
+                block.append(nxt[2:] if nxt.startswith("  ") else nxt.lstrip())
+                i += 1
+            data[key] = "\n".join(block).strip()
+            continue
+        normalized = value.strip()
+        data[key] = normalized if key in CAPABILITY_FIELDS else normalized.strip('"').strip("'")
+        i += 1
+    return data, body
 
 
-parse_frontmatter, parse_tool_list, publish_rendered = load_canonical_helpers()
+def parse_tool_list(value: str, field: str) -> set[str]:
+    if not value:
+        raise ValueError(f"{field}: empty or block-style capability declarations are unsupported")
+    match = re.fullmatch(r"\[\s*(.*?)\s*\]", value)
+    if not match:
+        raise ValueError(f"{field}: expected an inline list like [Read, Glob]")
+    inner = match.group(1)
+    if not inner.strip():
+        return set()
+    parsed: set[str] = set()
+    for raw_item in inner.split(","):
+        item = raw_item.strip()
+        if not item:
+            raise ValueError(f"{field}: empty capability-list item")
+        if item[0] in {'"', "'"}:
+            quote = item[0]
+            if len(item) < 2 or item[-1] != quote or quote in item[1:-1]:
+                raise ValueError(f"{field}: malformed quoted capability {item!r}")
+            item = item[1:-1]
+        elif '"' in item or "'" in item:
+            raise ValueError(f"{field}: malformed quoted capability {item!r}")
+        if CAPABILITY_NAME_RE.fullmatch(item) is None:
+            raise ValueError(f"{field}: invalid capability name {item!r}")
+        if item not in SUPPORTED_TOOLS:
+            raise ValueError(f"{field}: unsupported capability {item!r}")
+        parsed.add(item)
+    return parsed
+
+
+def publish_rendered(rendered: dict[str, str], dst_dir: Path, *, pattern: str = "*.md") -> list[Path]:
+    if dst_dir.is_symlink():
+        raise ValueError(f"destination directory must not be a symlink: {dst_dir}")
+    if dst_dir.exists() and not dst_dir.is_dir():
+        raise ValueError(f"destination is not a directory: {dst_dir}")
+    dst_dir.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=f".{dst_dir.name}.staging-", dir=dst_dir.parent))
+    backup = Path(tempfile.mkdtemp(prefix=f".{dst_dir.name}.backup-", dir=dst_dir.parent))
+    try:
+        for filename, output in rendered.items():
+            with (staging / filename).open("w", encoding="utf-8", newline="\n") as handle:
+                handle.write(output)
+        existing = sorted(dst_dir.glob(pattern))
+        for path in existing:
+            if path.is_dir() and not path.is_symlink():
+                raise IsADirectoryError(f"generated target is a directory: {path}")
+            if path.is_symlink():
+                (backup / path.name).symlink_to(os.readlink(path))
+            else:
+                shutil.copy2(path, backup / path.name)
+        try:
+            for filename in rendered:
+                os.replace(staging / filename, dst_dir / filename)
+            for stale in existing:
+                if stale.name not in rendered:
+                    stale.unlink()
+        except BaseException:
+            restore_names = {path.name for path in backup.iterdir()}
+            for current in list(dst_dir.glob(pattern)):
+                if current.is_dir() and not current.is_symlink():
+                    continue
+                if current.name in restore_names:
+                    continue
+                try:
+                    current.unlink()
+                except OSError:
+                    pass
+            for original in backup.iterdir():
+                target = dst_dir / original.name
+                try:
+                    if original.is_symlink():
+                        if target.is_symlink() or target.exists():
+                            target.unlink()
+                        target.symlink_to(os.readlink(original))
+                    else:
+                        shutil.copy2(original, target)
+                except OSError:
+                    pass
+            raise
+        return [dst_dir / filename for filename in rendered]
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+        shutil.rmtree(backup, ignore_errors=True)
 
 
 def ordered_tools(values: set[str]) -> list[str]:

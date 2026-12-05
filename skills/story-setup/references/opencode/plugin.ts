@@ -3,12 +3,10 @@ import * as fs from "node:fs"
 import * as path from "node:path"
 import { execSync } from "node:child_process"
 import {
-  readSentinel,
-  agentsVersionNotice,
+  sessionStartMessages,
   discoverActiveBook,
   safeRelative,
   resolveTarget,
-  continuityFindings,
   extractProseTargets,
   extractPatchTargets,
   proseBlockReason,
@@ -131,34 +129,16 @@ function proseTargets(tool: string, input: ToolInput): string[] {
 }
 
 function sessionContextOutput(directory: string): string {
-  const root = projectRoot(directory)
-  const messages: string[] = []
-  const sentinel = readSentinel(root)
-  if (sentinel !== null) {
-    const versionNotice = agentsVersionNotice(root, { sentinel, setupCommand: "/story-setup" })
-    if (versionNotice) messages.push(versionNotice)
-    const targetCli = sentinel.target_cli || ""
-    if (!targetCli) {
-      messages.push("[story-setup] .story-deployed 缺少 target_cli；建议重新运行 /story-setup。")
-    } else if (!targetCli.split(",").map((item) => item.trim()).includes("opencode")) {
-      messages.push(
-        "[story-setup] 当前部署标记未包含 opencode；如需 OpenCode 项目适配，请重新运行 /story-setup 并选择 OpenCode。"
-      )
-    }
-  }
-  const bookDir = discoverActiveBook(root)
-  if (bookDir) {
-    const ctxPath = path.join(bookDir, "追踪", "上下文.md")
-    if (fs.existsSync(ctxPath)) {
-      messages.push(
-        `[story context] 当前书目：${safeRelative(root, bookDir)}。继续长篇写作前先读取 ${safeRelative(root, ctxPath)}。`
-      )
-    } else {
-      messages.push(`[story context] 检测到写作项目：${safeRelative(root, bookDir)}。`)
-    }
-  }
-  messages.push(...continuityFindings(root))
-  return messages.join("\n")
+  return sessionStartMessages(projectRoot(directory), {
+    host: "opencode",
+    setupCommand: "/story-setup",
+    missingTargetMsg: "[story-setup] .story-deployed 缺少 target_cli；建议重新运行 /story-setup。",
+    wrongTargetMsg:
+      "[story-setup] 当前部署标记未包含 opencode；如需 OpenCode 项目适配，请重新运行 /story-setup 并选择 OpenCode。",
+    bookContextMsg: (bookRel: string, ctxRel: string) =>
+      `[story context] 当前书目：${bookRel}。继续长篇写作前先读取 ${ctxRel}。`,
+    bookProjectMsg: (bookRel: string) => `[story context] 检测到写作项目：${bookRel}。`,
+  }).join("\n")
 }
 
 function preCompactOutput(directory: string): string {
