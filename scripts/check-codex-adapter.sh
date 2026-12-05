@@ -250,6 +250,14 @@ PY
 
 echo "  OK Codex custom-agent TOML (schema + generator determinism)"
 
+# Regression guard: invoking via symlinked skill path (.agents/skills -> ../skills)
+# must still run main() and produce byte-identical TOML outputs.
+node "$REPO_ROOT/.agents/skills/story-setup/scripts/generate-codex-agents.mjs" \
+  --dest "$TMP_DIR/sym-agents" >/dev/null
+diff -qr "$TMP_DIR/agents" "$TMP_DIR/sym-agents" >/dev/null \
+  || fail "Codex generator no-oped or drifted when invoked through symlink path"
+echo "  OK Codex generator works when invoked via symlink path"
+
 # The registration owns only root lookup + event routing. Runtime probing and
 # hook dispatch live in one launcher per platform instead of being copied into six JSON commands.
 assert_grep 'command -v node' "$CODEX_DIR/hooks/run-story-hook.sh" "POSIX launcher must probe Node.js"

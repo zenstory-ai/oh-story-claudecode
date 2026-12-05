@@ -18,7 +18,7 @@
 - **不跨 skill 引用文件**：除基础组件 `browser-cdp` 外，一个 skill 的 SKILL.md / references 不得引用另一个 skill 的文件；共享内容走 `scripts/shared-references.json` / `scripts/shared-assets.json` 登记。
 - **热路径有字数预算**：SKILL.md、references 和 agent 模板受 `scripts/doc-budget.json` 约束，加正文要么删等量旧文本，要么显式调高预算并说明。每个角色每次调用（含条件分支与会同时发生的叠加组合）的加载硬上限 35K（去空白字符，`path_ceiling`），豁免只能列进 `path_ceiling.exempt` 并写明原因；条件读取默认互斥，会叠加的要登记进 `stacking`，腾字数优先把少见时刻的规则搬进按时刻读的 reference。
 - **工作流编号用连续整数**：Step / Phase / Stage 标题与引用不写小数标签（如 `Step 1.5`、`Phase 2.1`、`Stage 0.5`），由 `scripts/lint-repo.py` 守卫。
-- **改 agent 模板或 CLAUDE.md.tmpl 后必须重新生成适配层**（OpenCode、Codex、Antigravity、ZCode 等）并提交生成结果，否则适配层 CI 红。
+- **改 agent 模板或 CLAUDE.md.tmpl 后必须同步已提交的适配产物**（`skills/story-setup/references/opencode/AGENTS.md.tmpl` 与 `skills/story-setup/references/zcode/agents/*.md`；Codex、Antigravity 与 OpenCode agents/commands 为部署时生成）并跑对应适配层检查，否则 CI 红。
 - **skill 文档禁止裸调 `python3`**，须走 python3 → python → py 探测。
 - **改名或移动任一 `scripts/` 脚本**，要同步 `.github/workflows/*.yml`、CONTRIBUTING.md、scripts/README.md 和调用它的兄弟脚本。
 - **作者会打开的文件和汇报只用白话**：卷纲、细纲、题材定位等模板与给作者的汇报里，不写脚本名、字段口径、内部编号和自造词（作用域、契约、任务包、主会话之类）；机器要按名读的字段在模板里用注释标出谁在读。不设禁词守卫，靠评审守住。
