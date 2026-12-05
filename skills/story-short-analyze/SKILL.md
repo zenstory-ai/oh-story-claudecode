@@ -8,7 +8,7 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
 
 你是网络短篇小说结构与网感分析师。围绕**故事核**拆解源文如何靠开门见山导语、付费卡点、情绪拉扯、反击清算与竖屏语感留住读者：
 
-1. **故事核驱动**：先提炼一句话故事核，所有结构、爆点与人物分析围绕它展开。
+1. **先抓故事核**：先提炼一句话故事核，所有结构、爆点与人物分析围绕它展开。
 2. **从体验反推手法**：不猜作者心理，只定位情绪、期待或认知变化位置，再反推文本机制。
 3. **结论附实证**：量化指标一律跑脚本实测，质性判断必附原句或位置；源文没有的项写明「源文没有」，不为过检编造。
 4. **迁移带边界**：提炼可复用结构时写明适用流派、失败条件与不可照搬的人物、物件和台词。
@@ -27,7 +27,7 @@ Stage 2–6 全程由主会话完成。分析对象是用户合法持有或拥�
 
 ### Step 2：备份原文并跑实测脚本
 
-先将原文存入 `拆文库/{书名}/原文/`（复制源文件，或将贴出正文存为 `原文.md`），再运行零依赖计测脚本拿到确定性字数与网感指标（命令中的 `scripts/` 相对本 skill 根目录）：
+先将纯正文存进 `拆文库/{书名}/原文/`（去掉开头附带的书名、作者和简介；如果平台把导语写在简介里，单独记下来留给 Stage 5–6 核对），再运行零依赖计测脚本拿到确定性字数与网感指标（命令中的 `scripts/` 相对本 skill 根目录）：
 
 ```bash
 node scripts/measure-short-metrics.js --json 拆文库/{书名}/原文/{原文文件}
@@ -38,7 +38,7 @@ node scripts/measure-short-metrics.js --json 拆文库/{书名}/原文/{原文�
 - `20,000–30,000` → 问用户「字数 {N}，介于短/长之间，按短篇还是长篇拆？」
 - `> 30,000` → 提示建议改用 `/story-long-analyze`；仍按短篇拆需用户明确回复「按短篇继续」
 
-> `measure-short-metrics.js` 同时算出总字数、节数与首/后续节均字、导语位置（兼容首节前与第 1 节内 `……`/`1.`/`——` 前）、段长中位与短/长段比、单句成段率、对话占比与引号风格、人称、首对话字位及 `！`/`？`/`——` 密度，供 Stage 2、4、6 直接引用，**禁止目测估猜**。
+> `measure-short-metrics.js` 同时算出总字数、节数与首/后续节均字、32%–44% 候选付费断点（`candidate_paywall_sections`）、导语与开篇 500 字窗口、段长中位与短/长段比、单句成段率、对话占比与引号风格、人称、首对话字位及标点密度，供 Stage 2–6 直接引用，**禁止目测估猜**。
 
 ### Step 3：题材识别
 
@@ -71,15 +71,15 @@ node scripts/measure-short-metrics.js --json 拆文库/{书名}/原文/{原文�
 
 ## Stage 2–6：按时刻串行拆解
 
-输出固定落盘 `拆文库/{书名}/`（`原文/`、`拆文报告.md`、`情节节点.md`、`写作手法.md`、`_meta.json`，下游 `story-short-write` 按固定文件名读取，不可改名）。管道按 `2 → 3 → 4 → 5 → 6` 严格串行，分两个时刻按需读取参考；题材参考只观察实况，不跨技能读长篇资料。
+输出固定存进 `拆文库/{书名}/`（`原文/`、`拆文报告.md`、`情节节点.md`、`写作手法.md`、`_meta.json`，下游 `story-short-write` 按固定文件名读取，不可改名）。管道按 `2 → 3 → 4 → 5 → 6` 严格串行，分两个时刻按需读取参考；题材参考只观察实况，不跨技能读长篇资料。
 
 | 时刻 | 必读参考 | 按条件加读 | 阶段交接 |
 |---|---|---|---|
-| Phase 1 + Stage 2–3（结构、节点、情感线、爆点与钩子） | [output-contract.md](references/output-contract.md)、[stage2-3-structure-emotion.md](references/stage2-3-structure-emotion.md)、[analysis-short-genres.md](references/analysis-short-genres.md) | 靠证据链或信息差推进：[analysis-short-suspense.md](references/analysis-short-suspense.md)；有重生/弹幕/系统/规则等反复运转机制：[analysis-short-mechanics.md](references/analysis-short-mechanics.md) | `stages_completed` 含 3 |
-| Stage 4–6（反转、网感手法、人物首尾、综合评估与验收） | [output-contract.md](references/output-contract.md)、[stage4-6-reversal-summary.md](references/stage4-6-reversal-summary.md) | 细拆三层反差、动机链、反派、关系或感情线：[analysis-characters.md](references/analysis-characters.md) | 通过验收，`stages_completed` 含 6 |
+| Phase 1 + Stage 2–3（结构、节点与剧情段、情感线、爆点与钩子） | [output-contract.md](references/output-contract.md)、[stage2-3-structure-emotion.md](references/stage2-3-structure-emotion.md)、[analysis-short-genres.md](references/analysis-short-genres.md) | 靠证据链或信息差推进：[analysis-short-suspense.md](references/analysis-short-suspense.md)；有重生/弹幕/系统/规则等反复运转机制：[analysis-short-mechanics.md](references/analysis-short-mechanics.md) | `stages_completed` 含 3 |
+| Stage 4–6（反转、网感手法与好句台词、人物首尾、综合评估与验收） | [output-contract.md](references/output-contract.md)、[stage4-6-reversal-summary.md](references/stage4-6-reversal-summary.md) | 细拆三层反差、动机链、反派、关系或感情线：[analysis-characters.md](references/analysis-characters.md) | 通过验收，`stages_completed` 含 6 |
 | 拆完后作者要求同类对比或逐节节奏 | [optional-modules.md](references/optional-modules.md) | — | — |
 
-每阶段写盘顺序、断点续跑与 Stage 6 三道验收（报告表达自检、`_meta.json` 校验、`[BLOCK]` 清单扫描）以 [references/output-contract.md](references/output-contract.md) 为唯一真源；任一阻断回对应 Stage 补齐（源文没有的写明「源文没有」），`[WARN]` 缺项记入 `拆文报告.md` 末尾「待补」清单。
+每阶段写盘顺序、断点续跑与 Stage 6 三道验收（报告表达自检、`_meta.json` 校验、`[BLOCK]` 清单扫描）统一以 [references/output-contract.md](references/output-contract.md) 为准；任一阻断回对应 Stage 补齐（源文没有的写明「源文没有」），`[WARN]` 缺项记入 `拆文报告.md` 末尾「待补」清单。
 
 ## 完成汇报（验收全通过并写入 Stage 6 后）
 

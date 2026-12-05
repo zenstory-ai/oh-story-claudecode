@@ -393,6 +393,13 @@ function countSections(text, projectDir = null) {
   const paraLengths = bodyLines.map(({ line }) => visibleChars(line)).filter((len) => len > 0)
   const bodyChars = paraLengths.reduce((sum, len) => sum + len, 0)
   const medianParaChars = computeMedian(paraLengths)
+  const avgParaChars = paraLengths.length > 0 ? Number((bodyChars / paraLengths.length).toFixed(1)) : 0
+  const short30Ratio = paraLengths.length > 0
+    ? Number((paraLengths.filter((len) => len <= 30).length / paraLengths.length).toFixed(4))
+    : 0
+  const paragraphRhythmHint = paraLengths.length >= 20 && short30Ratio > 0.83
+    ? `≤30字短段占比 ${(short30Ratio * 100).toFixed(1)}% 偏碎，铺场景、算明细或对质细节别把连贯动作硬掰碎，可适当保留 40–65 字完整细节段。`
+    : null
   const dialogue = analyzeDialogue(bodyLines)
 
   const paywallInfo = projectDir ? detectPaywallSection(projectDir) : { section: null, source: null }
@@ -420,6 +427,9 @@ function countSections(text, projectDir = null) {
     lead_placement: lead.placement,
     pre_marker_lead_chars: preMarkerLeadChars,
     median_para_chars: medianParaChars,
+    avg_para_chars: avgParaChars,
+    short_30_ratio: short30Ratio,
+    paragraph_rhythm_hint: paragraphRhythmHint,
     long_dialogue_45_ratio: dialogue.longDialogue45Ratio,
     paywall_preview_ratio: paywallPreviewRatio,
     section_count: sections.length,
@@ -594,10 +604,11 @@ function verify(projectDir, contract, options = {}) {
   let paraRhythmEvidence = '正文无内容段落'
   if (paraLengths.length > 0) {
     const median = computeMedian(paraLengths)
+    const short30Ratio = paraLengths.filter((len) => len <= 30).length / paraLengths.length
     const over80Count = paraLengths.filter((len) => len > 80).length
     const over80Ratio = over80Count / paraLengths.length
     paraRhythmOk = median <= 30 && over80Ratio <= 0.03
-    paraRhythmEvidence = `共 ${paraLengths.length} 段，段长中位 ${median} 字，>80 字段落 ${over80Count} 段（${(over80Ratio * 100).toFixed(1)}%）`
+    paraRhythmEvidence = `共 ${paraLengths.length} 段，段长中位 ${median} 字，≤30字短段 ${(short30Ratio * 100).toFixed(1)}%，>80 字段落 ${over80Count} 段（${(over80Ratio * 100).toFixed(1)}%）`
   }
   checks.push(makeCheck(
     'delivery.short-para-rhythm',

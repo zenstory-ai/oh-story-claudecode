@@ -8,7 +8,7 @@
  * to silently extract empty recall or drop relationship edges.
  *
  * Usage:
- *   node scripts/validate_long_output.js [--json] [--stage stage3|stage4|stage5|stage6] <analysis-dir>
+ *   node scripts/validate_long_output.js [--json] [--stage stage1|stage3|stage4|stage5|stage6] <analysis-dir>
  *
  * Exit: 0 = pass, 1 = contract errors found, 2 = invalid arguments.
  */
@@ -18,7 +18,7 @@ const path = require("path");
 const { decodeUtf8Strict } = require("./build_chapter_index.js");
 
 const USAGE =
-  "用法: node scripts/validate_long_output.js [--json] [--stage stage3|stage4|stage5|stage6] <拆文目录>\n";
+  "用法: node scripts/validate_long_output.js [--json] [--stage stage1|stage3|stage4|stage5|stage6] <拆文目录>\n";
 
 const EXCLUDED_PLOT_FILES = new Set(["README.md", "故事线.md", "节奏.md", "情绪模块.md", "散落情节.md"]);
 
@@ -120,9 +120,9 @@ function parseMarkdownTables(text) {
       const parseRow = (rowLine) =>
         rowLine
           .trim()
-          .replace(/^\|+|\|+$/g, "")
-          .split("|")
-          .map((c) => c.trim());
+          .replace(/^\|+|(?<!\\)\|+$/g, "")
+          .split(/(?<!\\)\|/)
+          .map((c) => c.trim().replace(/\\\|/g, "|"));
       const header = parseRow(line);
       const rows = [];
       i += 2;
@@ -182,12 +182,59 @@ function extractStyleSlices(text) {
   return slices;
 }
 
-function validateStage3(root, errors, warnings, checked) {
+function validateStage1(root, errors, warnings, checked, requirePresent = false) {
+  const ch1Path = path.join(root, "章节", "第1章_深度拆解.md");
+  const ch1Text = readUtf8(ch1Path);
+  if (ch1Text === null) {
+    if (requirePresent) {
+      errors.push("Stage 1 缺少主产物：章节/第1章_深度拆解.md");
+    }
+  } else {
+    checked.push("章节/第1章_深度拆解.md");
+    const goldenLabels = ["开篇钩子", "爽点分析", "章尾钩子", "可借鉴要素"];
+    let hits = 0;
+    for (const label of goldenLabels) {
+      const m = new RegExp(`\\*{2}${label}\\*{2}[^：:\\n]*[：:]\\s*([^\\n]+)`).exec(ch1Text);
+      if (m && !isPlaceholder(m[1])) hits += 1;
+    }
+    if (hits < 2) {
+      errors.push("章节/第1章_深度拆解.md 缺少可被下游提取的加粗核心字段（**开篇钩子**/**爽点分析**/**章尾钩子**/**可借鉴要素** 至少需 2 项）");
+    }
+    const coreHookMatch = /\*{2}(?:开篇情绪走法|开篇核心梗情绪模型)\*{2}[：:]\s*([^\n]+)/.exec(ch1Text);
+    if (coreHookMatch && isPlaceholder(coreHookMatch[1])) {
+      errors.push("章节/第1章_深度拆解.md 「**开篇情绪走法**」仍为模板占位符");
+    }
+  }
+  const previewPath = path.join(root, "快速预览.md");
+  const previewText = readUtf8(previewPath);
+  if (previewText === null) {
+    if (requirePresent) {
+      errors.push("Stage 1 缺少主产物：快速预览.md");
+    }
+  } else {
+    checked.push("快速预览.md");
+    for (const sec of ["基本信息", "黄金三章评分"]) {
+      if (!new RegExp(`^#{2,3}\\s+${sec}(?:\\s|$|（|\\()`, "m").test(previewText)) {
+        errors.push(`快速预览.md 缺少必需小节：${sec}`);
+      }
+    }
+    if (STUB_PLACEHOLDER_RE.test(previewText)) {
+      errors.push("快速预览.md 仍残留未填写的模板占位符");
+    }
+  }
+}
+
+function validateStage3(root, errors, warnings, checked, requirePresent = false) {
   const plotDir = path.join(root, "剧情");
 
   // 1) 剧情/情绪模块.md
   const emPath = path.join(plotDir, "情绪模块.md");
   const emText = readUtf8(emPath);
+  if (emText === null) {
+    if (requirePresent) {
+      errors.push("Stage 3 缺少主产物：剧情/情绪模块.md");
+    }
+  }
   if (emText !== null) {
     checked.push("剧情/情绪模块.md");
     const cards = [];
@@ -230,6 +277,11 @@ function validateStage3(root, errors, warnings, checked) {
   // 2) 剧情/节奏.md
   const rhPath = path.join(plotDir, "节奏.md");
   const rhText = readUtf8(rhPath);
+  if (rhText === null) {
+    if (requirePresent) {
+      errors.push("Stage 3 缺少主产物：剧情/节奏.md");
+    }
+  }
   if (rhText !== null) {
     checked.push("剧情/节奏.md");
     let rhCount = 0;
@@ -272,6 +324,21 @@ function validateStage3(root, errors, warnings, checked) {
         }
       }
     }
+    if (/^#{2,3}\s+关键信息推进表(?:\s|$|（|\()/m.test(rhText)) {
+      const infoSec = extractMarkdownSection(rhText, /^关键信息推进表(?:\s|$|（|\()/);
+      const infoTables = parseMarkdownTables(infoSec);
+      if (infoTables.length && infoTables[0].header.length < 7) {
+        warnings.push("剧情/节奏.md 「## 关键信息推进表」不足 7 列（建议包含「读者与角色信息差」列，避免与下游按列位解析错位）");
+      }
+    }
+    if (/^#{2,3}\s+伏笔跨章表(?:\s|$|（|\()/m.test(rhText)) {
+      const fsSec = extractMarkdownSection(rhText, /^伏笔跨章表(?:\s|$|（|\()/);
+      const fsTables = parseMarkdownTables(fsSec).filter((t) => t.header.length >= 5);
+      const fsRows = fsTables.flatMap((t) => t.rows).filter((r) => r.length >= 5 && !isPlaceholder(r[0]) && !isPlaceholder(r[1]));
+      if (!fsTables.length || !fsRows.length) {
+        errors.push("剧情/节奏.md 存在「## 伏笔跨章表」但缺少有效 ≥5 列非占位数据行");
+      }
+    }
   }
 
   // 3) 剧情/故事线.md
@@ -285,7 +352,15 @@ function validateStage3(root, errors, warnings, checked) {
     if (dataRows.length < 2) {
       errors.push("剧情/故事线.md 缺少有效故事框架表格（至少 2 行非占位字段），写核心设定时将读不到主线框架与核心卖点");
     } else if (!/核心卖点|换新点|核心梗母本|微创新/.test(slText)) {
-      warnings.push("剧情/故事线.md 未写明「核心卖点与换新点」（建议补齐沿用经典与换新切口）");
+      warnings.push("剧情/故事线.md 未写明「核心卖点与换新点」（建议补齐沿用经典与换新点）");
+    }
+    if (/^#{2,3}\s+(?:各阶段怎么推进|阶段节奏骨架)(?:\s|$|（|\()/m.test(slText)) {
+      const stSec = extractMarkdownSection(slText, /^(?:各阶段怎么推进|阶段节奏骨架)(?:\s|$|（|\()/);
+      const stTables = parseMarkdownTables(stSec).filter((t) => t.header.length >= 4);
+      const stRows = stTables.flatMap((t) => t.rows).filter((r) => r.length >= 4 && !isPlaceholder(r[0]) && !isPlaceholder(r[2]));
+      if (!stTables.length || !stRows.length) {
+        errors.push("剧情/故事线.md 存在「## 各阶段怎么推进」但缺少有效 ≥4 列非占位阶段行");
+      }
     }
   }
 
@@ -361,9 +436,12 @@ function validateStage3(root, errors, warnings, checked) {
   }
 }
 
-function validateStage4(root, errors, warnings, checked) {
+function validateStage4(root, errors, warnings, checked, requirePresent = false) {
   const relPath = path.join(root, "角色", "角色关系.md");
   const relText = readUtf8(relPath);
+  if (relText === null && requirePresent) {
+    errors.push("Stage 4 缺少主产物：角色/角色关系.md");
+  }
   if (relText !== null) {
     checked.push("角色/角色关系.md");
     const isRelationTable = (t) => {
@@ -434,15 +512,32 @@ function validateStage4(root, errors, warnings, checked) {
         errors.push(`角色/角色关系.md 有 ${badPairRows} 行「主体 → 客体」缺少箭头或单侧为空（需如 A → B），将被关系图脚本静默丢弃`);
       }
       if (!hasFaction || !hasKnowledge) {
-        warnings.push("角色/角色关系.md 未包含 L4 推荐列「关系阵营」「知情状态」");
+        warnings.push("角色/角色关系.md 未包含推荐列「关系阵营」「知情状态」");
+      }
+    }
+  }
+  const cheatPath = path.join(root, "设定", "世界观", "金手指.md");
+  const cheatText = readUtf8(cheatPath);
+  if (cheatText !== null && !/无明显金手指/.test(cheatText)) {
+    checked.push("设定/世界观/金手指.md");
+    const kvTables = parseMarkdownTables(cheatText).filter(
+      (t) => t.header.length >= 2 && /项目|字段/.test(t.header[0])
+    );
+    if (kvTables.length) {
+      const validRows = kvTables.flatMap((t) => t.rows).filter((r) => r.length >= 2 && !isPlaceholder(r[1]));
+      if (validRows.length < 2) {
+        errors.push("设定/世界观/金手指.md 存在键值表但有效非占位行不足 2 行");
       }
     }
   }
 }
 
-function validateStage5(root, errors, warnings, checked) {
+function validateStage5(root, errors, warnings, checked, requirePresent = false) {
   const reportPath = path.join(root, "拆文报告.md");
   const reportText = readUtf8(reportPath);
+  if (reportText === null && requirePresent) {
+    errors.push("Stage 5 缺少主产物：拆文报告.md");
+  }
   if (reportText !== null) {
     checked.push("拆文报告.md");
     const missing = REPORT_REQUIRED_SECTIONS.filter(
@@ -457,9 +552,12 @@ function validateStage5(root, errors, warnings, checked) {
   }
 }
 
-function validateStage6(root, errors, warnings, checked) {
+function validateStage6(root, errors, warnings, checked, requirePresent = false) {
   const stylePath = path.join(root, "文风.md");
   const styleText = readUtf8(stylePath);
+  if (styleText === null && requirePresent) {
+    errors.push("Stage 6 缺少主产物：文风.md");
+  }
   if (styleText !== null) {
     checked.push("文风.md");
     if (!/文风可用\s*[：:]\s*是/.test(styleText)) {
@@ -477,15 +575,31 @@ function validateStage6(root, errors, warnings, checked) {
     }
     const slices = extractStyleSlices(styleText);
     if (slices.length < 3) {
-      errors.push(`文风.md 可被下游提取的原文锚点切片不足 3 段（检出 ${slices.length} 段，须含 \`### 片段 A — 基调：...｜场景：...\`）`);
+      errors.push(`文风.md 可被下游提取的原文例段不足 3 段（检出 ${slices.length} 段，须含 \`### 片段 A — 基调：...｜场景：...\`）`);
     } else {
       const weak = slices.filter((s) => s.chars < 80);
       if (weak.length) {
-        errors.push(`文风.md 有 ${weak.length} 段原文切片正文不足 80 字或仍为占位符（${weak.map((w) => w.title).join("、")}），下游将收到空切片`);
+        errors.push(`文风.md 有 ${weak.length} 段原文例段正文不足 80 字或仍为占位符（${weak.map((w) => w.title).join("、")}），下游将收到空段落`);
       }
       const untagged = slices.filter((s) => !/基调|场景/.test(s.title));
       if (untagged.length === slices.length) {
-        warnings.push("文风.md 原文切片标题建议标明「基调：…｜场景：…」以支持写前按场景精准匹配");
+        warnings.push("文风.md 原文例段标题建议标明「基调：…｜场景：…」以支持写前按场景精准匹配");
+      }
+    }
+    if (/^#{2,3}\s+(?:好句与出彩台词|金句与读者共鸣语料)(?:\s|$|（|\()/m.test(styleText)) {
+      const qSec = extractMarkdownSection(styleText, /^(?:好句与出彩台词|金句与读者共鸣语料)(?:\s|$|（|\()/);
+      const qTables = parseMarkdownTables(qSec).filter((t) => t.header.length >= 4);
+      const qRows = qTables
+        .flatMap((t) => t.rows)
+        .filter(
+          (r) =>
+            r.length >= 4 &&
+            r.slice(0, 3).every((c) => !isScenePlaceholderCell(c)) &&
+            !isPlaceholder(r[3]) &&
+            !SCENE_PLACEHOLDER_RE.test(String(r[3] || "").trim())
+        );
+      if (!qTables.length || !qRows.length) {
+        errors.push("文风.md 存在「## 好句与出彩台词」但缺少有效 ≥4 列非占位数据行");
       }
     }
     if (/\{(?:200–300\s*字连续原文|段长中位数|对白推拉方式)\}/.test(styleText) || STUB_PLACEHOLDER_RE.test(styleText)) {
@@ -503,10 +617,12 @@ function validateLongOutput(dirPath, options = {}) {
     return { ok: false, root, errors: [`目录不存在：${root}`], warnings, checked };
   }
   const stage = options && options.stage ? String(options.stage).toLowerCase() : null;
-  if (!stage || stage === "stage3") validateStage3(root, errors, warnings, checked);
-  if (!stage || stage === "stage4") validateStage4(root, errors, warnings, checked);
-  if (!stage || stage === "stage5") validateStage5(root, errors, warnings, checked);
-  if (!stage || stage === "stage6") validateStage6(root, errors, warnings, checked);
+  const requirePresent = Boolean(options && options.requirePresent);
+  if (stage === "stage1") validateStage1(root, errors, warnings, checked, requirePresent);
+  if (!stage || stage === "stage3") validateStage3(root, errors, warnings, checked, requirePresent);
+  if (!stage || stage === "stage4") validateStage4(root, errors, warnings, checked, requirePresent);
+  if (!stage || stage === "stage5") validateStage5(root, errors, warnings, checked, requirePresent);
+  if (!stage || stage === "stage6") validateStage6(root, errors, warnings, checked, requirePresent);
   return { ok: errors.length === 0, root, errors, warnings, checked };
 }
 
@@ -528,7 +644,7 @@ function main(argv) {
       }
       i += 1;
       stage = argv[i];
-      if (!["stage3", "stage4", "stage5", "stage6"].includes(stage)) {
+      if (!["stage1", "stage3", "stage4", "stage5", "stage6"].includes(stage)) {
         process.stderr.write(`非法 --stage 值: ${stage}\n${USAGE}`);
         return 2;
       }
@@ -543,7 +659,7 @@ function main(argv) {
     process.stderr.write(`需要且仅需要 1 个拆文目录路径。\n${USAGE}`);
     return 2;
   }
-  const result = validateLongOutput(positional[0], { stage });
+  const result = validateLongOutput(positional[0], { stage, requirePresent: Boolean(stage) });
   if (wantJson) {
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   } else if (result.ok) {

@@ -16,12 +16,12 @@
 const fs = require('fs')
 const path = require('path')
 
-const CHAPTER_HEADING_RE = /^###\s*第[一二三四五六七八九十百千万两〇零0-9]+[章节回](?:[\s\u3000].{0,40})?$/
-const NUMERIC_HEADING_RE = /^###\s*\d+\.?$/
+const CHAPTER_HEADING_RE = /^#{2,3}\s*第[一二三四五六七八九十百千万两〇零0-9]+[章节回](?:[\s\u3000：:、，].{0,40})?$/
+const NUMERIC_HEADING_RE = /^#{2,3}\s*\d+\.?$/
 const MD_SUBHEADING_RE = /^###\s*[^\s#].{0,40}$/
 const PLAIN_CHAPTER_RE = /^第[一二三四五六七八九十百千万两〇零0-9]+[章节回](?:[\s\u3000：:、，].{0,30})?$/
 const CN_NUMERIC_RE = /^([一二三四五六七八九十百]+)[、.．](?:\s*.{0,30})?$/
-const DOT_NUMERIC_RE = /^(\d{1,2})[.、]$/
+const DOT_NUMERIC_RE = /^(\d{1,2})[.、．]$/
 const BARE_NUMERIC_RE = /^(\d{1,2})$/
 const SPECIAL_SECTION_RE = /^(?:#{1,4}\s*)?(?:番外|楔子|序章|引子|尾声|后记)(?:[\s\u3000：:、·—-][^。！？]{0,24})?$/
 const LEAD_SEP_RE = /^(?:(?:…\s*){2,}|(?:\.\s*){3,}|(?:·\s*){3,}|[—\-]{2,}|0?1\.?)$/
@@ -164,9 +164,34 @@ function detectSections(cleanLines) {
 
   let primary = []
   let outerMarkers = []
+  let echoMarkers = []
   let style = 'none'
   let dualNumbering = { detected: false, outer_count: 0, inner_count: 0 }
   let duplicateLeadMarker = null
+
+  const hasProseBetween = (lineA, lineB) => {
+    for (let i = lineA; i < lineB - 1; i++) {
+      const t = cleanLines[i].trim()
+      if (t && !isStructuralLine(t) && !DIVIDER_LINE_RE.test(t)) return true
+    }
+    return false
+  }
+
+  const findEchoMarkers = (primaryList, secondaryList) => {
+    if (!primaryList.length || !secondaryList.length) return []
+    const echoes = []
+    for (const sec of secondaryList) {
+      let prev = null
+      for (const p of primaryList) {
+        if (p.line < sec.line) prev = p
+        else break
+      }
+      if (prev && !hasProseBetween(prev.line, sec.line)) {
+        echoes.push(sec)
+      }
+    }
+    return echoes
+  }
 
   // Handle repeated leading `1` separating an embedded lead from Section 1 (common on Dianzhong/Qimao)
   let cleanInnerNumeric = innerNumeric
@@ -185,7 +210,11 @@ function detectSections(cleanLines) {
   if (groups['chapter-heading'].length >= 2) {
     primary = groups['chapter-heading']
     style = 'chapter-heading'
-    if (cleanInnerNumeric.length >= 2) {
+    const plainEchoes = findEchoMarkers(primary, groups['plain-chapter'])
+    if (plainEchoes.length > 0) echoMarkers.push(...plainEchoes)
+    const numEchoes = findEchoMarkers(primary, cleanInnerNumeric)
+    if (numEchoes.length > 0) echoMarkers.push(...numEchoes)
+    if (cleanInnerNumeric.length >= 2 && numEchoes.length < cleanInnerNumeric.length) {
       dualNumbering = {
         detected: true,
         outer_count: primary.length,
@@ -195,6 +224,15 @@ function detectSections(cleanLines) {
   } else if (groups['numeric-heading'].length >= 2) {
     primary = groups['numeric-heading']
     style = 'numeric-heading'
+    const numEchoes = findEchoMarkers(primary, cleanInnerNumeric)
+    if (numEchoes.length > 0) echoMarkers.push(...numEchoes)
+    if (cleanInnerNumeric.length >= 2 && numEchoes.length < cleanInnerNumeric.length) {
+      dualNumbering = {
+        detected: true,
+        outer_count: primary.length,
+        inner_count: cleanInnerNumeric.length,
+      }
+    }
   } else if (groups['md-subheading'].length >= 2) {
     primary = groups['md-subheading']
     style = 'md-subheading'
@@ -283,6 +321,7 @@ function detectSections(cleanLines) {
   return {
     markers: primary,
     outerMarkers,
+    echoMarkers,
     duplicateLeadMarker,
     style,
     dualNumbering,
@@ -311,7 +350,6 @@ function detectLead(cleanLines, markers, outerMarkers = [], duplicateLeadMarker 
       if (outerLineSet.has(i)) continue
       const s = cleanLines[i].trim()
       if (!s) continue
-      if (isStructuralLine(s)) continue
       if (seenProse && LEAD_SEP_RE.test(s)) {
         if (chars > 0 && chars <= 750) {
           return {
@@ -323,6 +361,7 @@ function detectLead(cleanLines, markers, outerMarkers = [], duplicateLeadMarker 
         }
         return null
       }
+      if (isStructuralLine(s)) continue
       if (DIVIDER_LINE_RE.test(s)) continue
       seenProse = true
       const inlineEnd = s.match(INLINE_LEAD_END_RE)
@@ -410,6 +449,7 @@ function measureShortMetrics(rawText, filePath = null, options = {}) {
   const {
     markers,
     outerMarkers,
+    echoMarkers,
     duplicateLeadMarker,
     style,
     dualNumbering,
@@ -421,6 +461,7 @@ function measureShortMetrics(rawText, filePath = null, options = {}) {
 
   const markerLineIndices = new Set(markers.map((m) => m.line - 1))
   for (const m of outerMarkers) markerLineIndices.add(m.line - 1)
+  for (const m of echoMarkers) markerLineIndices.add(m.line - 1)
   if (duplicateLeadMarker) markerLineIndices.add(duplicateLeadMarker.line - 1)
   // If dual numbering exists (e.g. Heiyan ###第1章 + inner 1. 2.), also exclude inner numeric marker lines from prose stats
   if (dualNumbering.detected) {
@@ -633,6 +674,32 @@ function measureShortMetrics(rawText, filePath = null, options = {}) {
         ? sections[detectedPaywallAfterSection - 1].cumulative_ratio
         : null
   const quotedRatio = bodyChars > 0 ? Number((quotedChars / bodyChars).toFixed(4)) : 0
+  const candidatePaywallSections = sections.length >= 4
+    ? sections
+        .slice(0, -1)
+        .filter((s) => s.cumulative_ratio >= 0.3 && s.cumulative_ratio <= 0.46)
+        .map((s) => ({
+          section: s.index,
+          marker: s.marker,
+          cumulative_chars: s.cumulative_chars,
+          cumulative_ratio: s.cumulative_ratio,
+        }))
+        .sort((a, b) => Math.abs(a.cumulative_ratio - 0.38) - Math.abs(b.cumulative_ratio - 0.38))
+    : []
+
+  let openingChars = 0
+  let openingParas = 0
+  for (const len of paraLengths) {
+    openingParas++
+    openingChars += len
+    if (openingChars >= 500) break
+  }
+  const openingWindow = {
+    chars_checked: openingChars,
+    para_count: openingParas,
+    first_para_chars: paraLengths.length > 0 ? paraLengths[0] : 0,
+    has_dialogue_in_500: firstDialogueChar !== null && firstDialogueChar <= 500,
+  }
 
   return {
     schema_version: 1,
@@ -653,6 +720,8 @@ function measureShortMetrics(rawText, filePath = null, options = {}) {
           detected_paywall_ratio: detectedPaywallRatio,
         }
       : {}),
+    candidate_paywall_sections: candidatePaywallSections,
+    opening_window: openingWindow,
     lead: {
       placement: lead.placement,
       chars: lead.chars,
@@ -729,11 +798,16 @@ function formatMarkdownTable(m) {
       ? `首节开头内嵌导语 ${m.lead.chars} 字（分隔符：${m.lead.separator}）`
       : '未检出独立导语分隔符')
   const firstDial = m.dialogue.first_dialogue_char !== null ? `第 ${m.dialogue.first_dialogue_char} 字` : '无引号对话'
+  const topCandidate = Array.isArray(m.candidate_paywall_sections) && m.candidate_paywall_sections.length > 0
+    ? m.candidate_paywall_sections[0]
+    : null
   const paywallCell = m.paywall && m.paywall.valid && m.paywall_char_ratio !== null
     ? `第 ${m.paywall.section} 节末（实测累计正文 ${m.paywall.cumulative_chars} 字，占 ${pct(m.paywall_char_ratio)}）`
     : (m.detected_paywall_after_section && m.detected_paywall_ratio !== null
       ? `外层章界在第 ${m.detected_paywall_after_section} 节末（占 ${pct(m.detected_paywall_ratio)}）`
-      : '{付费断点位置}')
+      : (topCandidate
+        ? `{付费断点位置，候选：第 ${topCandidate.section} 节末约 ${pct(topCandidate.cumulative_ratio)}}`
+        : '{付费断点位置}'))
 
   const lines = [
     '#### 量化网感体检表',
