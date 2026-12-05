@@ -1557,7 +1557,7 @@ function digestCommand(args) {
 const CHAPTER_HEADING_RE = /^(?:#{1,6}\s+)?(?:正文(?:卷)?\s+)?(?:第\s*[0-9一二三四五六七八九十百千万零〇两]+\s*[章回节卷部集]|序章|楔子|引子|番外|后记|Chapter\s*\d+|\d+[.．、]\s*)/i;
 const AUTHOR_NOTE_START_RE = /^(?:【\s*(?:作者有话说|作者说|PS|非水文|排雷|求票|求收藏|求书架)|作者有话说\s*[：:]?|作者说\s*[：:]|PS\s*[：:])/i;
 const PS_ONLY_NOTE_RE = /^PS\s*[：:]/i;
-const SPEECH_SPAN_RE = /(“[^”\n]*”|「[^」\n]*」|『[^』\n]*』|"[^"\n]*")|(【[^】\n]*】)/g;
+const SPEECH_SPAN_RE = /(“[^”\n]*”|「[^」\n]*」|『[^』\n]*』|"[^"\n]*")|(【[^】\n]*】|［[^］\]\n]{2,}[］\]]|\[[^\]］\n]{2,}[\]］])/g;
 const POV_HEADER_LINE_RE = /^\s*【[^】]{1,20}(?:视角|番外|后记|尾声)(?:[（(][^）)】]{1,16}[）)])?】\s*$/;
 const ONOMATOPOEIA_EM_DASH_RE = /^[砰咚轰哐啪嘭呼呜嗡吱嘎叮铛滋哗噼啪哗啦咔嚓]+——[！？。]?$/;
 const DIVIDER_LINE_RE = /^[—\-─━_=*~·…\s]{4,}$/;
@@ -1642,13 +1642,24 @@ function extractBodyParagraphs(rawLines, options = {}) {
     }
   }
   let lines = expanded;
-  if (options.stripTitle && lines.length && (CHAPTER_HEADING_RE.test(lines[0]) || (options.title && lines[0].includes(options.title)))) {
-    lines = lines.slice(1);
+  if (options.stripTitle) {
+    let stripped = 0;
+    while (
+      stripped < 2 &&
+      lines.length &&
+      (CHAPTER_HEADING_RE.test(lines[0]) || (options.title && lines[0].includes(options.title)))
+    ) {
+      lines = lines.slice(1);
+      stripped += 1;
+    }
   }
   let authorNoteLines = 0;
   const kept = [];
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
+    if (DIVIDER_LINE_RE.test(line)) {
+      continue;
+    }
     if (AUTHOR_NOTE_START_RE.test(line)) {
       const isNonTailPs = PS_ONLY_NOTE_RE.test(line) && i < Math.max(0, lines.length - 5);
       if (!isNonTailPs && i >= Math.floor(lines.length * 0.7)) {
@@ -1728,14 +1739,27 @@ function computeProseMetrics(paragraphs, authorNoteLines = 0) {
           dialogueSpans += 1;
           dialogueSpanChars += innerLen;
           if (innerLen >= 50) dialogueGe50Spans += 1;
+          dialogueChars += innerLen;
         }
-        dialogueChars += innerLen;
       } else if (m[2] && !isPovHeader) {
-        bracketChars += visibleChars(m[2].slice(1, -1));
+        const innerBracket = m[2].slice(1, -1).trim();
+        const isFullBox = m[2].startsWith("【");
+        const isCjkBracketSpeech = !isFullBox && /[\u4e00-\u9fff].*[\u4e00-\u9fff]/.test(innerBracket);
+        if (isFullBox || isCjkBracketSpeech) {
+          bracketChars += visibleChars(innerBracket);
+        }
       }
     }
 
-    const nonDialogue = compact.replace(SPEECH_SPAN_RE, "");
+    const nonDialogue = compact.replace(SPEECH_SPAN_RE, (full, q, br) => {
+      if (q) return "";
+      if (br) {
+        if (br.startsWith("【")) return "";
+        const innerBracket = br.slice(1, -1).trim();
+        if (/[\u4e00-\u9fff].*[\u4e00-\u9fff]/.test(innerBracket)) return "";
+      }
+      return full;
+    });
     const nonDialogueLen = visibleChars(nonDialogue);
     narrationChars += nonDialogueLen;
     if (paraHasRealDialogue && nonDialogueLen === 0) {
