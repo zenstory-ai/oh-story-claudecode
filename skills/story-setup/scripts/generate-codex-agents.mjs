@@ -8,8 +8,8 @@
 import fs from "node:fs"
 import path from "node:path"
 import process from "node:process"
-import { fileURLToPath, pathToFileURL } from "node:url"
-import { SAFE_NAME_RE, parseCapabilityList, publishFiles } from "./agent-gen-utils.mjs"
+import { fileURLToPath } from "node:url"
+import { SAFE_NAME_RE, isMainModule, parseCapabilityList, publishFiles } from "./agent-gen-utils.mjs"
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
 const DEFAULT_SOURCE = path.resolve(SCRIPT_DIR, "../references/templates/agents")
@@ -187,7 +187,7 @@ export function main(argv = process.argv.slice(2)) {
   return generated
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (isMainModule(import.meta.url)) {
   try {
     main()
   } catch (error) {

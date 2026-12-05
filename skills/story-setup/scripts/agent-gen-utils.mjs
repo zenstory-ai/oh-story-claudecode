@@ -5,6 +5,22 @@
 
 import fs from "node:fs"
 import path from "node:path"
+import { fileURLToPath } from "node:url"
+
+function canonicalFilePath(p) {
+  try {
+    return typeof fs.realpathSync.native === "function"
+      ? fs.realpathSync.native(p)
+      : fs.realpathSync(p)
+  } catch {
+    return path.resolve(p)
+  }
+}
+
+export function isMainModule(metaUrl, argv1 = process.argv[1]) {
+  if (!argv1) return false
+  return canonicalFilePath(fileURLToPath(metaUrl)) === canonicalFilePath(argv1)
+}
 
 export const CAPABILITY_NAME_RE = /^[A-Za-z][A-Za-z0-9_-]*$/
 export const SAFE_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]*$/

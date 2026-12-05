@@ -715,6 +715,15 @@ test('短篇跨题材隔离、第一版旧名兼容与旧 v2.1 拆文库向后�
     assert.ok(rc.stage_plot_units.length >= 1);
     assert.ok(rc.scene_progression && rc.scene_progression.scene.includes('家宴逼签'));
 
+    const rrCrossJson = JSON.parse(runNode(SHORT_RECALL, ['--stage', 'revise', '--project', crossProj, '--json']).stdout);
+    assert.equal(rrCrossJson.same_genre, false);
+    assert.equal(rrCrossJson.voice_targets, null);
+    assert.deepEqual(rrCrossJson.golden_quotes, []);
+    const rrCrossTxt = runNode(SHORT_RECALL, ['--stage', 'revise', '--project', crossProj]);
+    assert.equal(rrCrossTxt.status, 0, rrCrossTxt.stderr);
+    assert.doesNotMatch(rrCrossTxt.stdout, /## 文风参考数据/);
+    assert.match(rrCrossTxt.stdout, /不同题材提醒（只借结构，不借文风）/);
+
     // 第一版旧字段名向后兼容（核心梗情绪模型/换新切口/剧情单元与剧情链/金句与高共鸣语料）
     const { proj: oldProj } = makeShortFixture(path.join(tmp, 'oldnames'), { sameGenre: true, oldNames: true });
     const roPlan = JSON.parse(runNode(SHORT_RECALL, ['--stage', 'plan', '--project', oldProj, '--json']).stdout);

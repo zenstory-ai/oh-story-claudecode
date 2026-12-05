@@ -317,7 +317,7 @@ Antigravity 2.0 与 `agy` CLI 共用 `.agents/` workspace customization，但发
 - 7 个 custom subagents 由 Claude Markdown 真源在部署时生成到 `.agents/agents/agent-name/agent.md`（`agent-name` 替换为实际名称）。工具名必须来自官方清单，调用用 `invoke_subagent` + 同名 `TypeName`；生成器只替换 7 个已知定义并保留其他用户 agent。
 - Always-On Rule 固定为 `.agents/rules/oh-story.md`，文件必须小于 12,000 字符。它负责 skill 路由和 compact 后重新读取 `追踪/上下文.md`；不要假设 Antigravity 有 Claude 的 PreCompact/PostCompact。
 - `.agents/hooks.json` 是顶层 named-group mapping。合并器只替换 `oh-story` group，保留所有用户 groups。当前注册 `PreToolUse`、`PostToolUse`、`PreInvocation`、`Stop`：PreToolUse 必须输出 `decision`，PostToolUse 必须精确输出 `{}`；写后 findings 存到本会话 `artifactDirectoryPath`，下一次 PreInvocation 注入；Stop 仅在存在确定性硬伤 findings（`<200B`、截断、拒答、占位符、工程词泄露、相邻复读）时最多强制 continue 一次，纯风格/毒句式提示不触发续跑。
-- `.agents/hooks/` 只管理 `story_antigravity_hook.js` 与共享 `story_hook_core.js`；后者由 `scripts/shared-assets.json` 锁字节一致，不手改副本。Hook 依赖 PATH 中的 Node。
+- `.agents/hooks/` 只管理 `story_antigravity_hook.js` 与共享 `story_hook_core.js`；后者从 `references/templates/hooks/story_hook_core.js` 单真源复制部署，不手改副本。Hook 依赖 PATH 中的 Node。
 
 检查步骤：
 
@@ -350,7 +350,7 @@ node --test scripts/test-zcode-hooks.mjs
 node --test scripts/test-story-hook-core.mjs
 ```
 
-更新正文轻量确定性网时，只需修改 canonical `story_hook_core.js` 并运行 `python3 scripts/sync-shared-assets.py sync` 同步到 Claude、OpenCode、Codex、Antigravity、ZCode 五端，并确保 `python3 scripts/lint-repo.py --only shared` 与各端 hook 测试通过。
+更新正文轻量确定性网时，只需修改单真源 `skills/story-setup/references/templates/hooks/story_hook_core.js`（Claude、OpenCode、Codex、Antigravity、ZCode 五端在部署与直跑时共用该真源），并确保各端 hook 测试通过。
 
 ## Reasonix 适配维护
 

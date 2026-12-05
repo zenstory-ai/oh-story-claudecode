@@ -1132,7 +1132,7 @@ function buildRevisePayload(primary, projectDir, projectGenrePack) {
   const resolvedSame = resolveSameGenre(primary, genreDetected, mappedPack, projectGenrePack);
   const sameGenre = resolvedSame === true || (resolvedSame === null && !projectGenrePack);
 
-  const voiceTargets = buildVoiceTargets(meta, craft);
+  const voiceTargets = sameGenre ? buildVoiceTargets(meta, craft) : '';
   const endingAnalysis = extractOpeningOrEndingDigest(report, /^(?:C\.\s*)?结尾分析/, 240);
   const paywallNote = compactLines(extractSection(report, /^D\.\s*钩子与付费断点|^钩子与付费断点/), 5, 220);
   const pitfalls = extractDeduplicatedPitfalls(craft, report);
@@ -1151,7 +1151,9 @@ function buildRevisePayload(primary, projectDir, projectGenrePack) {
     pitfalls: pitfalls || null,
     golden_quotes: goldenQuotes,
     state_check: stateCheck && stateCheck.ok && stateCheck.has_body ? stateCheck : null,
-    guardrail: '对照文风参考数据和避坑项做精修与去 AI 味；参考好句只学反差和收尾节奏，严禁照抄原句。',
+    guardrail: sameGenre
+      ? '对照文风参考数据和避坑项做精修与去 AI 味；参考好句只学反差和收尾节奏，严禁照抄原句。'
+      : '不同题材只借节奏、付费比例和通用避坑项做精修核对，不照搬对标文风与好句。',
   };
 }
 

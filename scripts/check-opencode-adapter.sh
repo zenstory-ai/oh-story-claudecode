@@ -51,6 +51,14 @@ diff -qr "$TMP_DIR/generated-first" "$GEN_DIR" >/dev/null \
   || fail "generate-opencode-assets.mjs is not idempotent"
 echo "  OK deploy-time generation is idempotent (second run is byte-identical)"
 
+# Regression guard: invoking via symlinked skill path (.agents/skills -> ../skills)
+# must still run main() and produce byte-identical OpenCode outputs.
+node "$REPO_ROOT/.agents/skills/story-setup/scripts/generate-opencode-assets.mjs" \
+  --opencode-dir "$TMP_DIR/sym-opencode" >/dev/null
+diff -qr "$GEN_DIR" "$TMP_DIR/sym-opencode" >/dev/null \
+  || fail "OpenCode generator no-oped or drifted when invoked through symlink path"
+echo "  OK OpenCode generator works when invoked via symlink path"
+
 # Transactional validation, rollback, symlink refusal, and permission/guard unit checks.
 node --input-type=module - "$GENERATOR" "$TMP_DIR" <<'JS'
 import assert from "node:assert/strict"
