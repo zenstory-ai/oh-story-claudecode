@@ -275,6 +275,30 @@ function proseBalance(text) {
   };
 }
 
+function stripHtmlCommentsLine(line, inComment) {
+  let result = '';
+  let pos = 0;
+  let commenting = inComment;
+  while (pos < line.length) {
+    if (commenting) {
+      const end = line.indexOf('-->', pos);
+      if (end < 0) return { text: result, inComment: true };
+      pos = end + 3;
+      commenting = false;
+    } else {
+      const start = line.indexOf('<!--', pos);
+      if (start < 0) {
+        result += line.slice(pos);
+        break;
+      }
+      result += line.slice(pos, start);
+      pos = start + 4;
+      commenting = true;
+    }
+  }
+  return { text: result, inComment: commenting };
+}
+
 function paragraphRhythm(text, project = null) {
   let relaxedGenre = false;
   if (project) {
@@ -292,18 +316,9 @@ function paragraphRhythm(text, project = null) {
   const paras = [];
   let inComment = false;
   for (let i = 0; i < rawLines.length; i += 1) {
-    let ln = rawLines[i];
-    if (inComment) {
-      const end = ln.indexOf('-->');
-      if (end < 0) continue;
-      ln = ln.slice(end + 3);
-      inComment = false;
-    }
-    ln = ln.replace(/<!--[\s\S]*?-->/g, '');
-    if (ln.includes('<!--')) {
-      ln = ln.slice(0, ln.indexOf('<!--'));
-      inComment = true;
-    }
+    const stripped = stripHtmlCommentsLine(rawLines[i], inComment);
+    const ln = stripped.text;
+    inComment = stripped.inComment;
     const trimmed = ln.trim();
     if (!trimmed || /^#{1,6}\s/.test(trimmed) || /^-{3,}$/.test(trimmed) || /^[…·.\-—~*=]{2,}$/.test(trimmed)) continue;
     const len = Array.from(trimmed).filter((ch) => !/\s/u.test(ch)).length;
