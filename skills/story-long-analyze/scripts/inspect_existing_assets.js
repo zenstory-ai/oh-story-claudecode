@@ -10,7 +10,17 @@
 
 const fs = require("fs");
 const path = require("path");
-const { decodeUtf8Strict, parseCsvRows, parseStrictInt, isAsciiDigits } = require("./build_chapter_index.js");
+const {
+  decodeUtf8Strict,
+  parseCsvRows,
+  parseStrictInt,
+  isAsciiDigits,
+  isDir,
+  isNonEmptyFile: nonempty,
+  existsPath,
+  readNonEmptyUtf8: readText,
+  countOccurrences,
+} = require("./build_chapter_index.js");
 const { validateLongOutput } = require("./validate_long_output.js");
 
 const SUMMARY_RE = /^第0*(\d+)章_摘要\.md$/;
@@ -47,48 +57,11 @@ function resolveReal(targetPath) {
   }
 }
 
-function isDir(dirPath) {
-  try {
-    return fs.statSync(dirPath).isDirectory();
-  } catch {
-    return false;
-  }
-}
-
-function nonempty(filePath) {
-  try {
-    const stat = fs.statSync(filePath);
-    return stat.isFile() && stat.size > 0;
-  } catch {
-    return false;
-  }
-}
-
 function anyNonempty(paths) {
   for (const p of paths) {
     if (nonempty(p)) return true;
   }
   return false;
-}
-
-function readText(filePath) {
-  if (!nonempty(filePath)) {
-    return null;
-  }
-  try {
-    return decodeUtf8Strict(fs.readFileSync(filePath)).replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-  } catch {
-    return null;
-  }
-}
-
-function existsPath(filePath) {
-  try {
-    fs.statSync(filePath);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function readProgress(filePath) {
@@ -189,18 +162,6 @@ function readIndexIdentities(filePath) {
   } catch {
     return [];
   }
-}
-
-function countOccurrences(haystack, needle) {
-  let count = 0;
-  let pos = 0;
-  while (true) {
-    const idx = haystack.indexOf(needle, pos);
-    if (idx === -1) break;
-    count += 1;
-    pos = idx + needle.length;
-  }
-  return count;
 }
 
 function readManagedStages(text) {

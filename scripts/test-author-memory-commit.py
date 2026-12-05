@@ -3,77 +3,40 @@
 
 from __future__ import annotations
 
-import importlib.util
-import itertools
 import json
 import random
 import shutil
 import subprocess
-import sys
 import tempfile
+import sys
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _test_helpers import (
+    LONG_WRITE_SCRIPTS,
+    NODE,
+    REPO_ROOT as REPO,
+    make_memory_event as event,
+    make_memory_pref as preference,
+    make_memory_remember as remember,
+    make_memory_tx as transaction,
+    node_eval,
+    read_json,
+    run_node,
+    snapshot_tree as snapshot,
+    write_json as _write_json,
+)
 
-REPO = Path(__file__).resolve().parents[1]
-TOOL = REPO / "skills" / "story-long-write" / "scripts" / "author_memory_commit.js"
-NODE = shutil.which("node") or "node"
+TOOL = LONG_WRITE_SCRIPTS / "author_memory_commit.js"
 
 
 def run(*args: str, expect: int = 0) -> subprocess.CompletedProcess[str]:
-    result = subprocess.run(
-        [NODE, str(TOOL), *args],
-        cwd=REPO,
-        text=True,
-        encoding="utf-8",
-        capture_output=True,
-        check=False,
-    )
-    if result.returncode != expect:
-        raise AssertionError(
-            f"expected exit {expect}, got {result.returncode}\nstdout={result.stdout}\nstderr={result.stderr}"
-        )
-    return result
+    return run_node(TOOL, *args, cwd=REPO, expect=expect)
 
 
 def write_json(path: Path, document: object) -> None:
-    path.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-
-
-def transaction(transaction_id: str, revision: int, operations: list[dict[str, Any]]) -> dict[str, Any]:
-    return {
-        "schema_version": 1,
-        "transaction_id": transaction_id,
-        "expected_state_revision": revision,
-        "operations": operations,
-    }
-
-
-def preference(
-    assertion: str,
-    quote: str,
-    *,
-    status: str = "active",
-    source: str = "explicit_user",
-    scope_level: str = "global",
-    scope_value: str | None = None,
-    conflicts_with: list[str] | None = None,
-    kind: str = "prose_style",
-    importance: str = "high",
-) -> dict[str, Any]:
-    return {
-        "kind": kind,
-        "scope": {"level": scope_level, "value": scope_value},
-        "assertion": assertion,
-        "quote": quote,
-        "source_ref": "test:conversation",
-        "source": source,
-        "confidence": "high" if source == "explicit_user" else "medium",
-        "importance": importance,
-        "status": status,
-        "reason": "behavior regression evidence",
-        "conflicts_with": conflicts_with or [],
-    }
+    _write_json(path, document, indent=2, trailing_newline=True)
 
 
 def replacement(assertion: str, quote: str, **scope: Any) -> dict[str, Any]:
@@ -83,34 +46,16 @@ def replacement(assertion: str, quote: str, **scope: Any) -> dict[str, Any]:
     return document
 
 
-def event(event_id: str, operation: dict[str, Any]) -> dict[str, Any]:
-    return {"schema_version": 1, "event_id": event_id, "operation": operation}
-
-
-def remember(event_id: str, pref: dict[str, Any]) -> dict[str, Any]:
-    return event(event_id, {"action": "remember", "preference": pref})
-
-
-def snapshot(root: Path) -> dict[str, bytes]:
-    return {
-        str(path.relative_to(root)): path.read_bytes()
-        for path in sorted(root.rglob("*"))
-        if path.is_file()
-    }
-
-
 def memory_dir(root: Path) -> Path:
     return root / ".story" / "作者记忆"
 
 
 def state(root: Path) -> dict[str, Any]:
-    return json.loads((memory_dir(root) / "_author-memory-state.json").read_text(encoding="utf-8"))
+    return read_json(memory_dir(root) / "_author-memory-state.json")
 
 
 def save_state(root: Path, document: dict[str, Any]) -> None:
-    (memory_dir(root) / "_author-memory-state.json").write_text(
-        json.dumps(document, ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
-    )
+    _write_json(memory_dir(root) / "_author-memory-state.json", document, indent=1, trailing_newline=True)
 
 
 def commit(workspace: Path, input_path: Path, document: dict[str, Any], *extra: str, expect: int = 0) -> subprocess.CompletedProcess[str]:
@@ -133,14 +78,7 @@ def query(workspace: Path, *args: str, expect: int = 0) -> dict[str, Any]:
 
 
 def run_node_check(js_code: str, payload: object = None) -> dict[str, Any]:
-    completed = subprocess.run(
-        [NODE, "-e", js_code, str(TOOL)],
-        input=json.dumps(payload, ensure_ascii=False) if payload is not None else "",
-        cwd=REPO, text=True, encoding="utf-8", capture_output=True, check=False,
-    )
-    if completed.returncode != 0:
-        raise AssertionError(f"node check failed ({completed.returncode}):\nstdout={completed.stdout}\nstderr={completed.stderr}")
-    return json.loads(completed.stdout) if completed.stdout.strip() else {}
+    return node_eval(js_code, TOOL, cwd=REPO, json_input=payload, parse_json=True)
 
 
 KINDS = ("prose_style", "story_design", "workflow", "delivery", "interaction")
@@ -437,28 +375,15 @@ def assert_write_lock_blocks_busy_and_serializes_writes(temporary: Path, input_p
     lock_file = memory_dir(lock_ws) / ".author-memory.lock"
     lock_file.write_text("pid=99999\n", encoding="utf-8")
     try:
-        probe = subprocess.run(
-            [
-                NODE,
-                "-e",
-                (
-                    "const mod = require(process.argv[1]);"
-                    "const store = mod.projectStore(process.argv[2]);"
-                    "try {"
-                    "  mod.withStoreWriteLock(store, () => {}, { timeoutSeconds: 0.15 });"
-                    "  process.exit(1);"
-                    "} catch (err) {"
-                    "  if (!(err instanceof mod.AuthorMemoryError) || !/lock is busy or stale/.test(err.message)) process.exit(3);"
-                    "  process.stdout.write(err.message);"
-                    "}"
-                ),
-                str(TOOL),
-                str(lock_ws),
-            ],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            check=False,
+        probe = node_eval(
+            "const mod = require(process.argv[1]);"
+            "const store = mod.projectStore(process.argv[2]);"
+            "try { mod.withStoreWriteLock(store, () => {}, { timeoutSeconds: 0.15 }); process.exit(1); }"
+            "catch (err) {"
+            "  if (!(err instanceof mod.AuthorMemoryError) || !/lock is busy or stale/.test(err.message)) process.exit(3);"
+            "  process.stdout.write(err.message);"
+            "}",
+            TOOL, lock_ws, expect=None,
         )
         assert probe.returncode == 0, f"busy lock must throw AuthorMemoryError: {probe.returncode} {probe.stdout} {probe.stderr}"
     finally:
@@ -1267,10 +1192,7 @@ def main() -> None:
             ]
             before_snap = snapshot(memory_dir(soft_view_ws))
             write_json(input_path, transaction(f"tx-hard-{batch_idx}", rev, extra_batch))
-            res_proc = subprocess.run(
-                [NODE, str(TOOL), "commit", "--workspace", str(soft_view_ws), "--input", str(input_path)],
-                cwd=REPO, text=True, encoding="utf-8", capture_output=True, check=False,
-            )
+            res_proc = run_node(TOOL, "commit", "--workspace", soft_view_ws, "--input", input_path, cwd=REPO)
             if res_proc.returncode == 2:
                 assert "exceeds hard cap of 65536 bytes" in res_proc.stderr, res_proc.stderr
                 assert snapshot(memory_dir(soft_view_ws)) == before_snap

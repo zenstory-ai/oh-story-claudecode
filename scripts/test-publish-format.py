@@ -1,64 +1,44 @@
 """Publishing-preparation regressions; no host CLI, network or third-party packages."""
 
-import json
-from pathlib import Path
-import subprocess
+import re
 import tempfile
 import unittest
+import sys
+from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _test_helpers import REPO_ROOT, node_eval, run_node, write_text
 
-ROOT = Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / "skills/story-publish/scripts/check-publish-format.js"
+SCRIPT = REPO_ROOT / "skills/story-publish/scripts/check-publish-format.js"
+LONG_SYN = "江晨穿越到平行世界，靠一部能连通旧时代信号的手机整顿军宣，从最偏远的边防宣传站起步，一步步拍出震动全网的硬核纪录片。"
 
 
 def check_text(text):
-    proc = subprocess.run(
-        [
-            "node",
-            "-e",
-            (
-                "const fs = require('node:fs');"
-                "const m = require(process.argv[1]);"
-                "const input = fs.readFileSync(0, 'utf8');"
-                "process.stdout.write(JSON.stringify(m.check(input)));"
-            ),
-            str(SCRIPT),
-        ],
-        input=text,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        check=True,
+    errs, warns = node_eval(
+        "const fs = require('node:fs');"
+        "const m = require(process.argv[1]);"
+        "process.stdout.write(JSON.stringify(m.check(fs.readFileSync(0, 'utf8'))));",
+        SCRIPT,
+        input_text=text,
+        parse_json=True,
     )
-    errs, warns = json.loads(proc.stdout)
     return errs, warns
 
 
 def load_options_summary(name):
-    proc = subprocess.run(
-        [
-            "node",
-            "-e",
-            (
-                "const m = require(process.argv[1]);"
-                "const opts = m.loadOptions(process.argv[2]);"
-                "const out = {};"
-                "for (const [k, [vals, limit]] of opts.entries()) out[k] = [vals.size, limit];"
-                "process.stdout.write(JSON.stringify(out));"
-            ),
-            str(SCRIPT),
-            name,
-        ],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        check=True,
+    raw = node_eval(
+        "const m = require(process.argv[1]);"
+        "const out = {};"
+        "for (const [k, [vals, limit]] of m.loadOptions(process.argv[2]).entries()) out[k] = [vals.size, limit];"
+        "process.stdout.write(JSON.stringify(out));",
+        SCRIPT,
+        name,
+        parse_json=True,
     )
-    raw = json.loads(proc.stdout)
     return {k: (v[0], v[1]) for k, v in raw.items()}
 
 
-LONG = """> 格式版本：1
+LONG = f"""> 格式版本：1
 > 目标平台：番茄小说
 > 作品类型：长篇
 > 核验：2026-10-29；Web 创建作品弹窗
@@ -100,7 +80,7 @@ LONG = """> 格式版本：1
 
 ## 作品简介
 
-江晨穿越到平行世界，靠一部能连通旧时代信号的手机整顿军宣，从最偏远的边防宣传站起步，一步步拍出震动全网的硬核纪录片。
+{LONG_SYN}
 
 ## 待作者确认
 
@@ -157,7 +137,6 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(errors(LONG.replace("# 书本名称：春风：第2年", "# 书本名称：")), [])
 
     def test_partial_materials_can_be_saved_with_empty_values(self):
-        import re
         for document in (LONG, SHORT):
             blank = re.sub(r"^# 书本名称：.*$", "# 书本名称：", document, flags=re.M)
             blank = re.sub(r"^- ([^：]+)：.*$", r"- \1：", blank, flags=re.M)
@@ -170,30 +149,31 @@ class ContractTests(unittest.TestCase):
         self.assertTrue(errors(LONG.replace("## 作品简介\n", "")))
 
     def test_placeholders_never_in_values(self):
-        long_syn = "江晨穿越到平行世界，靠一部能连通旧时代信号的手机整顿军宣，从最偏远的边防宣传站起步，一步步拍出震动全网的硬核纪录片。"
-        for before, after in (("- 主角1：江晨", "- 主角1：待作者确认"),
-                              ("- 主角1：江晨", "- 主角1：未定"),
-                              ("- 主角1：江晨", "- 主角1：江晨（建议）"),
-                              ("- 人设：皇叔", "- 人设：建议皇叔"),
-                              ("# 书本名称：春风：第2年", "# 书本名称：待确认"),
-                              ("- 图片：", "- 图片：待作者确认"),
-                              ("- 状态：提示词已生成，图片未生成", "- 状态：待定"),
-                              (long_syn, "待作者确认"),
-                              (long_syn, "暂无")):
+        for before, after in (
+            ("- 主角1：江晨", "- 主角1：待作者确认"),
+            ("- 主角1：江晨", "- 主角1：未定"),
+            ("- 主角1：江晨", "- 主角1：江晨（建议）"),
+            ("- 人设：皇叔", "- 人设：建议皇叔"),
+            ("# 书本名称：春风：第2年", "# 书本名称：待确认"),
+            ("- 图片：", "- 图片：待作者确认"),
+            ("- 状态：提示词已生成，图片未生成", "- 状态：待定"),
+            (LONG_SYN, "待作者确认"),
+            (LONG_SYN, "暂无"),
+        ):
             with self.subTest(after=after):
                 self.assertTrue(errors(LONG.replace(before, after)))
         self.assertEqual(check_text(LONG.replace("# 书本名称：春风：第2年", "# 书本名称：（不填）")), ([], []))
 
     def test_legitimate_words_and_inline_cover_fields_not_false_flagged(self):
-        long_syn = "江晨穿越到平行世界，靠一部能连通旧时代信号的手机整顿军宣，从最偏远的边防宣传站起步，一步步拍出震动全网的硬核纪录片。"
-        natural_title = SHORT.replace("春风：第2年", "离婚后，律师建议我继承百亿家产")
-        self.assertEqual(errors(natural_title), [])
+        self.assertEqual(errors(SHORT.replace("春风：第2年", "离婚后，律师建议我继承百亿家产")), [])
         self.assertEqual(errors(SHORT.replace("春风：第2年", "婚期未定")), [])
-        natural_synopsis = LONG.replace(
-            long_syn,
-            "前路未定，手头暂无现钱的江晨推门进来，建议立刻封锁消息并重拟并购草案，在董事会召开前把全部核心资产稳稳收进囊中。",
+        self.assertEqual(
+            errors(LONG.replace(
+                LONG_SYN,
+                "前路未定，手头暂无现钱的江晨推门进来，建议立刻封锁消息并重拟并购草案，在董事会召开前把全部核心资产稳稳收进囊中。",
+            )),
+            [],
         )
-        self.assertEqual(errors(natural_synopsis), [])
         inline_cover = LONG.replace(
             "- 状态：提示词已生成，图片未生成\n- 提示词：\n````text\n## 画面构图\n```text\n山间春风\n```\n````\n- 图片：",
             "- 状态：提示词：已生成；图片：未生成\n- 提示词：Chinese web novel cover, Color palette: deep blue, gold\n- 图片：D:\\小说\\封面\\封面_v1.png",
@@ -210,9 +190,8 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(errors(LONG.replace("````text", "~~~~text").replace("````", "~~~~")), [])
         # Decorative tilde dividers inside synopsis must not be treated as unclosed code fences
         # that swallow subsequent ## headings (regression for W4B-02).
-        long_syn = "江晨穿越到平行世界，靠一部能连通旧时代信号的手机整顿军宣，从最偏远的边防宣传站起步，一步步拍出震动全网的硬核纪录片。"
-        self.assertEqual(errors(LONG.replace(long_syn, long_syn + "\n~~~~~·")), [])
-        self.assertEqual(errors(LONG.replace(long_syn, long_syn + "\n~~~~~")), [])
+        self.assertEqual(errors(LONG.replace(LONG_SYN, LONG_SYN + "\n~~~~~·")), [])
+        self.assertEqual(errors(LONG.replace(LONG_SYN, LONG_SYN + "\n~~~~~")), [])
 
     def test_field_lines(self):
         self.assertTrue(errors(LONG.replace("- 主题：\n- 角色：", "- 主题：国运；角色：全能")))
@@ -240,25 +219,25 @@ class PlatformRuleTests(unittest.TestCase):
         self.assertTrue(errors(SHORT.replace("是否使用AI：否", "是否使用AI：用了一点")))
 
     def test_platform_limits_warn_without_failing(self):
-        long_syn = "江晨穿越到平行世界，靠一部能连通旧时代信号的手机整顿军宣，从最偏远的边防宣传站起步，一步步拍出震动全网的硬核纪录片。"
-        for text in (LONG.replace("春风：第2年", "春风:归来"),
-                     LONG.replace("春风：第2年", "春风……又一年"),
-                     LONG.replace("春风：第2年", "春" * 16),
-                     LONG.replace("主角1：江晨", "主角1：欧阳江晨之子"),
-                     LONG.replace(long_syn, "太短了只有十个字。"),
-                     LONG.replace(long_syn, "长" * 501),
-                     SHORT.replace("春风：第2年", "春" * 26)):
+        for text in (
+            LONG.replace("春风：第2年", "春风:归来"),
+            LONG.replace("春风：第2年", "春风……又一年"),
+            LONG.replace("春风：第2年", "春" * 16),
+            LONG.replace("主角1：江晨", "主角1：欧阳江晨之子"),
+            LONG.replace(LONG_SYN, "太短了只有十个字。"),
+            LONG.replace(LONG_SYN, "长" * 501),
+            SHORT.replace("春风：第2年", "春" * 26),
+        ):
             with self.subTest(text=text[90:130]):
                 self.assertTrue(warnings(text))
                 self.assertEqual(errors(text), [])
         # Empty synopsis stays valid with 0 warnings (preparation draft)
-        self.assertEqual(check_text(LONG.replace(long_syn, "")), ([], []))
+        self.assertEqual(check_text(LONG.replace(LONG_SYN, "")), ([], []))
         self.assertEqual(warnings(SHORT.replace("春风：第2年", "春" * 20 + "abcdefghij")), [])
 
     def test_reference_candidates_and_limits(self):
         expected = {
-            "fanqie-short.md": {"主分类": (24, None), "情节": (34, None), "角色": (26, None),
-                                "情绪": (8, None), "背景": (10, None)},
+            "fanqie-short.md": {"主分类": (24, None), "情节": (34, None), "角色": (26, None), "情绪": (8, None), "背景": (10, None)},
             "fanqie-reading-male.md": {"主分类": (19, 1), "主题": (33, 2), "角色": (22, 2), "情节": (80, 2)},
             "fanqie-reading-female.md": {"主分类": (21, 1), "主题": (25, 2), "角色": (41, 2), "情节": (95, 2)},
             "fanqie-content-tags.md": {"情节": (144, 4), "情感": (58, 2), "人设": (94, 4), "世界观": (60, 1)},
@@ -268,24 +247,22 @@ class PlatformRuleTests(unittest.TestCase):
 
     def test_no_bundled_images(self):
         # Evidence screenshots stay in docs/; skill copies are deployed into every project.
-        self.assertEqual(list((ROOT / "skills/story-publish").rglob("*.png")), [])
+        self.assertEqual(list((REPO_ROOT / "skills/story-publish").rglob("*.png")), [])
 
 
 class CliTests(unittest.TestCase):
     def test_unicode_path_readonly_and_exit_codes(self):
         with tempfile.TemporaryDirectory(prefix="publish check ") as directory:
-            path = Path(directory) / "发布资料-番茄小说.md"
-            path.write_text("\ufeff" + LONG.replace("春风：第2年", "春" * 16), encoding="utf-8")
+            path = write_text(Path(directory) / "发布资料-番茄小说.md", "\ufeff" + LONG.replace("春风：第2年", "春" * 16))
             before = path.read_bytes()
-            run = lambda: subprocess.run(["node", str(SCRIPT), str(path)], capture_output=True)
-            result = run()
-            self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8"))
-            self.assertIn("WARN", result.stdout.decode("utf-8"))
+            result = run_node(SCRIPT, path)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("WARN", result.stdout)
             self.assertEqual(path.read_bytes(), before)
-            path.write_text("# 错误格式", encoding="utf-8")
-            self.assertEqual(run().returncode, 1)
+            write_text(path, "# 错误格式")
+            self.assertEqual(run_node(SCRIPT, path).returncode, 1)
             path.unlink()
-            self.assertEqual(run().returncode, 1)
+            self.assertEqual(run_node(SCRIPT, path).returncode, 1)
 
 
 if __name__ == "__main__":

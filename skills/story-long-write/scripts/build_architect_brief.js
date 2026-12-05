@@ -19,26 +19,31 @@ const {
   findPrimaryBenchmarkDir,
   findSecondaryBenchmarkDirs,
   benchmarkRegistry,
-  extractMarkdownSection,
-  parseMarkdownTables,
-  cleanBulletLines,
-  trimCap,
-  scoreOverlap,
   extractBenchmarkSceneProgression,
   extractBenchmarkPlotRecall,
   extractBenchmarkStyleMetrics,
   extractBenchmarkEmotionAlternation,
   extractSecondaryBenchmarkHints,
-  extractGoldenChapterBenchmark,
-  readText,
-  isFile,
 } = require('./build_writer_prompt.js');
 const {
+  parseBenchmarkPlotCatalog,
   extractL1Skeleton,
   extractL2Opening,
   extractL4Assets,
   recallL3UnitsAndChains,
 } = require('./recall_long_benchmark.js');
+const {
+  isFile,
+  isDir,
+  pad3,
+  readText,
+  escapeRegExp,
+  cleanOne,
+  extractMarkdownSection,
+  cleanBulletLines,
+  trimCap,
+  formatTableCompact,
+} = require('./long_write_utils.js');
 
 const SKILL_ROOT = path.resolve(__dirname, '..');
 const REFERENCES = path.join(SKILL_ROOT, 'references');
@@ -81,18 +86,9 @@ function fail(message) {
   throw new BriefError(message);
 }
 
-function readUtf8IfFile(filePath) {
-  try {
-    if (!fs.statSync(filePath).isFile()) return null;
-    return fs.readFileSync(filePath, 'utf8').replace(/^\ufeff/, '').replace(/\r\n/g, '\n');
-  } catch {
-    return null;
-  }
-}
-
 function readReference(name) {
   const filePath = path.join(REFERENCES, name);
-  const text = readUtf8IfFile(filePath);
+  const text = isFile(filePath) ? readText(filePath) : null;
   if (text === null) {
     fail(`ERROR: 缺少 reference：${filePath}`);
   }
@@ -157,10 +153,6 @@ function stripSubsection(text, name) {
   return rstrip([...lines.slice(0, start), ...lines.slice(end)].join('\n'));
 }
 
-function escapeRegExp(str) {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 function templateBlock(text, tag, source = '参考文件') {
   const lines = text.replace(/^\ufeff/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
   const hits = [];
@@ -208,7 +200,7 @@ function matchPrimaryGenreStyle(project) {
   if (!genreLine(project)) return null;
   const matched = matchGenreCards(project);
   if (matched.length) return matched[0][0];
-  return readUtf8IfFile(FALLBACK_STYLE) ? FALLBACK_STYLE : null;
+  return readText(FALLBACK_STYLE) ? FALLBACK_STYLE : null;
 }
 
 function conditionalReads(task) {
@@ -442,168 +434,6 @@ function unitClosures(project, first, last) {
   return found;
 }
 
-function pad3(n) {
-  return String(n).padStart(3, '0');
-}
-
-function formatTableCompact(text, maxRows = 6, maxRowChars = 120) {
-  const out = [];
-  for (const { header, rows } of parseMarkdownTables(text)) {
-    if (!header.length || !rows.length) continue;
-    for (const r of rows) {
-      if (!r.length || !r[0] || /^\{.*\}$/.test(r[0])) continue;
-      const pairs = header
-        .map((h, i) => (r[i] && r[i] !== '—' && r[i] !== '无' ? `${h}：${r[i]}` : ''))
-        .filter(Boolean);
-      if (pairs.length) out.push(`- ${trimCap(pairs.join('｜'), maxRowChars)}`);
-      if (out.length >= maxRows) return out;
-    }
-  }
-  return out;
-}
-
-function parseBenchmarkPlotCatalog(benchDir) {
-  const readme = readText(path.join(benchDir, '剧情', 'README.md'));
-  if (!readme) return { chains: [], units: [] };
-  const chains = [];
-  const units = [];
-  const pickCol = (header, regex, fallbackIdx) => {
-    const idx = header.findIndex((h) => regex.test(h));
-    return idx >= 0 ? idx : fallbackIdx;
-  };
-  const chainSec = extractMarkdownSection(readme, /^剧情链清单/);
-  if (chainSec) {
-    for (const { header, rows } of parseMarkdownTables(chainSec)) {
-      if (!header.length) continue;
-      const explicitIdIdx = header.findIndex((h) => /链.*id|编号/i.test(h));
-      const explicitNameIdx = header.findIndex((h, idx) => idx !== explicitIdIdx && /链名|名称/.test(h));
-      const idIdx = explicitIdIdx >= 0 ? explicitIdIdx : explicitNameIdx >= 0 ? -1 : 0;
-      const nameIdx = explicitNameIdx >= 0 ? explicitNameIdx : idIdx === 0 ? 1 : 0;
-      const memIdx = pickCol(header, /包含|成员|单元|顺序/, idIdx >= 0 ? 2 : 1);
-      const spanIdx = header.findIndex((h) => /章节|范围|跨度/.test(h));
-      const strIdx = header.findIndex((h) => /(?:关联)?强度|是否可拆|可拆性|关联度/.test(h) && !/理由/.test(h));
-      const handoffIdx = header.findIndex((h, idx) => idx !== strIdx && /交接|期待/.test(h));
-      const escExplicit = header.findIndex((h, idx) => idx !== strIdx && idx !== handoffIdx && /升级|推进|不可拆|理由/.test(h));
-      const escIdx = escExplicit >= 0 ? escExplicit : (header.length > 4 && strIdx !== 4 && handoffIdx !== 4 ? 4 : -1);
-      const escHeader = escIdx >= 0 ? header[escIdx] || '' : '';
-      let seq = 0;
-      for (const r of rows) {
-        const keyCell = idIdx >= 0 ? r[idIdx] : r[nameIdx];
-        if (r.length >= 4 && keyCell && !/^\{.*\}$/.test(keyCell)) {
-          seq += 1;
-          const escVal = (escIdx >= 0 ? r[escIdx] : '') || '';
-          const rawHandoff = (handoffIdx >= 0 ? r[handoffIdx] : '') || '';
-          const handoffVal = /^\{.*\}$/.test(rawHandoff) ? '' : rawHandoff;
-          let strengthVal = strIdx >= 0 ? r[strIdx] || '' : '';
-          if (!strengthVal && /不可拆/.test(escHeader) && escVal) {
-            strengthVal = '不可拆散';
-          } else if (!strengthVal && strIdx < 0 && spanIdx < 0 && escIdx !== 3) {
-            strengthVal = r[3] || '';
-          }
-          chains.push({
-            id: idIdx >= 0 ? r[idIdx] : `CH-${String(seq).padStart(2, '0')}`,
-            name: (nameIdx >= 0 ? r[nameIdx] : '') || '',
-            members: (memIdx >= 0 ? r[memIdx] : '') || '',
-            span: spanIdx >= 0 ? r[spanIdx] || '' : '',
-            strength: strengthVal,
-            escalation: escVal,
-            handoff: handoffVal,
-          });
-        }
-      }
-    }
-  }
-  const unitSec = extractMarkdownSection(readme, /^剧情单元清单/);
-  if (unitSec) {
-    for (const { header, rows } of parseMarkdownTables(unitSec)) {
-      if (!header.length) continue;
-      const fileIdx = pickCol(header, /文件|单元名/, 0);
-      const chainIdx = header.findIndex((h) => /(?:所属)?剧情链|关联链|^链$/.test(h) && !/情绪/.test(h));
-      const spanIdx = header.findIndex((h) => /所在阶段|字数|阶段|章节|范围|跨度|体量/.test(h));
-      const typeIdx = header.findIndex((h) => /类型|定位|分类/.test(h));
-      const tagsIdx = header.findIndex((h) => /常见桥段|标签|桥段|爽点|题材|冲突/.test(h));
-      const arcIdx = header.findIndex((h) => /情绪|弧线/.test(h));
-      const impactIdx = header.findIndex((h) => /演完后局面|局面怎么变|结局|影响|状态|变化/.test(h));
-      const prereqIdx = header.findIndex((h) => /需要什么人物|场合|前提|条件|依赖|角色与场景/.test(h));
-      const useHeader = chainIdx >= 0 || spanIdx >= 0 || typeIdx >= 0 || impactIdx >= 0;
-      const getVal = (r, idx, fallbackIdx) => {
-        const k = idx >= 0 ? idx : useHeader ? -1 : fallbackIdx;
-        return k >= 0 ? r[k] || '' : '';
-      };
-      for (const r of rows) {
-        if (r.length >= 2 && r[fileIdx] && !/^\{.*\}$/.test(r[fileIdx])) {
-          const rawCell = r[fileIdx].trim();
-          const mdLink = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(rawCell);
-          const fileName = (mdLink ? mdLink[2] : rawCell)
-            .replace(/`/g, '')
-            .replace(/^\.\//, '')
-            .replace(/^剧情\//, '')
-            .trim();
-          units.push({
-            file: fileName,
-            type: getVal(r, typeIdx, 1),
-            tags: getVal(r, tagsIdx, 2),
-            span: getVal(r, spanIdx, 3),
-            chain: getVal(r, chainIdx, 4),
-            arc: getVal(r, arcIdx, 5),
-            impact: getVal(r, impactIdx, 6),
-            prereq: getVal(r, prereqIdx, 7),
-            raw: r.join(' '),
-          });
-        }
-      }
-    }
-  }
-  return { chains, units };
-}
-
-function summarizePlotUnitCard(benchDir, unitFile) {
-  if (!unitFile) return null;
-  const cleaned = String(unitFile).replace(/^\.\//, '').replace(/^剧情\//, '').trim();
-  if (!cleaned) return null;
-  const plotDir = path.resolve(benchDir, '剧情');
-  const candidate = path.resolve(plotDir, cleaned.endsWith('.md') ? cleaned : `${cleaned}.md`);
-  if (!candidate.startsWith(`${plotDir}${path.sep}`)) return null;
-  const text = readText(candidate);
-  if (!text) return null;
-  const fields = {};
-  for (const { header, rows } of parseMarkdownTables(text)) {
-    if (header.length >= 2 && /项目|字段/.test(header[0])) {
-      for (const r of rows) {
-        if (r.length >= 2 && r[0] && r[1] && !/^\{.*\}$/.test(r[1])) {
-          fields[r[0].replace(/\*\*/g, '').trim()] = r[1].trim();
-        }
-      }
-    }
-  }
-  if (!Object.keys(fields).length) {
-    for (const m of text.matchAll(/^[-*+]\s*\*{0,2}([^：:\n*]{2,14})\*{0,2}[：:]\s*([^\n]+)$/gm)) {
-      const k = m[1].trim();
-      const v = m[2].trim();
-      if (v && !/^\{.*\}$/.test(v) && !fields[k]) fields[k] = v;
-    }
-  }
-  const pickField = (re) => {
-    const key = Object.keys(fields).find((k) => re.test(k));
-    return key ? fields[key] : '';
-  };
-  const summary = pickField(/^概要$|核心冲突|起始格局/);
-  const causal = pickField(/因果/);
-  const emotion = pickField(/情绪起伏|情绪/);
-  const impact = pickField(/结局.*(?:影响|变化)|不可逆.*(?:影响|改变)|结局状态/);
-  const prereq = pickField(/使用前提|适配前提|可复用结构亮点|结构亮点/);
-  const chainDep = pickField(/所属剧情链|链依赖|单元定位/);
-  const bits = [
-    summary ? `概要：${trimCap(summary.replace(/\*\*/g, ''), 90)}` : '',
-    causal ? `因果：${trimCap(causal.replace(/\*\*/g, ''), 90)}` : '',
-    emotion ? `情绪：${trimCap(emotion.replace(/\*\*/g, ''), 70)}` : '',
-    impact ? `结局变化：${trimCap(impact.replace(/\*\*/g, ''), 80)}` : '',
-    prereq ? `使用前提/亮点：${trimCap(prereq.replace(/\*\*/g, ''), 80)}` : '',
-    chainDep ? `所属剧情链：${trimCap(chainDep.replace(/\*\*/g, ''), 60)}` : '',
-  ].filter(Boolean);
-  return bits.length ? trimCap(bits.join('｜'), 280) : null;
-}
-
 function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
   if (!project) return null;
   if (benchmarkRegistry(project) === 'none') return null;
@@ -617,7 +447,6 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
   const previewReportText = readText(path.join(primary.dir, '快速预览.md')) || '';
   const reportText = fullReportText || previewReportText;
   const reportSourceLabel = fullReportText ? '拆文报告.md' : '快速预览.md';
-  const cleanOne = (l) => l.replace(/^[-*+\d.)、\s]+/, '').replace(/\*\*/g, '').replace(/[；。;]+$/, '').trim();
   const avoidLines = cleanBulletLines(extractMarkdownSection(reportText, /^不建议模仿/), 3).map(cleanOne).filter(Boolean);
 
   if (task === 'world') {
@@ -684,59 +513,12 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
           .join('\n')}`
       );
     }
-    // L4 表里关系张力结构抽象（去专名借鉴）
-    const relText = readText(path.join(primary.dir, '角色', '角色关系.md')) || '';
-    const relRows = [];
-    for (const { header, rows } of parseMarkdownTables(relText)) {
-      if (header.length >= 5 && /主体|关系/.test(header.join(''))) {
-        const surfIdx = header.findIndex((h) => /表面/.test(h));
-        const realIdx = header.findIndex((h) => /真实/.test(h));
-        const typeIdx = header.findIndex((h) => /类型|动作/.test(h));
-        const campIdx = header.findIndex((h) => /阵营/.test(h));
-        const knowIdx = header.findIndex((h) => /知情/.test(h));
-        for (const r of rows) {
-          if (r.length < 5 || /^\{.*\}$/.test(r[1] || '')) continue;
-          let surf = surfIdx >= 0 ? (r[surfIdx] || '').trim() : (r[3] || '').trim();
-          let real = realIdx >= 0 ? (r[realIdx] || '').trim() : (r[4] || '').trim();
-          if (!surf && !real) continue;
-          const relTag = (typeIdx >= 0 ? r[typeIdx] : campIdx === 2 ? '关系' : r[2]) || '关系';
-          const extra = [
-            campIdx >= 0 && r[campIdx] && r[campIdx] !== relTag ? `阵营：${r[campIdx]}` : '',
-            knowIdx >= 0 && r[knowIdx] ? `知情：${r[knowIdx]}` : '',
-          ].filter(Boolean).join('｜');
-          if (surfIdx >= 0 && surfIdx === realIdx) {
-            const combined = surf;
-            const splitMatch = /^(?:表面[：:]?\s*)?(.+?)(?:\s*[\/｜|；;]\s*|\s+)真实[：:]?\s*(.+)$/.exec(combined);
-            if (splitMatch) {
-              surf = splitMatch[1].trim();
-              real = splitMatch[2].trim();
-              relRows.push({
-                diff: surf !== real ? 1 : 0,
-                line: `- [${relTag}] 表面：${surf} → 真实：${real}${extra ? `（${extra}）` : ''}`,
-              });
-            } else {
-              relRows.push({
-                diff: /表面|真实/.test(combined) ? 1 : 0,
-                line: `- [${relTag}] ${combined}${extra ? `（${extra}）` : ''}`,
-              });
-            }
-          } else {
-            surf = surf.replace(/^表面[：:]?\s*/, '');
-            real = real.replace(/^真实[：:]?\s*/, '');
-            relRows.push({
-              diff: surf !== real ? 1 : 0,
-              line: `- [${relTag}] 表面：${surf} → 真实：${real}${extra ? `（${extra}）` : ''}`,
-            });
-          }
-        }
-      }
-    }
-    if (relRows.length) {
-      relRows.sort((a, b) => b.diff - a.diff);
+    // L4 表里关系张力结构抽象（由 extractL4Assets 消费 角色/角色关系.md 的表面/真实/阵营/知情列，去专名借鉴）
+    if (l4.relations.length) {
       blocks.push(
-        `### 人物暗线关系与反差参考（角色/角色关系.md；只学明暗反差，严禁照搬人名身份）\n${relRows
+        `### 人物暗线关系与反差参考（角色/角色关系.md；只学明暗反差，严禁照搬人名身份）\n${l4.relations
           .slice(0, 4)
-          .map((x) => trimCap(x.line, 110))
+          .map((line) => trimCap(line, 110))
           .join('\n')}`
       );
     }
@@ -785,6 +567,7 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
     if (l1.foreshadow_map.length) {
       blocks.push(`### 伏笔跨章布局参考（剧情/节奏.md）\n${l1.foreshadow_map.slice(0, 5).join('\n')}`);
     }
+    // 消费 剧情/README.md 的「剧情链清单」与「剧情单元清单」（复用于 recall_long_benchmark.js）
     const { chains, units } = parseBenchmarkPlotCatalog(primary.dir);
     if (chains.length) {
       const chainLines = chains.slice(0, 5).map((c) => {
@@ -1041,7 +824,7 @@ function build(task, volume, chapters, project = null, rulesOnly = false) {
     }
   }
   if (matchedPack) {
-    const packText = readUtf8IfFile(matchedPack);
+    const packText = readText(matchedPack);
     if (packText) {
       const sliced = sliceGenrePack(packText, [1, 2, 3]);
       const baseName = path.basename(matchedPack);
@@ -1137,13 +920,7 @@ function main(argv = process.argv.slice(2)) {
   let included;
   let chapters = null;
   try {
-    let isDir = false;
-    try {
-      isDir = fs.statSync(args.project).isDirectory();
-    } catch {
-      isDir = false;
-    }
-    if (!isDir) {
+    if (!isDir(args.project)) {
       fail(`ERROR: 书目录不存在：${args.project}`);
     }
     chapters = args.task === 'outline' ? parseRange(args.chapters) : null;

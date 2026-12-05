@@ -20,9 +20,16 @@
  *   node {SKILL_DIR}/browser-cdp/scripts/setup-cdp-chrome.js 9222
  */
 
-const fs = require("fs");
-const path = require("path");
 const { ab, sleep, evalJSONBase64, scrollLoad, getArg, localDateStamp, runCli } = require("./cdp-utils");
+const {
+  verifyPageHost,
+  truncateDesc,
+  appendDescBlock,
+  formatWan,
+  parseCommonCli,
+  buildMarkdownHeader,
+  writeOutputFile,
+} = require("./long_scan_utils");
 
 // 一次详情请求的并发批大小。番茄详情页用同步 XHR 拉取，批太大会撞上
 // cdp-utils 里 ab() 的 20s 超时；超时会显式失败，这里分批是为了避免整个题材被中断。
@@ -31,14 +38,6 @@ const DETAIL_CHUNK = 5;
 // ---------------------------------------------------------------------------
 // 页面提取
 // ---------------------------------------------------------------------------
-
-/** 连通性 + 页面就绪自检 */
-function probePage(port) {
-  return evalJSONBase64(
-    port,
-    "JSON.stringify({host:location.host,hasState:!!window.__INITIAL_STATE__})"
-  );
-}
 
 /** 构建：提取侧边菜单品类链接的浏览器 JS */
 function buildCategoriesJS(prefix) {
@@ -270,19 +269,11 @@ function fetchDetails(port, bookIds) {
 // ---------------------------------------------------------------------------
 
 function fmtReads(count) {
-  if (!count || count === "0") return "未知";
-  const n = parseInt(count, 10);
-  if (isNaN(n)) return "未知";
-  if (n >= 10000) return (n / 10000).toFixed(1) + "万";
-  return String(n);
+  return formatWan(count, { zeroAsFallback: true, fallback: "未知" });
 }
 
 function fmtWords(count) {
-  if (!count) return "未知";
-  const n = parseInt(count, 10);
-  if (isNaN(n)) return "未知";
-  if (n >= 10000) return (n / 10000).toFixed(1) + "万";
-  return String(n);
+  return formatWan(count, { fallback: "未知" });
 }
 
 function fmtStatus(s) {
@@ -295,19 +286,31 @@ function fmtStatus(s) {
 /** 清洗简介：去平台模板文本 → 折叠空白 → 句末截断 100 字 */
 function cleanDesc(raw) {
   if (!raw) return "";
-  let d = String(raw)
+  const cleaned = String(raw)
     // 简介取自 JSON 字符串原文，先还原常见转义（\n \uXXXX \" 等）
     .replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
     .replace(/\\[nrt]/g, " ")
     .replace(/\\"/g, '"')
     .replace(/番茄小说[^。！？]*?(?:免费阅读|完整版|在线阅读)[^。！？]*[。！？]/g, "")
-    .replace(/番茄小说[^。！？]*?(?:免费阅读|完整版|在线阅读)[^。！？]*$/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (d.length <= 100) return d;
-  const cut = d.slice(0, 100);
-  const m = cut.match(/^[\s\S]*[。！？]/);
-  return (m ? m[0] : cut) + "...";
+    .replace(/番茄小说[^。！？]*?(?:免费阅读|完整版|在线阅读)[^。！？]*$/g, "");
+  return truncateDesc(cleaned, 100);
+}
+
+function appendFanqieBook(lines, rank, id, info, fallback = {}) {
+  const title = info.title || "（标题待解析）";
+  const author = info.author || "未知";
+  const category = info.category || fallback.category || "";
+  const catSeg = category ? ` · ${category}` : "";
+  lines.push(`### #${rank} ${title}`);
+  lines.push(
+    `*${author}${catSeg} · ${fmtStatus(info.creationStatus || fallback.creationStatus)} · ${fmtReads(info.readCount || fallback.read_count)} 在读 · ${fmtWords(info.wordNumber || fallback.wordNumber)}字*`
+  );
+  if (info.tags) lines.push(`**标签：** ${info.tags}`);
+  lines.push(`**最新更新：** ${info.lastChapterTitle || fallback.lastChapterTitle || "未知"}`);
+  lines.push(`**bookId：** ${id}`);
+  lines.push(`[作品页](https://fanqienovel.com/page/${id})`);
+  appendDescBlock(lines, cleanDesc(info.desc));
+  lines.push("");
 }
 
 // ---------------------------------------------------------------------------
@@ -315,8 +318,7 @@ function cleanDesc(raw) {
 // ---------------------------------------------------------------------------
 
 const args = process.argv.slice(2);
-const PORT = parseInt(getArg(args, "--port") || "9222", 10);
-const OUTDIR = getArg(args, "--outdir") || ".";
+const { port: PORT, outDir: OUTDIR } = parseCommonCli(args);
 const CHANNEL = getArg(args, "--channel") || "1";
 const TYPE = getArg(args, "--type") || "2";
 const TOP = parseInt(getArg(args, "--top") || "20", 10);
@@ -345,13 +347,11 @@ function scrapeChannel(ch, type) {
   sleep(3000);
 
   // 连通性自检：把"静默写出一堆 bookId"变成可操作的报错
-  const probe = probePage(PORT);
-  if (!probe) {
-    throw new Error(`CDP 无响应。请确认已用 browser-cdp 启动 Chrome（端口 ${PORT}），且 agent-browser 可用`);
-  }
-  if (probe.host && probe.host.indexOf("fanqie") === -1) {
-    throw new Error(`当前页面非番茄（host=${probe.host}），可能被重定向到登录/验证页`);
-  }
+  const probe = verifyPageHost(PORT, "fanqie", "番茄", {
+    includeHasState: true,
+    throwOnError: true,
+    redirectSuffix: "可能被重定向到登录/验证页",
+  });
   if (!probe.hasState) {
     console.error(`  ⚠ 页面未挂载 __INITIAL_STATE__，将尝试兜底扫描，结果可能不完整。`);
   }
@@ -413,30 +413,8 @@ function scrapeChannel(ch, type) {
         const b = books[i];
         const info = details[String(b.bookId)] || {};
         totalBooks++;
-        const resolved = !!info.title;
-        if (resolved) resolvedTitles++;
-
-        const title = info.title || "（标题待解析）";
-        const author = info.author || "未知";
-        const category = info.category || b.category || "";
-        const catSeg = category ? ` · ${category}` : "";
-
-        bodyLines.push(`### #${i + 1} ${title}`);
-        bodyLines.push(
-          `*${author}${catSeg} · ${fmtStatus(info.creationStatus || b.creationStatus)} · ${fmtReads(info.readCount || b.read_count)} 在读 · ${fmtWords(info.wordNumber || b.wordNumber)}字*`
-        );
-        if (info.tags) bodyLines.push(`**标签：** ${info.tags}`);
-        bodyLines.push(`**最新更新：** ${info.lastChapterTitle || b.lastChapterTitle || "未知"}`);
-        bodyLines.push(`**bookId：** ${b.bookId}`);
-        bodyLines.push(`[作品页](https://fanqienovel.com/page/${b.bookId})`);
-        const desc = cleanDesc(info.desc);
-        if (desc) {
-          bodyLines.push("");
-          bodyLines.push("**简介**");
-          bodyLines.push("");
-          bodyLines.push(desc);
-        }
-        bodyLines.push("");
+        if (info.title) resolvedTitles++;
+        appendFanqieBook(bodyLines, i + 1, b.bookId, info, b);
       }
 
       bodyLines.push("---", "");
@@ -520,13 +498,11 @@ function scrapeLibrary(ch) {
     ab(PORT, "open", url);
     sleep(3000);
     if (page === 1) {
-      const probe = probePage(PORT);
-      if (!probe) {
-        throw new Error(`CDP 无响应。请确认已用 browser-cdp 启动 Chrome（端口 ${PORT}），且 agent-browser 可用`);
-      }
-      if (probe.host && probe.host.indexOf("fanqie") === -1) {
-        throw new Error(`当前页面非番茄（host=${probe.host}），可能被重定向到登录/验证页`);
-      }
+      verifyPageHost(PORT, "fanqie", "番茄", {
+        includeHasState: true,
+        throwOnError: true,
+        redirectSuffix: "可能被重定向到登录/验证页",
+      });
     }
     const readIds = () => {
       const got = evalJSONBase64(PORT, buildLibraryIdsJS());
@@ -554,16 +530,7 @@ function scrapeLibrary(ch) {
   ids.forEach((id, i) => {
     const info = details[id] || {};
     if (info.title) resolved++;
-    const catSeg = info.category ? ` · ${info.category}` : "";
-    body.push(`### #${i + 1} ${info.title || "（标题待解析）"}`);
-    body.push(`*${info.author || "未知"}${catSeg} · ${fmtStatus(info.creationStatus)} · ${fmtReads(info.readCount)} 在读 · ${fmtWords(info.wordNumber)}字*`);
-    if (info.tags) body.push(`**标签：** ${info.tags}`);
-    body.push(`**最新更新：** ${info.lastChapterTitle || "未知"}`);
-    body.push(`**bookId：** ${id}`);
-    body.push(`[作品页](https://fanqienovel.com/page/${id})`);
-    const desc = cleanDesc(info.desc);
-    if (desc) body.push("", "**简介**", "", desc);
-    body.push("");
+    appendFanqieBook(body, i + 1, id, info);
   });
   const quality = resolved / ids.length < 0.5 ? "[标题解析异常]" : "[OK]";
   if (resolved / ids.length < 0.5) {
@@ -571,18 +538,13 @@ function scrapeLibrary(ch) {
   }
   // 列表名带「新书」：连载中、30 万字以下按热度排，本质是新书热度，聚合时进「新书榜」列。
   const listName = `${who}书库最热${COUNT === "0" && STAT === "1" ? "新书" : ""}`;
-  const head = [
-    `# 番茄 · ${listName}`,
-    "",
+  const head = buildMarkdownHeader(`番茄 · ${listName}`, [
     `- 来源：https://fanqienovel.com/library/${seg}/page_1?sort=hottes`,
     `- 筛选：${filters || "不限"}；按「最热」排序，取前 ${PAGES} 页`,
     `- 抓取时间：${now}`,
     `- 标题解析：成功 ${resolved} / 共 ${ids.length}`,
     `- 数据质量：${quality}`,
-    "",
-    "---",
-    "",
-  ];
+  ]);
   return { content: head.concat(body).join("\n"), name: `番茄${who}${listName.replace(who, "")}_${libraryPath(ch)}_${localDateStamp()}.md` };
 }
 
@@ -596,9 +558,7 @@ function mainLibrary() {
   for (const ch of channels) {
     try {
       const out = scrapeLibrary(ch);
-      fs.mkdirSync(OUTDIR, { recursive: true });
-      const filepath = path.join(OUTDIR, out.name);
-      fs.writeFileSync(filepath, out.content, "utf-8");
+      const filepath = writeOutputFile(OUTDIR, out.name, out.content);
       written++;
       console.log(`  ✓ 已保存: ${filepath}`);
     } catch (err) {
@@ -636,9 +596,7 @@ function main() {
         const content = scrapeChannel(ch, ty);
 
         const filename = `番茄${channelLabel(ch)}${typeLabel(ty)}_全题材_${localDateStamp()}.md`;
-        fs.mkdirSync(OUTDIR, { recursive: true });
-        const filepath = path.join(OUTDIR, filename);
-        fs.writeFileSync(filepath, content, "utf-8");
+        const filepath = writeOutputFile(OUTDIR, filename, content);
         written++;
         console.log(`  ✓ 已保存: ${filepath}`);
       } catch (chErr) {

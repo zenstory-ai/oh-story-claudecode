@@ -5,13 +5,14 @@ from __future__ import annotations
 
 import re
 import subprocess
-import sys
 import tempfile
+import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _test_helpers import REPO_ROOT, SCRIPTS_DIR, read_text, run_python, write_text
 
-ROOT = Path(__file__).resolve().parents[1]
-GENERATOR = ROOT / "scripts/generate-zcode-agents.py"
+GENERATOR = SCRIPTS_DIR / "generate-zcode-agents.py"
 CALLER_SKILLS = (
     "story", "story-long-write", "story-short-write", "story-long-analyze",
     "story-import", "story-deslop", "story-review",
@@ -53,12 +54,7 @@ def test_caller_contract_guard() -> None:
 
 
 def run(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, str(GENERATOR), *args],
-        text=True,
-        capture_output=True,
-        check=False,
-    )
+    return run_python(GENERATOR, *args)
 
 
 def frontmatter(path: Path) -> tuple[dict[str, str], str]:
@@ -86,10 +82,7 @@ def frontmatter(path: Path) -> tuple[dict[str, str], str]:
 
 
 def write_source(directory: Path, front: str, body: str = "Fixture body.\n") -> None:
-    directory.mkdir(parents=True, exist_ok=True)
-    (directory / "fixture.md").write_text(
-        f"---\n{front.rstrip()}\n---\n{body}", encoding="utf-8"
-    )
+    write_text(directory / "fixture.md", f"---\n{front.rstrip()}\n---\n{body}")
 
 
 def test_permissions_and_adaptation() -> None:
@@ -184,7 +177,7 @@ def main() -> int:
     test_invalid_sources_fail_before_publish()
     test_check_detects_drift()
     test_caller_contract_guard()
-    errors = caller_contract_errors(ROOT)
+    errors = caller_contract_errors(REPO_ROOT)
     assert not errors, "\n".join(errors)
     print("PASS: ZCode agents preserve bounded capabilities and generate deterministically")
     return 0

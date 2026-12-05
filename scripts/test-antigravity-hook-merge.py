@@ -4,22 +4,18 @@
 from __future__ import annotations
 
 import json
-import subprocess
 import tempfile
+import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _test_helpers import REPO_ROOT, run_node, write_json
 
-ROOT = Path(__file__).resolve().parents[1]
-MERGER_PATH = ROOT / "skills/story-setup/scripts/merge-hooks.js"
+MERGER_PATH = REPO_ROOT / "skills/story-setup/scripts/merge-hooks.js"
 
 
 def run_antigravity_merge(existing_path: Path, template_path: Path):
-    return subprocess.run(
-        ["node", str(MERGER_PATH), "--host", "antigravity", str(existing_path), str(template_path)],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-    )
+    return run_node(MERGER_PATH, "--host", "antigravity", existing_path, template_path)
 
 
 def main() -> None:
@@ -32,12 +28,9 @@ def main() -> None:
 
     with tempfile.TemporaryDirectory(prefix="oh-story-antigravity-merge-") as directory:
         root = Path(directory)
-        target = root / ".agents/hooks.json"
-        template_path = root / "template.json"
-        target.parent.mkdir(parents=True)
-        target.write_text(json.dumps(existing), encoding="utf-8")
+        target = write_json(root / ".agents/hooks.json", existing)
         target.chmod(0o640)
-        template_path.write_text(json.dumps(template), encoding="utf-8")
+        template_path = write_json(root / "template.json", template)
 
         proc = run_antigravity_merge(target, template_path)
         assert proc.returncode == 0, proc.stderr
@@ -52,10 +45,8 @@ def main() -> None:
         assert proc_again.returncode == 0, proc_again.stderr
         assert target.read_bytes() == first_bytes, "merge must be idempotent"
 
-        bad_template = root / "bad-template.json"
-        bad_template.write_text(json.dumps({"other": {}}), encoding="utf-8")
-        bad_target = root / "bad-target.json"
-        bad_target.write_text(json.dumps({}), encoding="utf-8")
+        bad_template = write_json(root / "bad-template.json", {"other": {}})
+        bad_target = write_json(root / "bad-target.json", {})
         proc_bad = run_antigravity_merge(bad_target, bad_template)
         assert proc_bad.returncode != 0, "template without object-valued oh-story must fail"
 

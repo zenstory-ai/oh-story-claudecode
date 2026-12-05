@@ -32,10 +32,18 @@
  *   cdp 模式与 --type library 需要：node {SKILL_DIR}/browser-cdp/scripts/setup-cdp-chrome.js 9222
  */
 
-const fs = require("fs");
 const https = require("https");
-const path = require("path");
 const { ab, sleep, evalJSON, scrollLoad, getArg, localDateStamp, runCli } = require("./cdp-utils");
+const {
+  truncateDesc,
+  appendDescBlock,
+  hasArg,
+  parseCommonCli,
+  parseLibraryPagesArg,
+  buildMarkdownHeader,
+  writeOutputFile,
+  fetchHttpsText,
+} = require("./long_scan_utils");
 
 const PC_BASE_URL = "https://www.qidian.com/rank";
 const MOBILE_BASE_URL = "https://m.qidian.com";
@@ -288,39 +296,7 @@ function mobileUrl(pathname) {
 }
 
 function fetchText(url, redirects = 3) {
-  return new Promise((resolve, reject) => {
-    const req = https.get(url, { headers: MOBILE_HEADERS, timeout: 15000 }, (res) => {
-      if (
-        redirects > 0 &&
-        res.statusCode >= 300 &&
-        res.statusCode < 400 &&
-        res.headers.location
-      ) {
-        res.resume();
-        const nextUrl = new URL(res.headers.location, url).toString();
-        fetchText(nextUrl, redirects - 1).then(resolve, reject);
-        return;
-      }
-
-      let body = "";
-      res.setEncoding("utf8");
-      res.on("data", (chunk) => {
-        body += chunk;
-      });
-      res.on("end", () => {
-        if (res.statusCode < 200 || res.statusCode >= 300) {
-          reject(new Error(`HTTP ${res.statusCode}`));
-          return;
-        }
-        resolve(body);
-      });
-    });
-
-    req.on("timeout", () => {
-      req.destroy(new Error("request timeout"));
-    });
-    req.on("error", reject);
-  });
+  return fetchHttpsText(url, { headers: MOBILE_HEADERS, timeout: 15000 }, redirects);
 }
 
 function extractMobilePageContext(html) {
@@ -372,11 +348,7 @@ function normalizeMobileBook(record, idx) {
 
 /** 清洗简介：折叠空白，超过 100 字时优先在句末截断。 */
 function cleanDesc(raw) {
-  const desc = String(raw || "").replace(/\s+/g, " ").trim();
-  if (desc.length <= 100) return desc;
-  const cut = desc.slice(0, 100);
-  const sentence = cut.match(/^[\s\S]*[。！？]/);
-  return (sentence ? sentence[0] : cut) + "...";
+  return truncateDesc(raw, 100);
 }
 
 /** 排行榜条目里题材或字数缺失超过这个比例，「数据质量」标为有问题（多半是页面改版） */
@@ -400,19 +372,14 @@ function rankQualityLines(books) {
 function renderMarkdown(rt, books, url, sourceMode, extraLines = []) {
   const now = new Date().toISOString();
   const quality = extraLines.some((line) => /^- 数据质量：/.test(line)) ? [] : rankQualityLines(books);
-  const lines = [
-    `# 起点 · ${rt.label}`,
-    "",
+  const lines = buildMarkdownHeader(`起点 · ${rt.label}`, [
     `- 来源：${url}`,
     `- 抓取方式：${sourceMode}`,
     `- 抓取时间：${now}`,
     `- 条目数：${books.length}`,
     ...extraLines,
     ...quality,
-    "",
-    "---",
-    "",
-  ];
+  ]);
 
   for (let i = 0; i < books.length; i++) {
     const b = books[i];
@@ -432,13 +399,7 @@ function renderMarkdown(rt, books, url, sourceMode, extraLines = []) {
     if (b.updateText) lines.push(`**最新更新：** ${b.updateText}`);
     if (b.tags?.length) lines.push(`**标签：** ${b.tags.join("、")}`);
     if (b.url) lines.push(`[作品页](${b.url})`);
-    const desc = cleanDesc(b.descText);
-    if (desc) {
-      lines.push("");
-      lines.push("**简介**");
-      lines.push("");
-      lines.push(desc);
-    }
+    appendDescBlock(lines, cleanDesc(b.descText));
     lines.push("", "---", "");
   }
 
@@ -562,13 +523,10 @@ function libraryPageUrl(page) {
 
 /** --pages 校验：只接受 1..LIBRARY_MAX_PAGES 的整数；未传时用默认值 */
 function parseLibraryPages(raw, given) {
-  if (!given) return LIBRARY_DEFAULT_PAGES;
-  const text = raw === null || raw === undefined ? "" : String(raw).trim();
-  const n = /^\d+$/.test(text) ? Number(text) : NaN;
-  if (!Number.isInteger(n) || n < 1 || n > LIBRARY_MAX_PAGES) {
-    throw new Error(`未知 --pages: ${text || "（空）"}（取 1-${LIBRARY_MAX_PAGES} 的整数）`);
-  }
-  return n;
+  return parseLibraryPagesArg(raw, given, LIBRARY_DEFAULT_PAGES, LIBRARY_MAX_PAGES, {
+    hint: `取 1-${LIBRARY_MAX_PAGES} 的整数`,
+    emptyLabel: "（空）",
+  });
 }
 
 /**
@@ -1079,14 +1037,13 @@ async function scrapeLibrary(port, pages) {
 // ---------------------------------------------------------------------------
 
 const args = process.argv.slice(2);
-const PORT = parseInt(getArg(args, "--port") || "9222", 10);
-const OUTDIR = getArg(args, "--outdir") || ".";
+const { port: PORT, outDir: OUTDIR } = parseCommonCli(args);
 const RANKTYPE = getArg(args, "--type") || "hotsales";
 const SCRAPE_MODE = getArg(args, "--mode") || "auto"; // auto | mobile | cdp
 const FETCH_DETAIL = (getArg(args, "--detail") || "no") === "yes";
 // --pages 只对 --type library 有效；记下「传没传」，好让别的榜单传了也能报错而不是静默忽略
 const PAGES_RAW = getArg(args, "--pages");
-const PAGES_GIVEN = args.some((arg) => arg === "--pages" || String(arg).startsWith("--pages="));
+const PAGES_GIVEN = hasArg(args, "--pages");
 
 function scrapeRankCDP(port, rankTypeId) {
   const rt = RANK_TYPES.find((r) => r.id === rankTypeId);
@@ -1206,9 +1163,7 @@ async function main() {
       }
 
       const filename = `起点${rtInfo.label}_${localDateStamp()}.md`;
-      fs.mkdirSync(OUTDIR, { recursive: true });
-      const filepath = path.join(OUTDIR, filename);
-      fs.writeFileSync(filepath, content, "utf-8");
+      const filepath = writeOutputFile(OUTDIR, filename, content);
       written++;
       console.log(`  ✓ 已保存: ${filepath}`);
     } catch (rankErr) {

@@ -3,26 +3,14 @@
 
 from __future__ import annotations
 
-import importlib.util
-import json
-import sys
 import tempfile
+import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _test_helpers import REPO_ROOT, SCRIPTS_DIR, load_py_module, read_json, require, write_files, write_json
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-REPO_ROOT = SCRIPT_DIR.parent
-MODULE_PATH = SCRIPT_DIR / "lint-repo.py"
-SPEC = importlib.util.spec_from_file_location("lint_repo_validator", MODULE_PATH)
-assert SPEC is not None and SPEC.loader is not None
-VALIDATOR = importlib.util.module_from_spec(SPEC)
-sys.modules[SPEC.name] = VALIDATOR
-SPEC.loader.exec_module(VALIDATOR)
-
-
-def require(condition: bool, message: str) -> None:
-    if not condition:
-        raise AssertionError(message)
+VALIDATOR = load_py_module("lint_repo_validator", SCRIPTS_DIR / "lint-repo.py")
 
 
 def finding_codes(findings: list[object]) -> set[str]:
@@ -30,18 +18,16 @@ def finding_codes(findings: list[object]) -> set[str]:
 
 
 def repository_manifest() -> object:
-    manifest, findings = VALIDATOR.load_manifest(SCRIPT_DIR / "current-contract.json")
+    manifest, findings = VALIDATOR.load_manifest(SCRIPTS_DIR / "current-contract.json")
     require(not findings and manifest is not None, f"repository manifest must load: {findings}")
     return manifest
 
 
 def manifest_with(**overrides: object) -> object:
-    raw = json.loads((SCRIPT_DIR / "current-contract.json").read_text(encoding="utf-8"))
+    raw = read_json(SCRIPTS_DIR / "current-contract.json")
     raw.update(overrides)
     with tempfile.TemporaryDirectory() as tmp:
-        bumped_path = Path(tmp) / "bumped.json"
-        bumped_path.write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
-        manifest, findings = VALIDATOR.load_manifest(bumped_path)
+        manifest, findings = VALIDATOR.load_manifest(write_json(Path(tmp) / "bumped.json", raw))
     require(not findings and manifest is not None, f"bumped manifest must stay well-formed: {findings}")
     return manifest
 
@@ -55,36 +41,27 @@ def flagged_paths(manifest: object, code: str) -> set[str]:
 
 
 def test_manifest_contract() -> None:
-    manifest_path = SCRIPT_DIR / "current-contract.json"
+    manifest_path = SCRIPTS_DIR / "current-contract.json"
     manifest, findings = VALIDATOR.load_manifest(manifest_path)
     require(not findings and manifest is not None, f"repository manifest should validate: {findings}")
     require(not VALIDATOR.validate_repository(REPO_ROOT, manifest), "real repository contracts must pass")
 
-    raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+    raw = read_json(manifest_path)
     with tempfile.TemporaryDirectory() as tmp:
         tmpdir = Path(tmp)
-
-        wrong_type = dict(raw, agents_version="44")
-        p = tmpdir / "wrong-type.json"
-        p.write_text(json.dumps(wrong_type, ensure_ascii=False), encoding="utf-8")
-        _, f = VALIDATOR.load_manifest(p)
-        require("manifest-value-type" in finding_codes(f), "string agents_version must be rejected")
-
-        for removed_key, sample_val in (
-            ("topic_decision_phase", 5),
-            ("required_outline_sections", [{"rule": "阶段位置", "demo": "阶段位置"}]),
+        for name, overrides, expected_code, msg in (
+            ("wrong-type.json", {"agents_version": "44"}, "manifest-value-type", "string agents_version must be rejected"),
+            ("legacy-topic_decision_phase.json", {"topic_decision_phase": 5}, "manifest-key-unknown", "removed key topic_decision_phase must be rejected"),
+            (
+                "legacy-required_outline_sections.json",
+                {"required_outline_sections": [{"rule": "阶段位置", "demo": "阶段位置"}]},
+                "manifest-key-unknown",
+                "removed key required_outline_sections must be rejected",
+            ),
+            ("dup.json", {"primary_benchmark_artifacts": ["剧情/节奏.md", "剧情/节奏.md"]}, "manifest-artifact-duplicate", "duplicate primary artifacts must be rejected"),
         ):
-            legacy = dict(raw, **{removed_key: sample_val})
-            p = tmpdir / f"legacy-{removed_key}.json"
-            p.write_text(json.dumps(legacy, ensure_ascii=False), encoding="utf-8")
-            _, f = VALIDATOR.load_manifest(p)
-            require("manifest-key-unknown" in finding_codes(f), f"removed key {removed_key} must be rejected")
-
-        dup = dict(raw, primary_benchmark_artifacts=["剧情/节奏.md", "剧情/节奏.md"])
-        p = tmpdir / "dup.json"
-        p.write_text(json.dumps(dup, ensure_ascii=False), encoding="utf-8")
-        _, f = VALIDATOR.load_manifest(p)
-        require("manifest-artifact-duplicate" in finding_codes(f), "duplicate primary artifacts must be rejected")
+            _, f = VALIDATOR.load_manifest(write_json(tmpdir / name, dict(raw, **overrides)))
+            require(expected_code in finding_codes(f), msg)
 
 
 def test_structured_sentinel_contract() -> None:
@@ -115,10 +92,7 @@ resolver_strategy: project-first
 references_dir: .codex/skills/story-setup/references
 ```
 """
-    require(
-        not VALIDATOR.sentinel_contract_findings(structured, manifest, Path("fixture.md")),
-        "well-formed structured sentinel must pass",
-    )
+    require(not VALIDATOR.sentinel_contract_findings(structured, manifest, Path("fixture.md")), "well-formed structured sentinel must pass")
     incomplete = structured.replace("target_cli: codex\n", "")
     require(
         "setup-sentinel-fields"
@@ -161,10 +135,7 @@ def test_spawn_agents_version_pin() -> None:
         "stale agents_version must fail",
     )
     current = f"读取 `.story-deployed` 的 `agents_version: {manifest.agents_version}`。\n"
-    require(
-        not VALIDATOR.spawn_version_findings(current, manifest, Path("fixture.md")),
-        "current agents_version pin must pass",
-    )
+    require(not VALIDATOR.spawn_version_findings(current, manifest, Path("fixture.md")), "current agents_version pin must pass")
     bumped = manifest_with(agents_version=manifest.agents_version + 1)
     stale_paths = flagged_paths(bumped, "spawn-agents-version-pin")
     require(
@@ -202,11 +173,10 @@ def test_rubric_parity_guard() -> None:
     embedded = "通用网文内容 rubric：\n- 核心卖点：x\n- 标点节奏：y\n\nAI 味 fallback：\n"
 
     def build(root: Path, rubric_body: str, skill_body: str) -> None:
-        r = root / "skills/story-review/references/quality-rubric.md"
-        s = root / "skills/story-review/SKILL.md"
-        r.parent.mkdir(parents=True, exist_ok=True)
-        r.write_text(rubric_body, encoding="utf-8")
-        s.write_text(skill_body, encoding="utf-8")
+        write_files(root, {
+            "skills/story-review/references/quality-rubric.md": rubric_body,
+            "skills/story-review/SKILL.md": skill_body,
+        })
 
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -216,20 +186,11 @@ def test_rubric_parity_guard() -> None:
         require(table == ["核心卖点", "标点节奏"], f"only 核心维度 table counts, got {table}")
 
         build(root, rubric.replace("| 标点节奏 |", "| 标点节奏X |", 1), embedded)
-        require(
-            finding_codes(VALIDATOR.rubric_parity_findings(root)) == {"rubric-dimension-drift"},
-            "dimension only in embedded fallback must fail",
-        )
+        require(finding_codes(VALIDATOR.rubric_parity_findings(root)) == {"rubric-dimension-drift"}, "dimension only in embedded fallback must fail")
         build(root, rubric, embedded.replace("- 标点节奏：y\n", "", 1))
-        require(
-            finding_codes(VALIDATOR.rubric_parity_findings(root)) == {"rubric-dimension-drift"},
-            "dimension only in quality-rubric.md must fail",
-        )
+        require(finding_codes(VALIDATOR.rubric_parity_findings(root)) == {"rubric-dimension-drift"}, "dimension only in quality-rubric.md must fail")
         build(root, rubric, "没有内置 rubric 了\n")
-        require(
-            finding_codes(VALIDATOR.rubric_parity_findings(root)) == {"rubric-parity-unreadable"},
-            "missing embedded rubric must not pass vacuously",
-        )
+        require(finding_codes(VALIDATOR.rubric_parity_findings(root)) == {"rubric-parity-unreadable"}, "missing embedded rubric must not pass vacuously")
 
 
 def main() -> int:
