@@ -1,4 +1,4 @@
-<!-- Last synced with README.md: 2026-12-04 -->
+<!-- Last synced with README.md: 2026-12-06 -->
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/zenstory-ai/zenstory/main/apps/web/public/brand/zenstory-ai-mark.svg" alt="" width="76" height="76">
@@ -36,7 +36,7 @@
 
 ## What it is
 
-Oh Story covers the full web-fiction workflow for both serials and short stories: **chart scanning → bestseller deconstruction → outlining and drafting → de-AI editing → cover art**. It installs as 14 skills inside the coding agent you already use and runs on that agent's model—no GPU and no separate model setup required.
+Oh Story covers the full web-fiction workflow for both serials and short stories: **chart scanning → bestseller deconstruction → outlining and drafting → de-AI editing → cover art**. It installs as 14 skills inside the coding agent you already use and runs directly on that agent's model.
 
 - **Files as memory** — settings, outlines, chapters, and continuity tracking live in separate directories, with `追踪/_tracking-state.json` as the single source of truth that generates the continuity card, foreshadowing ledger, character snapshots, and author-truth / reader-known timelines; after context compaction or a new session, writing picks right back up from disk.
 - **7 specialist roles and read/write gates** — dedicated subagents handle outlining, drafting, continuity checks, character design, research, manuscript search, and chapter extraction; **36 five-part genre packs** (22 long-form + 14 short-form) load by writing stage, and benchmark deconstruction outputs auto-recall into outlining and drafting; long-form gates hard-block drafting when a chapter outline (single-chapter or range) or tracking state is missing/corrupt while flagging uncommitted prior chapters as soft pre-write advisories, and post-write checks catch cut-off endings, leaked outline jargon, and stock AI phrasing (see [Architecture & project layout](docs/architecture_EN.md) and [Knowledge base](docs/knowledge-base_EN.md)).
@@ -133,21 +133,17 @@ Fallen comrade Han Shusheng automatically gets a character profile card while Ta
 
 Output: [`正文/第022章_他没回来.md`](demo/长篇/让你管账号，你高燃混剪炸全网/正文/第022章_他没回来.md) · [`大纲/细纲_第022章.md`](demo/长篇/让你管账号，你高燃混剪炸全网/大纲/细纲_第022章.md) · [`设定/角色/韩树生.md`](demo/长篇/让你管账号，你高燃混剪炸全网/设定/角色/韩树生.md) · [`追踪/逐章记录/第022章.md`](demo/长篇/让你管账号，你高燃混剪炸全网/追踪/逐章记录/第022章.md)
 
-### Long-form deconstruction: scores backed by concrete reasons
+### Long-form deconstruction: cross-chapter foreshadowing, reusable craft, and platform boundaries
 
-`/story-long-analyze` on the first 23 chapters of *Coiling Dragon* (~62k characters, analyzed purely as study material), scored against what Fanqie progression-fantasy readers expect:
+`/story-long-analyze` breaks down the first 23 chapters of *Coiling Dragon* (~62k characters, analyzed purely as study material) into 4 plot arcs, character dossiers, setting sheets, and a cross-chapter foreshadowing map—separating what to reuse from what not to copy:
 
-| Dimension | Score | Note (excerpt) |
-|------|------|------|
-| Opening hook | 2 | The first 500 characters are pure geography plus a morning-drill ensemble — no suspense, conflict or contrast. Immersion is solid, immediate pull is weak. |
-| Protagonist | 4 | Named late (paragraph 60), introduced through others' astonishment; "declining noble house + six-year-old prodigy" sets the contrast. The strongest of the three chapters. |
-| Payoff design | 1 | Zero conventional payoffs across three chapters; gratification is deliberately delayed to the chapter-18 cheat item, betting on compounding immersion. |
+| Extracted layer | Findings (excerpt) |
+|------|------|
+| Cross-chapter payoff chain (the Coiling Dragon ring's three faces) | Ch. 6–7: written off by the protagonist as a worthless trinket strung on hemp cord; Ch. 17: drinks blood while he shields his brother under his clothes—readers see the glow while nobody in-scene notices; Ch. 18: awakens as a grand-magus spirit mentor. One prop shifts roles across 12 chapters, using POV misdirection to widen the payoff gap. |
+| Worldbuilding delivery & double-duty setup | Power tiers and bloodline lore arrive naturally through the drillmaster's lectures and father-son talks instead of narrator info-dumps; the "Four Supreme Warriors" introduced as distant legend in Ch. 1 snaps back in Ch. 2 as the protagonist's own bloodline. |
+| Platform migration boundary (what to steal vs. skip) | Local craft techniques (mentor-voiced exposition, delayed naming, kindness triggering the cheat) transfer cleanly; the slow-burn pacing—9,000+ opening characters with zero conventional payoffs and Ch. 8–19 casting the protagonist as a bystander—would lose readers if copied onto fast-payoff platforms like Fanqie. |
 
-> **Overall**: an extreme structure — strong on character, zero on payoff. Copying this opening
-> would lose Fanqie readers, but the local techniques it yields (exposition through a mentor,
-> delayed naming, externalising resolve through the body) are highly reusable.
-
-Full report: [`demo/拆文库/盘龙/拆文报告.md`](demo/拆文库/盘龙/拆文报告.md)
+When outlining or drafting a new serial, `/story-long-write` automatically recalls the structure and techniques from this report. Full report: [`demo/拆文库/盘龙/拆文报告.md`](demo/拆文库/盘龙/拆文报告.md)
 
 ### Short-form deconstruction: turning past work into reusable structure
 
@@ -276,7 +272,7 @@ flowchart LR
 
 | Skill | Trigger | Description |
 |:------|:--------|:------------|
-| `story-long-analyze` | `/story-long-analyze` | Long-form deconstruction — Golden Three Chapters, payoff cadence, and pacing analysis |
+| `story-long-analyze` | `/story-long-analyze` | Long-form deconstruction — Golden Three Chapters, plot arcs & foreshadowing map, pacing, and reusable craft |
 | `story-long-scan` | `/story-long-scan` | Long-form chart scan — market trends across Qidian, Fanqie, Jinjiang, Qimao, and Ciweimao |
 | `story-short-analyze` | `/story-short-analyze` | Short-form deconstruction — story core, structure, emotional curve, twists, measured voice metrics, and craft techniques |
 | `story-short-scan` | `/story-short-scan` | Short-form chart scan — trending topics across Zhihu Yanyan, Fanqie, Qimao, Heiyan, and Dianzhong |
