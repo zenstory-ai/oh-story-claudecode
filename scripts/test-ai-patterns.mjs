@@ -1922,5 +1922,41 @@ describe("check-ai-patterns.js", () => {
       0,
       "natural spoken breathing without 因为/毕竟/所以 must not trigger low-connective-density-tic"
     );
+
+    // 15) calm-simile: single advisory, >=2 review_required, scenery exemption, quote exemption, dedup
+    const fCalmSingle = writeFixture("calm-simile-single.md", [
+      "他放下杯子，平静得好像在讨论明天早饭吃什么。",
+      "屋里没人敢接话。",
+    ]);
+    const csSingle = runDetector(["--mode=long", "--json", fCalmSingle])
+      .json()
+      .findings.filter((f) => f.type === "calm-simile");
+    assert.equal(csSingle.length, 1, JSON.stringify(csSingle));
+    assert.equal(csSingle[0].severity, "advisory");
+    assert.equal(csSingle[0].review, "semantic");
+
+    const fCalmDouble = writeFixture("calm-simile-double.md", [
+      "他的声音平静得像是在动物园隔着玻璃看一只黑猩猩。",
+      "江海喝了口水，神色平淡，好像刚从菜市场拎回一把芹菜。",
+    ]);
+    const csDoubleRes = runDetector(["--mode=long", "--json", "--fail-on=review_required", fCalmDouble]);
+    assert.equal(csDoubleRes.status, 1);
+    const csDouble = csDoubleRes.json().findings.filter((f) => f.type === "calm-simile");
+    assert.equal(csDouble.length, 2, JSON.stringify(csDouble));
+    assert.ok(csDouble.every((f) => f.severity === "review_required" && f.review === "mechanical"));
+
+    const fCalmSafe = writeFixture("calm-simile-safe.md", [
+      "潭水漆黑如墨，平静得像是一面黑色的镜子，没有一丝波纹。",
+      "唯有那池暗红的水，平静得像块凝固的血玉，连一丝涟漪都没有。",
+      "他说：“你现在平静得好像在讨论明天天气一样。”",
+      "她回道：“他刚才也平静得像是在念一份清单。”",
+    ]);
+    assert.equal(
+      runDetector(["--mode=long", "--json", fCalmSafe])
+        .json()
+        .findings.filter((f) => f.type === "calm-simile").length,
+      0,
+      "natural scenery water/lake descriptions and quoted dialogue must not trigger calm-simile"
+    );
   });
 });

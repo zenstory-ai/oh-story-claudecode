@@ -14,7 +14,7 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
 
 - 未限定范围时完整查表达、用笔、故事三层；用户指定词句、段落或某类问题时只查指定范围。
 - 可直接修表达、恢复已有承接、删无功能冗余或调详略，但须保护伏笔、因果、人物选择、情绪体验与揭露顺序。改变事件、动机、结果或新增成立条件，须先出设计提案获授权；不靠加微动作、没用的材质穿搭和空镜摆设或硬造冲突制造「真人感」。
-- 文风裁决只管表达，不改事实与信息边界。准确直写情绪、角色算账判断、带立场叙述与功能性停顿均可保留，不机械套「只展示不说明」、固定句长或删减率。
+- 文风裁决只管表达，不改事实与信息边界。准确直写情绪、角色心里盘算与判断、带立场叙述与功能性停顿均可保留，不机械套「只展示不说明」、固定句长或删减率。
 - 只要求检测时只出诊断、不改正文；说「去AI味」「这篇太AI了」按改稿处理（表达与用笔直接改，故事层缺口给选项待授权）。作者报告用白话、原文位置与读感后果，不写检测类别名或脚本字段。
 - 长篇项目（有 `正文/` 与 `追踪/`）涉及核心事件、结局或关系走向修改时，即使已授权也带诊断转 `/story-long-write`「修改第X章」以同步追踪；仅修表达、用笔或不改结局的局部细节与事实自洽补洞且获授权时可直接改，有追踪字段变动再补提交。
 - 接收外部报告或 `/story-review` 结论时，只提取可定位到正文的问题。只复用调用方已有的作者偏好，独立调用不查不记作者记忆。
@@ -25,7 +25,7 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
 
 由正文路径定书目录与篇幅：单个 `正文.md` 为短篇，`正文/` 下逐章文件为长篇（优先作者/项目明确说明）。短篇必读 [references/short-deslop.md](references/short-deslop.md)，其规则覆盖表优先于通用默认值。
 
-读取 [references/deslop-guide.md](references/deslop-guide.md)（含表达/用笔/故事三层方法、deslop-guide.md「按检测类别或问题限定范围」与 29 类脚本信号索引）；需核对具体词条时再查 [references/banned-words.md](references/banned-words.md)。通读本次正文并按需查相关前文/已定设计，不整读无关全书；资料缺失标明未知。多章时逐章跑完 Phase 1–4 再进下一章。
+读取 [references/deslop-guide.md](references/deslop-guide.md)（含表达/用笔/故事三层方法、deslop-guide.md「按检测类别或问题限定范围」与 30 类脚本信号索引）；需核对具体词条时再查 [references/banned-words.md](references/banned-words.md)。通读本次正文并按需查相关前文/已定设计，不整读无关全书；资料缺失标明未知。多章时逐章跑完 Phase 1–4 再进下一章。
 
 本地正文先跑确定性预检（从本 skill 根执行，正文用绝对路径；`--mode=auto` 对 `正文.md` 自动走 short 模式，非 `正文.md` 的短篇文件传 `--mode=short`）：
 

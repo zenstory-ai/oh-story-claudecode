@@ -214,9 +214,10 @@ test("proseNetFindings covers hard signals, quotes, apostrophes, toxic rules, co
   }
 })
 
-test("cross-file parity with check-ai-patterns.js across all 6 toxic prose rules, exclusions, and scale", () => {
+test("cross-file parity with check-ai-patterns.js across all 7 toxic prose rules, exclusions, and scale", () => {
   const TOXIC_RULES = [
     "voice-contrast",
+    "calm-simile",
     "negation-parade",
     "not-is-comparison",
     "reverse-not-is",
@@ -252,6 +253,47 @@ test("cross-file parity with check-ai-patterns.js across all 6 toxic prose rules
         "他声音并不响亮，偏偏字字清楚。\n" +
         "老者声音不高，但整个院子都静了。\n",
       expectedRules: ["voice-contrast"],
+    },
+
+    // 1b. calm-simile (threshold 2 * scale, scenery & quote exclusions)
+    cs_block: {
+      text:
+        "他开口了。\n" +
+        "他平静得好像在讨论明天早饭吃什么。\n" +
+        "她神色平淡，像是在超市挑一颗大白菜。\n",
+      expectedRules: ["calm-simile"],
+    },
+    cs_below: {
+      text: "他开口了。\n他平静得好像在讨论明天早饭吃什么。\n屋里安静了下来。\n",
+      expectedRules: [],
+    },
+    cs_scenery_ok: {
+      text:
+        "潭水漆黑如墨，平静得像是一面黑色的镜子。\n" +
+        "唯有那池暗红的水，平静得像块凝固的血玉。\n",
+      expectedRules: [],
+    },
+    cs_quoted_ok: {
+      text:
+        "他说：「他平静得好像在讨论明天早饭吃什么。」\n" +
+        "她回道：「你刚才也平静得像是在买菜。」\n",
+      expectedRules: [],
+    },
+    cs_scale2_below: {
+      text:
+        `${longPad}` +
+        "他平静得好像在讨论明天早饭吃什么。\n" +
+        "她神色平淡，像是在超市挑一颗大白菜。\n",
+      expectedRules: [],
+    },
+    cs_scale2_block: {
+      text:
+        `${longPad}` +
+        "他平静得好像在讨论明天早饭吃什么。\n" +
+        "她神色平淡，像是在超市挑一颗大白菜。\n" +
+        "老者冷静得仿佛在看一只蝼蚁。\n" +
+        "他声音平静，好像刚从楼下散步回来。\n",
+      expectedRules: ["calm-simile"],
     },
 
     // 2. negation-parade (threshold 2 * scale)
