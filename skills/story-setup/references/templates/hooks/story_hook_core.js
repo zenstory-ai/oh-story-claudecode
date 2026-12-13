@@ -967,13 +967,17 @@ const TOXIC_TRAILER_LINE_CAP_MIN_DOC_CHARS = 500
 const TOXIC_SCALE_UNIT_CHARS = 4500
 const TOXIC_NOT_IS_MIN_HITS = 3
 const TOXIC_VOICE_MIN_HITS = 2
+const TOXIC_CALM_SIMILE_MIN_HITS = 2
 const TOXIC_PARADE_MIN_HITS = 2
 const TOXIC_TRAILER_MIN_HITS = 2
 // 不收 em-dash（check-ai-patterns.js 里旁白破折号按密度触发，长短篇均允许适量标准 ——）是有意的：
 // 畸形破折号由 normalize-punctuation.js 确定性统一为 ——；这张网只推回需要模型动笔改写的句式，
 // 且单章计数门槛与 check-ai-patterns.js 的 review_required 线逐项一致。
+const TOXIC_CALM_SIMILE_SCENERY_PRE = /(?:海面|湖面|水面|江面|河面|池水|湖水|海水|江水|河水|大河|大海|溪水|潭水|池塘|夜空|天色|风浪|浪涛|草原|大地|荒原|的水)[^。！？!?\n]{0,8}$/
 const TOXIC_SENTENCE_PATTERNS = [
   [/(?:声音|嗓音|语调|语气)(?:(?:并)?不[大高响亮]|很淡)[^。！？!?\n]{0,16}[却但偏]/g, "voice-contrast", "删「不X…却Y」反差腔，直接写台词分量、利害后果或在场反应。"],
+  [/(?:平静|冷静|平淡|冷淡|淡漠|淡然|淡定|镇定|平直|轻描淡写)得(?:好像|像是|仿佛|如同|犹如|好似|宛如|就像|像)[^。！？!?\n]{0,20}/g, "calm-simile", "删「平静得好像/像是…」生造比喻腔，直接写台词、神情或当下利害判断。"],
+  [/(?:语气|声音|语调|神色|神情|眼神|脸色|表情|态度|口吻)[^。！？!?\n]{0,8}(?:平静|冷静|平淡|冷淡|淡漠|淡然|淡定|平直)[，,、]?\s*(?:好像|像是|仿佛|如同|犹如|好似|宛如|就像|像在)[^。！？!?\n]{0,20}/g, "calm-simile", "删「平静得好像/像是…」生造比喻腔，直接写台词、神情或当下利害判断。"],
   [/(?:没有[^。！？!?\n，,]{1,12}[，,]){2}/g, "negation-parade", "「没有…，没有…」排比删到只剩一个或全删，改写正面在场的细节。"],
   [/是[^。！？!?\n，,]{1,12}[，,]\s*(?:而)?不是[^。！？!?\n]{1,20}/g, "reverse-not-is", "删否定铺垫，直接写后项（直白情绪、判断、对话或具体细节皆可）。"],
   [/不是[^。！？!?\n]{1,16}[，,。！？!?]\s*(?:(?:也|还)?不是[^。！？!?\n]{1,16}[，,。！？!?]\s*)*(?:而)?是/g, "not-is-comparison", "删否定铺垫，直接写后项（直白情绪、判断、对话或具体细节皆可）。"],
@@ -1043,6 +1047,7 @@ function matchToxicSentences(line) {
     while ((match = regex.exec(line)) !== null) {
       if (label === "not-is-comparison" && toxicNotIsExcluded(line, match[0], match.index)) continue
       if (label === "reverse-not-is" && toxicReverseNotIsExcluded(line, match[0], match.index)) continue
+      if (label === "calm-simile" && order === 1 && TOXIC_CALM_SIMILE_SCENERY_PRE.test(line.slice(Math.max(0, match.index - 16), match.index))) continue
       const cpStart = Array.from(line.slice(0, match.index)).length
       const cpEnd = cpStart + Array.from(match[0]).length
       candidates.push([cpStart, cpEnd, order, label, fix, match[0]])
@@ -1207,6 +1212,7 @@ function toxicPhraseFindings(text, whitelist = [], rescan = toxicRescanHint(""),
   for (const [lineNo, label, fix, matched] of sentenceHits) {
     if ((label === "not-is-comparison" || label === "reverse-not-is") && notIsCombined < notIsThreshold) continue
     if (label === "voice-contrast" && (counts.get("voice-contrast") || 0) < TOXIC_VOICE_MIN_HITS * scale) continue
+    if (label === "calm-simile" && (counts.get("calm-simile") || 0) < TOXIC_CALM_SIMILE_MIN_HITS * scale) continue
     if (label === "negation-parade" && (counts.get("negation-parade") || 0) < TOXIC_PARADE_MIN_HITS * scale) continue
     findings.push(`第${lineNo}行 毒句式[${label}]：『${codePointSlice(matched, 0, 20)}』——${fix}`)
   }

@@ -25,6 +25,7 @@ Detect high-risk AI-flavor prose patterns that need human rewrite:
   - 低连接密度 (引号外叙述功能词/白话连接偏少且中长句不足，像提纲/电报体)
   - 监控摄像头式动作清单 (同段连续摆放动作动词，缺少视角温度/情绪缓冲)
   - 音量反差腔 (声音不高/不大…却…, 实战漏网句式)
+  - 平静比喻腔 (平静/平淡得好像/像是…接疏离或生造比喻, 实战漏网句式)
   - 否定排比 (没有X，没有Y…连排 / 没X…只是Y 先否定后肯定, 实战漏网句式)
   - 工整并列 (至于X不X，怎么X / 同动词「不V A，不V B」，含台词，advisory)
   - 反序对比 (是A，不是B — not-is 的反序变种, 实战漏网句式)
@@ -39,7 +40,7 @@ Detect high-risk AI-flavor prose patterns that need human rewrite:
   - 闲笔道具摆设过密 (--mode=long 没用的材质/服饰/光影/环境音效摆设聚集且叙述口语连接词偏低，advisory)
 
 Book-local .deslop-whitelist literal spans are excluded from style scanning (no regex or ancestor inheritance).
-Each finding carries severity: review_required for high-risk stylistic patterns (not-is-comparison / em-dash / voice-contrast / negation-parade / reverse-not-is / trailer-ending / trailer-summary), where single/low-count hits of rhetorical patterns (or moderate narration em-dash density, and all short-mode narration em-dash density) downgrade to semantic advisory and high-density clusters (or long-mode dense narration em-dash / trailer-summary) require explicit review-and-ack. This is a local style/readability soft-gate, not an AIGC detector score; functional human text can be kept with explicit acknowledgement instead of hard-blocked.
+Each finding carries severity: review_required for high-risk stylistic patterns (not-is-comparison / em-dash / voice-contrast / calm-simile / negation-parade / reverse-not-is / trailer-ending / trailer-summary), where single/low-count hits of rhetorical patterns (or moderate narration em-dash density, and all short-mode narration em-dash density) downgrade to semantic advisory and high-density clusters (or long-mode dense narration em-dash / trailer-summary) require explicit review-and-ack. This is a local style/readability soft-gate, not an AIGC detector score; functional human text can be kept with explicit acknowledgement instead of hard-blocked.
 或 advisory (period-stutter / long-paragraph / micro-action-tic / negation-pair-tic / stock-reaction-tic / action-list-tic / abstract-summary-tic / cliche-density-tic / metaphor-density-tic / reasoning-chain-tic / system-notice-formality-tic / overcompressed-prose-tic / low-connective-density-tic / idle-prop-decoration-tic / quote-emphasis-tic / formulaic-parallelism / ellipsis-density-tic / exclamation-density-tic / dramatic-cliche-tic / romance-cliche-tic / short-plastic-reaction-tic / staccato-paragraph-tic，是提示，justified 的长推理/氛围段可保留)。
 --fail-on=blocking 只在出现 hard blocking finding 时退出 1（当前风格规则均为 review_required/advisory，故返回 0）；--fail-on=review_required 在出现 blocking 或 review_required finding 时退出 1（阻断门禁请加 --fail-on=review_required）；默认 --fail-on=all 有任何 finding 即退出 1。
 Each finding also carries review: mechanical（表面形态确定、就地改写或确认保留即可）或 semantic（可能承担叙事功能，需读上下文判断是否保留）；review_required / blocking 一律 mechanical。--list-review-classes 输出完整分类表（JSON）。
@@ -256,6 +257,17 @@ const QUOTE_SOURCES = QUOTE_PAIRS.map(([open, close]) => `${escapeRegExp(open)}[
 // 校准：《万疆》20 章 0 命中，demo 前 20 章 0 命中。
 const VOICE_CONTRAST_PATTERN = /(?:声音|嗓音|语调|语气)(?:(?:并)?不[大高响亮]|很淡)[^。！？!?\n]{0,16}[却但偏]/g;
 
+// 平静比喻腔（实战漏网 F）：「平静得好像在讨论明天的天气」「语气平淡得像是在买菜」等
+// 「平静/冷静/平淡…得好像/像是/仿佛/如同…」后接疏离或生造比喻，是高频 AI 语气模板。
+// 排除湖面/海面/水面/池水/潭水/夜空等自然景物主语；引号外叙述单处降为 advisory（semantic），
+// 同章 ≥2*scale 处升为 review_required。
+// 校准（MongoDB novel 34,817 章/篇）：七猫 9,844 章 ≥1 处 0.305%、≥2*scale 0.000%；
+// 番茄 9,990 章 ≥1 处 1.381%、≥2*scale 0.070%；黑岩 4,999 篇整篇短篇 ≥2*scale 0.040%；
+// 点众 9,984 章 ≥1 处 1.092%、≥2*scale 0.050%（全平台均显著低于 voice-contrast）。
+const CALM_SIMILE_DE_PATTERN = /(?:平静|冷静|平淡|冷淡|淡漠|淡然|淡定|镇定|平直|轻描淡写)得(?:好像|像是|仿佛|如同|犹如|好似|宛如|就像|像)[^。！？!?\n]{0,20}/g;
+const CALM_SIMILE_VOICE_PATTERN = /(?:语气|声音|语调|神色|神情|眼神|脸色|表情|态度|口吻)[^。！？!?\n]{0,8}(?:平静|冷静|平淡|冷淡|淡漠|淡然|淡定|平直)[，,、]?\s*(?:好像|像是|仿佛|如同|犹如|好似|宛如|就像|像在)[^。！？!?\n]{0,20}/g;
+const CALM_SIMILE_SCENERY_PRE_PATTERN = /(?:海面|湖面|水面|江面|河面|池水|湖水|海水|江水|河水|大河|大海|溪水|潭水|池塘|夜空|天色|风浪|浪涛|草原|大地|荒原|的水)[^。！？!?\n]{0,8}$/;
+
 // 否定排比（实战漏网 B）：「没有伴奏，没有和声，没有提词器。」同句 ≥2 个「没有X，」连排；
 // 变体「他没炫技，没有那种…架势。他只是唱」先否定铺垫、再用「只是/只会/只有」收肯定。
 // 只收「没/没有」段，不收「不X」段——真人叙述里「不哭不闹」类太常见，收进来误报换不来收益。
@@ -409,6 +421,7 @@ const SHORT_PLASTIC_REACTION_MIN_HITS = 2;
 const DENSITY_SCALE_UNIT_CHARS = 4500;
 const NOT_IS_BLOCKING_MIN_HITS = 3;
 const VOICE_CONTRAST_BLOCKING_MIN_HITS = 2;
+const CALM_SIMILE_BLOCKING_MIN_HITS = 2;
 const NEGATION_PARADE_BLOCKING_MIN_HITS = 2;
 const TRAILER_ENDING_BLOCKING_MIN_HITS = 2;
 
@@ -419,6 +432,7 @@ const TRAILER_ENDING_BLOCKING_MIN_HITS = 2;
 //   type                         review      理由
 //   not-is-comparison            mechanical  固定句式模板「不是A，而是B」，blocking
 //   voice-contrast               mechanical  固定反差模板「声音不大…却」，blocking
+//   calm-simile                  mechanical  固定语气比喻模板「平静得好像/像是…」，blocking
 //   negation-parade              mechanical  固定否定排比模板，blocking
 //   reverse-not-is               mechanical  固定反序对比模板「是A，不是B」，blocking
 //   trailer-ending               mechanical  文末窗口固定预告短语，blocking
@@ -443,6 +457,7 @@ const TRAILER_ENDING_BLOCKING_MIN_HITS = 2;
 const REVIEW_CLASSES = Object.freeze({
   'not-is-comparison': 'mechanical',
   'voice-contrast': 'mechanical',
+  'calm-simile': 'mechanical',
   'negation-parade': 'mechanical',
   'reverse-not-is': 'mechanical',
   'trailer-ending': 'mechanical',
@@ -729,6 +744,8 @@ function applyDensitySeverityGates(findings, proseChars = 0, mode = 'long') {
       block = notIsCombined >= notIsThreshold;
     } else if (f.type === 'voice-contrast') {
       block = (counts.get('voice-contrast') || 0) >= VOICE_CONTRAST_BLOCKING_MIN_HITS * scale;
+    } else if (f.type === 'calm-simile') {
+      block = (counts.get('calm-simile') || 0) >= CALM_SIMILE_BLOCKING_MIN_HITS * scale;
     } else if (f.type === 'negation-parade') {
       block = (counts.get('negation-parade') || 0) >= NEGATION_PARADE_BLOCKING_MIN_HITS * scale;
     } else if (f.type === 'trailer-ending') {
@@ -831,6 +848,7 @@ function scanProsePatterns(proseLines, mode = 'long', scale = 1) {
   }
 
   findings.push(...findVoiceContrast(proseLines));
+  findings.push(...findCalmSimile(proseLines));
   findings.push(...findNegationParade(proseLines));
   findings.push(...findFormulaicParallelism(proseLines));
   findings.push(...findReverseNotIs(proseLines));
@@ -878,6 +896,49 @@ function findVoiceContrast(proseLines) {
         severity: 'review_required',
         message: '音量反差腔：「声音不大/不高…却/但…」是 AI 高频反差模板；删掉音量铺垫，直接写台词分量、利害后果或在场者的立场反应。',
         excerpt: compact(text.slice(match.index, match.index + match[0].length)),
+      });
+    }
+  }
+
+  return findings;
+}
+
+// 平静比喻腔（实战漏网 F）：引号外叙述命中「平静/平淡得好像/像是…」或「语气/神色平静，好像/像是…」，
+// 排除湖面/海面/水面等自然景物主语；单处降为 advisory（semantic），同章 ≥2*scale 处升为 review_required。
+function findCalmSimile(proseLines) {
+  const findings = [];
+
+  for (const { text, lineNo } of proseLines) {
+    const trimmed = text.trim();
+    if (!trimmed || isDivider(trimmed) || isStructural(trimmed)) continue;
+    const masked = maskQuoted(text);
+    const spans = [];
+
+    CALM_SIMILE_DE_PATTERN.lastIndex = 0;
+    let match;
+    while ((match = CALM_SIMILE_DE_PATTERN.exec(masked)) !== null) {
+      const pre = masked.slice(Math.max(0, match.index - 16), match.index);
+      if (CALM_SIMILE_SCENERY_PRE_PATTERN.test(pre)) continue;
+      spans.push([match.index, match.index + match[0].length]);
+    }
+
+    CALM_SIMILE_VOICE_PATTERN.lastIndex = 0;
+    while ((match = CALM_SIMILE_VOICE_PATTERN.exec(masked)) !== null) {
+      const start = match.index;
+      const end = start + match[0].length;
+      if (spans.some(([s, e]) => start < e && end > s)) continue;
+      spans.push([start, end]);
+    }
+
+    spans.sort((a, b) => a[0] - b[0]);
+    for (const [start, end] of spans) {
+      findings.push({
+        line: lineNo,
+        column: start + 1,
+        type: 'calm-simile',
+        severity: 'review_required',
+        message: '平静比喻腔：「平静/平淡得好像/像是…」后接疏离或生造比喻是高频 AI 模板；删掉硬凑的比喻，直接写角色说的话、神情反应或当下利害判断。',
+        excerpt: compact(text.slice(start, end)),
       });
     }
   }
@@ -1837,7 +1898,7 @@ function findReasoningChainTic(proseLines) {
     column: 1,
     type: 'reasoning-chain-tic',
     severity: 'advisory',
-    message: `解释链密度过高：知道/明白/这意味着/必须/需要等论文式推导 ${hits} 处（${perKilo.toFixed(1)}/千字）；删掉“这意味着/按照这个逻辑”式公文腔，保留角色自己的利害算账与因果判断，或落到对话与选择后果，别全改成手眼小动作。`,
+    message: `解释链密度过高：知道/明白/这意味着/必须/需要等论文式推导 ${hits} 处（${perKilo.toFixed(1)}/千字）；删掉“这意味着/按照这个逻辑”式公文腔，保留角色自己的利害权衡与因果判断，或落到对话与选择后果，别全改成手眼小动作。`,
     excerpt: compact(samples.join(' | ')),
   }];
 }
