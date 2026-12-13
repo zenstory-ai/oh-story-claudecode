@@ -617,10 +617,10 @@ try {
   assert.strictEqual(legacyRes.json.sliced, false)
   assert.match(legacyRes.json.content, /老结构/)
 
-  // 4) 全 14 份现行短篇题材包均能干净分切 plan (1-3) 与 write (4-5)
+  // 4) 全 29 份现行短篇题材包均能干净分切 plan (1-3) 与 write (4-5)
   const shortGenreDir = path.join(repoRoot, 'skills/story-short-write/references/genre-styles')
   const shortFiles = fs.readdirSync(shortGenreDir).filter((f) => f.endsWith('.md')).sort()
-  assert.strictEqual(shortFiles.length, 14)
+  assert.strictEqual(shortFiles.length, 29)
   for (const file of shortFiles) {
     const g = file.slice(0, -3)
     const p = runSlicer(['--stage', 'plan', '--genre', g, '--json'])
