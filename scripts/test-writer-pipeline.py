@@ -417,7 +417,7 @@ class PipelineTests(unittest.TestCase):
                                   ('古代情缘 / 先婚后爱', '古言宅斗重生.md', '豪门虐恋追妻.md'),
                                   ('都市高手 / 强者回归', '都市高手修真.md', '都市高武异能.md'),
                                   ('男频乡村 / 赶山打猎', '男频年代乡村.md', '年代种田经商.md'),
-                                  ('民国旧影 / 督军府宅斗', '民国言情.md', '历史架空权谋.md'),
+                                  ('民国旧影 / 督军府宅斗', '古言宅斗重生.md', '历史架空权谋.md'),
                                   ('传统玄幻 · 玄幻言情', '传统玄幻仙侠.md', None)]:
             with self.subTest(genre=line, loser=loser):
                 self.put('设定/题材定位.md', f'# 题材定位\n- 题材类型：{line}\n')
@@ -923,7 +923,7 @@ class PipelineTests(unittest.TestCase):
         self.assertIn(f'对标/{full_title}/文风.md', report_body)
         self.assertIn('召回降档', report_body)
 
-        # 2026-12-13: 抗战谍战军事.md 独立承接男频抗战/民国谍战专线；女频民国旧影另走民国言情.md。
+        # 2026-12-13: 抗战谍战军事.md 独立承接男频抗战/民国谍战专线；女频民国旧影仍走古言宅斗重生.md。
         self.put('设定/题材定位.md', '- 题材类型：民国谍战\n## 对标登记\n- 主对标书：无\n')
         res_spy = self.call('build_writer_prompt.js', '--project', self.book, '--chapter', 1)
         self.assertEqual(res_spy.returncode, 0, res_spy.stderr)
@@ -1029,10 +1029,10 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(res_surv.returncode, 0, res_surv.stderr)
         self.assertIn('主流派包：agent-references/genre-styles/末世规则科幻.md', res_surv.stdout)
 
-        # 全量 46 长篇 + 29 短篇流派包跨包别名唯一性校验，以及代表性新增短篇流派包过构思契约检查。
+        # 全量 38 长篇 + 24 短篇流派包跨包别名唯一性校验，以及代表性新增短篇流派包过构思契约检查。
         for kind, directory, expected_count in (
-            ('long', ROOT / 'skills/story-long-write/references/genre-styles', 46),
-            ('short', ROOT / 'skills/story-short-write/references/genre-styles', 29),
+            ('long', ROOT / 'skills/story-long-write/references/genre-styles', 38),
+            ('short', ROOT / 'skills/story-short-write/references/genre-styles', 24),
         ):
             files = sorted(directory.glob('*.md'))
             self.assertEqual(len(files), expected_count, f'{kind} genre pack count mismatch')
@@ -1061,7 +1061,7 @@ class PipelineTests(unittest.TestCase):
                     seen_aliases[name] = fp.name
 
         phase2_script = ROOT / 'skills/story-short-write/scripts/check-phase2-contract.js'
-        for short_genre in ('校园青春暗恋', '仙侠奇幻末世', '规则民俗怪谈', '双女主', '科幻脑洞循环'):
+        for short_genre in ('校园青春暗恋', '仙侠奇幻末世', '规则民俗怪谈', '古言情缘', '职场行业反杀'):
             short_dir = self.book.parent / f'short-{short_genre}'
             short_dir.mkdir(parents=True, exist_ok=True)
             (short_dir / '设定.md').write_text(
@@ -1543,7 +1543,7 @@ class Round21RegressionTests(unittest.TestCase):
         cp = run_node(SCRIPTS / 'check-outline-copy.js', ch1)
         self.assertEqual(cp.returncode, 0, cp.stdout + cp.stderr)
 
-        # 9) Wave 5 + 75包拆分路由回归：男频 明星娱乐 进 男频文娱华娱.md、热血校园 进 男频重生青春.md、网游电竞 进 游戏电竞体育.md；
+        # 9) Wave 5 + 62包拆分路由回归：男频 明星娱乐 进 男频文娱华娱.md、热血校园 进 男频重生青春.md、网游电竞 进 游戏电竞体育.md；
         # 严格 BL 词表防 宿敌/纯爱 误劫男频或女频常规书。
         for genre, reader, expected_main, forbidden in [
             ('都市 / 明星娱乐', '男频', '男频文娱华娱.md', '通用长篇.md'),
@@ -1554,7 +1554,6 @@ class Round21RegressionTests(unittest.TestCase):
             ('古代情缘 / 宿敌 / 纯爱', '女频', '古言宅斗重生.md', '双男主.md'),
             ('纯爱', '大众', '双男主.md', '通用长篇.md'),
             ('ABO / 权谋', '女频', '双男主.md', '古言宅斗重生.md'),
-            ('双女主 / 双向救赎', '女频', '双女主.md', '双男主.md'),
         ]:
             with self.subTest(genre=genre, reader=reader):
                 self.set_profile(genre, reader)
@@ -1582,14 +1581,14 @@ class Round21RegressionTests(unittest.TestCase):
         if (self.book / '正文').exists():
             shutil.rmtree(self.book / '正文')
         sci_out = self.build_ok(1)
-        self.assertIn('主流派包：agent-references/genre-styles/星际机甲克苏鲁.md', sci_out)
+        self.assertIn('主流派包：agent-references/genre-styles/女频末世天灾囤货.md', sci_out)
         self.assertIn('星际向哨', sci_out)
         self.assertIn('首章尚无前文标题参照', sci_out)
         self.assertIn('召回降档：成立', sci_out)
 
         # R049 回归：build_architect_brief.js 与 build_writer_prompt.js 共用路由（支持主类型/频道/防纯爱误劫持）
         arch_sci_out, _ = self.brief('world')
-        self.assertTrue(any(name.startswith('genre-styles/星际机甲克苏鲁.md') for name in arch_sci_out['includes']), arch_sci_out['includes'])
+        self.assertTrue(any(name.startswith('genre-styles/女频末世天灾囤货.md') for name in arch_sci_out['includes']), arch_sci_out['includes'])
 
         # 4 字复合词（商战职场 / 实业崛起）命中 官场商战职场.md 的职场博弈切片，且 architect 同路由
         self.put('设定/题材定位.md', '# 题材定位\n- 题材参考包：商战职场\n- 子类型：实业崛起 / 职场博弈\n- 目标读者：男频\n- 主对标书：无\n')
