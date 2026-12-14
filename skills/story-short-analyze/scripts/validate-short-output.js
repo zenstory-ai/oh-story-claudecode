@@ -18,9 +18,11 @@ const fs = require('fs')
 const path = require('path')
 
 const VALID_GENRES = new Set([
-  '追妻火葬场', '总裁豪门', '世情打脸', '宅斗宫斗', '年代重生打脸',
-  '脑洞设定流', '复仇打脸', '甜宠', '男频都市反杀', '双男主',
-  '悬疑', '校园青春暗恋', '仙侠奇幻末世', '通用短篇',
+  '追妻火葬场', '总裁豪门', '世情打脸', '职场行业反杀', '宅斗宫斗',
+  '古言情缘', '年代重生打脸', '脑洞设定流', '复仇打脸', '甜宠',
+  '亲情温情救赎', '娱乐圈明星', '男频都市反杀', '男频历史架空', '男频重生校园',
+  '男频玄幻高武', '双男主', '悬疑', '规则民俗怪谈', '校园青春暗恋',
+  '仙侠奇幻末世', '末世重生求生', '都市玄学奇幻', '通用短篇',
 ])
 
 const VALID_REVERSAL_TYPES = new Set([
@@ -192,7 +194,7 @@ function validateShortOutput(dirPath) {
       errors.push(`_meta.json.word_count 须为正整数（当前：${JSON.stringify(meta.word_count)}）`)
     }
     if (!VALID_GENRES.has(meta.genre_detected)) {
-      errors.push(`_meta.json.genre_detected 不在合法 14 类枚举内（当前：${JSON.stringify(meta.genre_detected)}）`)
+      errors.push(`_meta.json.genre_detected 不在合法 24 类枚举内（当前：${JSON.stringify(meta.genre_detected)}）`)
     }
     if (!Array.isArray(meta.stages_completed) || ![2, 3, 4, 5, 6].every((s) => meta.stages_completed.includes(s))) {
       errors.push(`_meta.json.stages_completed 须包含 [2,3,4,5,6]（当前：${JSON.stringify(meta.stages_completed)}）`)
