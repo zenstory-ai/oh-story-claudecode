@@ -1,6 +1,6 @@
 # Agent 参考资料 Profile 契约
 
-> 本文件是 story-architect 的唯一资料清单，agent 模板不重复列出。任务包未覆盖的问题选择 `long` 或 `short` 后，只加载 `Common + 当前 profile`；不自行加读表外文件，流派包按书只读命中的 1 份。其他 agent 按自身模板读取，沿用这里的 long / short 选择规则和质量覆盖。
+> 本文件是 story-architect 的唯一资料清单，agent 模板不重复列出。任务包未覆盖的问题选择 `long` 或 `short` 后，只加载 `Common + 当前 profile`；不自行加读表外文件，流派包按书只读主会话选定的 1 份。其他 agent 按自身模板读取，沿用这里的 long / short 选择规则和质量覆盖。
 
 ## 选择规则
 
@@ -39,7 +39,7 @@ Long profile 禁止读取 `short-*` 文件，不得套用短篇固定小节数�
 
 Short profile 禁止读取 `long-*`、`flow-*`、`benchmark-recall.md` 或 `genre-styles/*`（长篇流派包）；不得把卷级、日更或跨十几章指标当硬门槛。
 
-## 长篇流派包索引（Long profile 按书只读命中 1 份，共 38 份）
+## 长篇流派包索引（Long profile 按书只读选定的主包，共 38 份）
 
 - 男频：[都市脑洞系统](genre-styles/都市脑洞系统.md)、[都市日常神豪](genre-styles/都市日常神豪.md)、[都市高手修真](genre-styles/都市高手修真.md)、[都市高武异能](genre-styles/都市高武异能.md)、[御兽全民转职](genre-styles/御兽全民转职.md)、[男频重生青春](genre-styles/男频重生青春.md)、[男频文娱华娱](genre-styles/男频文娱华娱.md)、[爱国科研黑科技](genre-styles/爱国科研黑科技.md)、[传统玄幻仙侠](genre-styles/传统玄幻仙侠.md)、[玄幻脑洞反套路](genre-styles/玄幻脑洞反套路.md)、[家族宗门修仙](genre-styles/家族宗门修仙.md)、[历史架空权谋](genre-styles/历史架空权谋.md)、[历史脑洞天幕](genre-styles/历史脑洞天幕.md)、[抗战谍战军事](genre-styles/抗战谍战军事.md)、[末世规则科幻](genre-styles/末世规则科幻.md)、[西方奇幻领主](genre-styles/西方奇幻领主.md)、[游戏电竞体育](genre-styles/游戏电竞体育.md)、[动漫男频衍生](genre-styles/动漫男频衍生.md)、[官场商战职场](genre-styles/官场商战职场.md)、[男频年代乡村](genre-styles/男频年代乡村.md)
 - 双频：[悬疑灵异](genre-styles/悬疑灵异.md)、[刑侦探案悬疑](genre-styles/刑侦探案悬疑.md)、[美食日常经营](genre-styles/美食日常经营.md)、[诸天万界穿梭](genre-styles/诸天万界穿梭.md)、[快穿无限流](genre-styles/快穿无限流.md)

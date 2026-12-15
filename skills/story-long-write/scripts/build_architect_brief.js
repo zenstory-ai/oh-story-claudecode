@@ -12,8 +12,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { parse: parseVolume, sliceArc, stripRetired, unitChapterRange } = require('./outline_view.js');
 const {
-  genreLine,
-  matchGenreCards,
+  selectedGenreCards,
   isPrimaryBenchmarkCrossGenre,
   sliceGenrePack,
   findPrimaryBenchmarkDir,
@@ -47,8 +46,6 @@ const {
 
 const SKILL_ROOT = path.resolve(__dirname, '..');
 const REFERENCES = path.join(SKILL_ROOT, 'references');
-const GENRE_STYLE_DIR = path.join(REFERENCES, 'genre-styles');
-const FALLBACK_STYLE = path.join(GENRE_STYLE_DIR, '通用长篇.md');
 const WORK_DIR = ['.story', 'work', '排纲'];
 const FENCE_OPEN_RE = /^[ ]{0,3}(`{3,}|~{3,})([^\n]*)$/;
 const FENCE_TAG_RE = /(?:^|\s)template=(\S+)/;
@@ -193,14 +190,6 @@ function templates(name, ...tags) {
     blocks.push(`### ${TEMPLATE_TARGETS[tag] || tag}\n\n\`\`\`markdown\n${body.trim()}\n\`\`\``);
   }
   return blocks.join('\n\n');
-}
-
-function matchPrimaryGenreStyle(project) {
-  if (!project) return null;
-  if (!genreLine(project)) return null;
-  const matched = matchGenreCards(project);
-  if (matched.length) return matched[0][0];
-  return readText(FALLBACK_STYLE) ? FALLBACK_STYLE : null;
 }
 
 function conditionalReads(task) {
@@ -726,7 +715,7 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
   if (!blocks.length && !pinnedTailBlocks.length) return null;
   if (crossInfo.cross) {
     pinnedTailBlocks.unshift(
-      `### 跨题材对标隔离提醒\n- 主对标「${primary.name}」与本书不同题材（${crossInfo.reason}）：只借鉴结构、节奏与反转骨架，绝不借鉴其文风、原文例段与世界观专名，正文文风由本书流派包兜底。`
+      `### 跨题材对标隔离提醒\n- 主对标「${primary.name}」（${crossInfo.reason}）：只借鉴结构、节奏与反转骨架，绝不借鉴其文风、原文例段与世界观专名，正文文风由本书流派包兜底。`
     );
   }
   const tailText = pinnedTailBlocks.join('\n\n');
@@ -742,7 +731,7 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
 
 function build(task, volume, chapters, project = null, rulesOnly = false) {
   const outside = '写作技法只读本包，外加包末「按条件可读」里条件满足的项。';
-  const matchedPack = matchPrimaryGenreStyle(project);
+  const matchedPack = selectedGenreCards(project)[0]?.[0];
   let head;
   let parts;
   if (task === 'world') {
@@ -834,6 +823,7 @@ function build(task, volume, chapters, project = null, rulesOnly = false) {
       parts.push([label, sliced.text]);
     }
   }
+  if (!matchedPack) head += '\n请主会话读故事后在 设定/题材定位.md 补齐「题材参考包」正式包名，再重建任务包。';
   parts.push(['SKILL.md（新增物三级）', NEW_ADDITION_TIERS]);
   parts.push(['按条件可读（包外）', conditionalReads(task)]);
   const body = [

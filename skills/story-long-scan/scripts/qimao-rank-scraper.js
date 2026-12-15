@@ -277,26 +277,9 @@ const LIBRARY_DEFAULT_PAGES = 3;
 const LIBRARY_MAX_PAGES = 10;
 const LIBRARY_REQUEST_GAP_MS = 800;
 const LIBRARY_SPARSE_BELOW = 15;
-// 七猫出版频道（ch=3）及混入全站书库的非网文大类与专有子分类，扫描时自动剔除以免污染网文分布。
-const PUBLISHED_MAIN_CATEGORIES = new Set([
-  "人文社科", "出版小说", "少儿教育", "文学艺术", "经典文学", "经管励志", "出版",
-  "出版物", "文学", "社科", "传记", "科普", "医学", "生活", "工具书", "现实主义",
-]);
-const PUBLISHED_SUB_CATEGORIES = new Set([
-  "散文随笔", "健康养生", "科普读物", "历史文化", "成功有道", "少儿读物", "人物传记",
-  "励志鸡汤", "企业管理", "艺术生活", "心理读物", "外国文学", "亲子教育", "理财经济",
-  "中国文学", "评论研究", "诗词歌赋", "思想政治", "历史传记", "现实故事",
-]);
-
+// 仅排除平台明确标记为出版频道的条目，保留其他条目的原始主类和子类。
 function isPublishedBook(book) {
-  if (!book) return false;
-  if (String(book.channelId || "") === "3") return true;
-  for (const label of [book.genre, book.subGenre]) {
-    if (label && (PUBLISHED_MAIN_CATEGORIES.has(label) || PUBLISHED_SUB_CATEGORIES.has(label))) {
-      return true;
-    }
-  }
-  return false;
+  return String(book?.channelId ?? "") === "3";
 }
 const DESKTOP_HEADERS = {
   "User-Agent":
@@ -533,7 +516,7 @@ function summarizeLibraryQuality(books, rawCount, pageProblems) {
 function renderLibraryMarkdown({ books, rawCount, pages, pagesRead, pageProblems = [], excludedPublished = 0, now = new Date().toISOString() }) {
   const summary = summarizeLibraryQuality(books, rawCount, pageProblems);
   const range = pagesRead < pages ? `取前 ${pages} 页（实取 ${pagesRead} 页）` : `取前 ${pages} 页`;
-  const publishedNote = excludedPublished > 0 ? `；已排除出版/非网文 ${excludedPublished} 本` : "";
+  const publishedNote = excludedPublished > 0 ? `；已排除出版频道 ${excludedPublished} 本` : "";
   const lines = [
     `# 七猫 · ${LIBRARY_LIST}`,
     "",
@@ -648,7 +631,7 @@ async function scrapeLibrary(pages) {
     book.rank = idx + 1;
   });
   if (excludedPublished > 0) {
-    console.log(`  已过滤出版/非网文 ${excludedPublished} 本`);
+    console.log(`  已过滤出版频道 ${excludedPublished} 本`);
   }
 
   const { content, summary } = renderLibraryMarkdown({
@@ -844,8 +827,6 @@ module.exports = {
   extractBooksFromText,
   isUsableBook,
   isPublishedBook,
-  PUBLISHED_MAIN_CATEGORIES,
-  PUBLISHED_SUB_CATEGORIES,
   cleanDesc,
   renderMarkdown,
   rankUrl,

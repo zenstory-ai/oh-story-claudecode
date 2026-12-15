@@ -794,7 +794,7 @@ function locateLongBenchmarks(projectDir, explicitBenchmark) {
 
 function buildStagePayload(stage, primary, secondaries, opts = {}) {
   const projectDir = opts.project ? path.resolve(opts.project) : null;
-  const crossInfo = projectDir ? isPrimaryBenchmarkCrossGenre(projectDir, primary) : { cross: false, reason: '' };
+  const crossInfo = isPrimaryBenchmarkCrossGenre(projectDir, primary);
   const stylePath = path.join(primary.dir, '文风.md');
   const styleRaw = !crossInfo.cross ? readText(stylePath) || '' : '';
   const queryHint = opts.query || '';
@@ -889,7 +889,7 @@ function buildStagePayload(stage, primary, secondaries, opts = {}) {
     const golden = chapter <= 3 ? extractGoldenChapterBenchmark(primary.dir, chapter) : null;
     const guardrails = extractBenchmarkGuardrails(primary.dir, styleRaw, queryHint, { compact: true });
     const proseSlices = !crossInfo.cross
-      ? extractProseSlices(styleRaw, chapter, 2, '', { toneHint: queryHint })
+      ? extractProseSlices(styleRaw, chapter, 2)
       : null;
     const secHints = projectDir ? extractSecondaryBenchmarkHints(projectDir, chapter, queryHint) : null;
     return {
@@ -920,7 +920,7 @@ function buildStagePayload(stage, primary, secondaries, opts = {}) {
     ? extractBenchmarkGoldenQuotes(styleRaw, queryHint, { maxItems: 3, chapter })
     : [];
   const proseSlices = !crossInfo.cross
-    ? extractProseSlices(styleRaw, chapter, 1, '', { toneHint: queryHint })
+    ? extractProseSlices(styleRaw, chapter, 1)
     : null;
   return {
     benchmark: primary.name,
@@ -947,7 +947,7 @@ function renderStageText(payload) {
   ];
   if (payload.cross_genre) {
     lines.push(
-      `> 不同题材提醒（只借结构，不借文风）：主对标与本书不同题材（${payload.cross_reason || '不同题材'}），已跳过原文例段、文风参考数据和好句，仅保留故事结构与节奏。`
+      `> 文风隔离（只借结构，不借文风）：主对标（${payload.cross_reason || '不同题材'}），已跳过原文例段、文风参考数据和好句，仅保留故事结构与节奏。`
     );
   }
   const pushSec = (title, body) => {

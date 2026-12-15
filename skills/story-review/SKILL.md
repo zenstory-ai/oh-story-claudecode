@@ -85,7 +85,7 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
 |---|---|---|
 | 长篇 | 起点 | `story-review/references/rubrics/qidian.md` |
 | 长篇 | 晋江 | `story-review/references/rubrics/female.md` |
-| 长篇 | 番茄、七猫 | `story-review/references/rubrics/fanqie.md`（若 `设定/题材定位.md` 属女频或命中女频流派包，同时叠加 `story-review/references/rubrics/female.md`） |
+| 长篇 | 番茄、七猫 | `story-review/references/rubrics/fanqie.md`（读正文、作者意图与目标读者，确认适用女频评审维度时，同时叠加 `story-review/references/rubrics/female.md`） |
 | 长篇 | 其他、未定、没写 | 女频叠加 `story-review/references/rubrics/female.md`，其余不叠加 |
 | 短篇 | 知乎盐言（也写作盐选） | `story-review/references/rubrics/zhihu.md`（女频按需并叠 `story-review/references/rubrics/female.md`） |
 | 短篇 | 番茄、七猫、黑岩、小程序、点众、未定、没写 | `story-review/references/rubrics/short-shuang.md`（女频按需并叠 `story-review/references/rubrics/female.md`） |

@@ -317,8 +317,8 @@ try {
   assert.strictEqual(emptyChar.status, 1)
   assert(hardIds(emptyChar).includes('phase2.characters-readable'))
 
-  // 题材只写题材名，脚本对到 genre-styles；冷门写「冷门：公式名」；旧写法的文件路径照认。
-  for (const genre of ['题材：追妻火葬场（古代变体）', '题材：冷门：职场逆袭', '题材参考：`references/genre-writing-formulas.md`']) {
+  // 题材只写正式包名，或用现有包的完整相对路径。
+  for (const genre of ['题材：追妻火葬场', '题材：通用短篇', '题材参考：`references/genre-styles/悬疑.md`']) {
     const ok = run(writeCase(`genre-${genre.length}`, validSettings({ genre }), validOutline()), ['--strict'])
     assert.strictEqual(ok.status, 0, ok.stdout + ok.stderr)
   }
@@ -328,7 +328,7 @@ try {
     'fanqie-short-cold-genre-structure-bullet',
     validSettings({
       platform: '番茄短故事',
-      genre: '题材：冷门：职场逆袭',
+      genre: '题材：通用短篇',
       moves: ['背锅裁员开局：首节砸出停职通知', '核心专利留底：第4节亮原始署名', '当众反杀：第6节董事会翻盘', '参照的结构（冷门题材才写）：四段递进，末段清算'],
     }),
     validOutline()
@@ -486,30 +486,12 @@ try {
     assert.strictEqual(importedRes.status, 0, `${label}: ${importedRes.stdout}${importedRes.stderr}`)
   }
 
-  // 别名解析与双男主性别向最高优先层回归
-  const aliasCases = [
-    ['题材：宫斗宅斗', '题材：宅斗宫斗（别名：宫斗宅斗）'],
-    ['题材：豪门霸总 双男主', '题材：双男主'],
-    ['题材：甜宠 / 纯爱', '题材：双男主（别名：纯爱）'],
-    ['题材：总裁豪门 ABO', '题材：双男主（别名：ABO）'],
-    ['题材：言情/脑洞/豪门霸总/弹幕/甜宠', '题材：脑洞设定流（别名：脑洞）'],
-    ['题材：言情/学霸/校园/甜宠', '题材：校园青春暗恋（别名：校园）'],
-    ['题材：病娇/豪门霸总/双男主/甜宠/暗恋', '题材：双男主'],
-  ]
-  for (const [idx, [genreLine, expectedEv]] of aliasCases.entries()) {
-    const res = run(writeCase(`genre-alias-${idx}`, validSettings({ genre: genreLine }), validOutline()), ['--strict'])
-    assert.strictEqual(res.status, 0, `${genreLine}: ${res.stdout}${res.stderr}`)
-    const gchk = res.report.checks.find((c) => c.id === 'phase2.genre-reference-declared')
-    assert.strictEqual(gchk.evidence, expectedEv)
+  // 人工或 Agent 明确选包后写入。曾经能匹配的自由标签现在提示重选。
+  for (const [i, input] of ['宫斗宅斗', '豪门霸总 双男主', '追妻火葬场（古代变体）',
+    '冷门：职场逆袭', '正文 references/genre-styles/悬疑.md', '追妻火葬场 / 悬疑'].entries()) {
+    const result = assertSoftOnly(writeCase('noncanonical-' + i, validSettings({ genre: '题材：' + input }), validOutline()), 'phase2.genre-reference-declared')
+    assert.match(result.normal.report.soft_warnings[0].evidence, /重选/)
   }
-
-  // BG 言情带「纯爱」标签不得被误劫持进「双男主」
-  const bgPureLove = run(writeCase('bg-pure-love', validSettings({ genre: '题材：言情/虐恋/纯爱' }), validOutline()), ['--strict'])
-  assert.strictEqual(bgPureLove.status, 0, bgPureLove.stdout + bgPureLove.stderr)
-  assert.strictEqual(
-    bgPureLove.report.checks.find((c) => c.id === 'phase2.genre-reference-declared').evidence,
-    '题材：追妻火葬场（别名：虐恋）'
-  )
 
   // 兼容 题材与大纲.md 命名双轨 + 平台提示语含「点众」+ 付费点兼容无「末」字 + 所有检查项文件名为 题材与大纲.md
   const altDir = path.join(tmpRoot, 'alt-settings-filename')
@@ -590,44 +572,33 @@ try {
   assert(!/## 3\. 人物设计/.test(writeZhaidou.json.content), 'write slice must exclude section 3')
   assert(writeZhaidou.json.saved_pct > 40, `expected >40% savings, got ${writeZhaidou.json.saved_pct}`)
 
-  // 2) --project 从 设定.md 自动读「题材：」并解析别名 + 言情纯爱不误判双男主 + 冷门兜底通用短篇
-  const projSliceDir = writeCase('slice-from-project', validSettings({ genre: '题材：白月光替身' }), validOutline())
-  const fromProj = runSlicer(['--stage', 'write', '--project', projSliceDir, '--json'])
-  assert.strictEqual(fromProj.status, 0, fromProj.stderr)
-  assert.strictEqual(fromProj.json.pack, '追妻火葬场')
-  assert.strictEqual(fromProj.json.sliced, true)
-
-  const pureLoveBg = runSlicer(['--stage', 'plan', '--genre', '现言纯爱', '--json'])
-  assert.strictEqual(pureLoveBg.status, 0)
-  assert.notStrictEqual(pureLoveBg.json.pack, '双男主', '现言纯爱不得误路由双男主')
-
-  const strictBl = runSlicer(['--stage', 'plan', '--genre', '双男主追夫', '--json'])
-  assert.strictEqual(strictBl.status, 0)
-  assert.strictEqual(strictBl.json.pack, '双男主')
-
-  // 2b) PR 1 短篇路由回归：双男主连写与全部声明别名、防泛词劫持、男频玄幻防跨频劫持、医疗/娱乐圈/仙侠奇幻
-  for (const [input, expectedPack] of [
-    ['短篇纯爱双男主追夫', '双男主'],
-    ['强制爱', '双男主'],
-    ['死对头', '双男主'],
-    ['宿敌强强', '双男主'],
-    ['暗恋视差', '双男主'],
-    ['哄骗文学', '双男主'],
-    ['病娇攻', '双男主'],
-    ['短篇重生八零年代打脸', '年代重生打脸'],
-    ['短篇恋综黑红艺人现场打脸', '娱乐圈明星'],
-    ['短篇男频宗门退婚修仙高武', '男频玄幻高武'],
-    ['短篇医院急诊医生反杀', '职场行业反杀'],
-    ['仙侠奇幻', '仙侠奇幻'],
-  ]) {
-    const res = runSlicer(['--stage', 'plan', '--genre', input, '--json'])
-    assert.strictEqual(res.status, 0, `${input} slicer failed`)
-    assert.strictEqual(res.json.pack, expectedPack, `${input} expected ${expectedPack}, got ${res.json.pack}`)
+  // 项目与直接入参同用精确包名，自由文本、缺字段与未知路径均须重选。
+  for (const [i, genre] of ['题材：追妻火葬场', '题材参考：`references/genre-styles/追妻火葬场.md`'].entries()) {
+    const dir = writeCase('slice-canonical-' + i, validSettings({ genre }), validOutline())
+    const res = runSlicer(['--stage', 'write', '--project', dir, '--json'])
+    assert.strictEqual(res.status, 0, res.stderr)
+    assert.strictEqual(res.json.pack, '追妻火葬场')
   }
-
-  const coldGenre = runSlicer(['--stage', 'plan', '--genre', '冷门：深海考古', '--json'])
-  assert.strictEqual(coldGenre.status, 0)
-  assert.strictEqual(coldGenre.json.pack, '通用短篇')
+  for (const input of ['白月光替身', '短篇医院急诊医生反杀', '通用', '冷门：海底考古',
+    '不存在', 'references/genre-styles/不存在.md', '[待补充]', '']) {
+    const res = runSlicer(['--stage', 'plan', '--genre', input])
+    assert.strictEqual(res.status, 2, input)
+    assert.match(res.stderr, /重选/)
+  }
+  const disguised = writeCase('slice-examples', validSettings({ genre: [
+    '<!--', '- 题材：总裁豪门', '-->', '```markdown', '- 题材：双男主', '```',
+    '- 题材类型：总裁豪门', '- 题材：追妻火葬场',
+  ].join('\n') }), validOutline())
+  assert.strictEqual(runSlicer(['--stage', 'write', '--project', disguised, '--json']).json.pack, '追妻火葬场')
+  assert.strictEqual(run(disguised, ['--strict']).status, 0)
+  const longOnly = path.join(tmpRoot, 'long-profile')
+  fs.mkdirSync(path.join(longOnly, '设定'), { recursive: true })
+  fs.writeFileSync(path.join(longOnly, '设定', '题材定位.md'), '题材：追妻火葬场', 'utf8')
+  assert.strictEqual(runSlicer(['--stage', 'write', '--project', longOnly]).status, 2)
+  const menu = runSlicer(['--list', '--json'])
+  assert.strictEqual(menu.status, 0, menu.stderr)
+  assert.strictEqual(menu.json.packs.length, 24)
+  assert(menu.json.packs.includes('通用短篇'))
 
   // 3) 非 v5 自定义旧包优雅回退全文（sliced: false），不崩溃
   const customPackPath = path.join(tmpRoot, 'legacy-custom.md')

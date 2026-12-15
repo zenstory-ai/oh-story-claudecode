@@ -1133,6 +1133,12 @@ function testQimaoPeriodPlan() {
   const qimao = loadFresh(scraperPath);
   assert.strictEqual(typeof qimao.buildTargets, "function");
   assert.strictEqual(typeof qimao.outputFilename, "function");
+  assert.strictEqual(qimao.isPublishedBook({ channelId: "3", genre: "都市" }), true,
+    "出版频道由平台频道 ID 确认");
+  assert.strictEqual(qimao.isPublishedBook({ channelId: "1", genre: "现实主义", subGenre: "现实故事" }), false,
+    "题材名和子类不能把男频连载误当成出版频道");
+  assert.strictEqual(qimao.isPublishedBook({ genre: "现实主义" }), false,
+    "缺频道时保留样本和分类，由主会话读内容判断用途");
   assert.strictEqual(
     qimao.isUsableBook({ rank: 1, title: "真书", author: "作者" }),
     true
