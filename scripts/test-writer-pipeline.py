@@ -2553,7 +2553,7 @@ console.log('V5_SLICE_UNIT_OK');
         })
         # 1) 同题材：build_writer_prompt 注入竖屏节奏基线 + 升级后的写作硬底线
         prompt_body = self.build_ok(1).split('以下不进 prompt', 1)[0]
-        for needle in ('对标节奏参考：', 'p50 / p90 22/44 字', '连续裸对白最长 7 轮', '三十字以内短段过半', '3–6 轮不加旁白的短对话'):
+        for needle in ('对标节奏参考：', 'p50 / p90 22/44 字', '连续裸对白最长 7 轮', '段均 25–33 字', '3–6 轮不加旁白的短对话'):
             self.assertIn(needle, prompt_body)
         # 2) 同题材：build_architect_brief --task outline 注入主对标章名风格基线
         o_body = self.brief_text('outline', '--chapters', '1-3')
