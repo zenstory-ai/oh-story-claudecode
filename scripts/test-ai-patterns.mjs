@@ -2178,3 +2178,25 @@ test("explicit short mode applies short-story thresholds to standalone and renam
     assert.equal(runDetector(["--mode=short", "--fail-on=review_required", file]).status, 0);
   }
 });
+
+test("literal brackets in separate dialogue cannot mask intervening narration", () => {
+  const file = writeFixture("literal-brackets.md", [
+    "她给孩子比划着：“这是左括号【。”",
+    "换言之，他根本没打算履行这份口头协议。",
+    "他又说：“这是右括号】。”",
+  ]);
+  const { findings } = runDetector(["--json", file]).json();
+  assert.equal(findings.find((f) => f.type === "dialectic-hedging-tic")?.line, 2);
+});
+
+test("nested panel masks the outer text only when the outer pair closes", () => {
+  for (const join of ["", "\n"]) {
+    const file = writeFixture("nested-panel.md", [
+      ["【改名提示：“小女人”角色错误，当前", "【未登记】", "】"].join(join),
+      "【漏写了收尾，换言之，正文仍须检查。【内层：换言之，已关闭。】",
+    ]);
+    const { findings } = runDetector(["--json", file]).json();
+    assert.equal(findings.some((f) => f.type === "romance-cliche-tic"), false);
+    assert.match(findings.find((f) => f.type === "dialectic-hedging-tic").message, /1 处/);
+  }
+});

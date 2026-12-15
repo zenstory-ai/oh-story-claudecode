@@ -255,6 +255,7 @@ const AFFIRMATION_TAG_BOUNDARY = new Set(['', '，', ',', '。', '.', '！', '!'
 // 「引号内」，让 quotedRanges 的消费方（not-is 跨行扫描）把整段叙述静默豁免掉。
 const QUOTE_PAIRS = [['「', '」'], ['『', '』'], ['【', '】'], ['“', '”'], ['‘', '’'], ['"', '"'], ["'", "'"]];
 const QUOTE_SOURCES = QUOTE_PAIRS.map(([open, close]) => `${escapeRegExp(open)}[^${escapeRegExpCharClass(close)}\\n]*${escapeRegExp(close)}`);
+const DIALOGUE_SOURCES = QUOTE_SOURCES.filter((_, i) => QUOTE_PAIRS[i][0] !== '【');
 
 // ---- 实战测试漏网句式（来源：实战写作抓到的真实漏网例句；2026-07 校准）----
 // 校准基线：《万疆》真人正文 20 章（第1/10/20/…/190章）+ demo 前 20 章。
@@ -2358,31 +2359,40 @@ function isStructural(trimmed) {
     || /^第\s*[零〇一二三四五六七八九十百千万两\d]+\s*[章节回](?:$|[\s_：:——\-]+[^\n；;]{0,36}$)/.test(trimmed);
 }
 
-// 只给排除面板的规则使用。等长遮罩保留对应行列，碰到结构边界或新开括号时丢弃未闭合起点。
+// 先配对，再遮罩。未闭合外层不吞旁白，已闭合内层仍可独立排除。
 function maskClosedPanels(lines) {
   if (!lines.some(({ text }) => text.includes('【'))) return lines;
-  const masked = lines.map(({ text, lineNo }) => ({ text, lineNo }));
-  let open = null;
+  const stack = [];
+  const spans = [];
   for (let row = 0; row < lines.length; row += 1) {
     const { text, lineNo } = lines[row];
     const trimmed = text.trim();
-    if (row > 0 && lineNo !== lines[row - 1].lineNo + 1) open = null;
+    if (row > 0 && lineNo !== lines[row - 1].lineNo + 1) stack.length = 0;
     if (isStructural(trimmed) || isDivider(trimmed)) {
-      open = null;
+      stack.length = 0;
       continue;
     }
-    for (const match of text.matchAll(/[【】]/g)) {
+    if (!/[【】]/.test(text)) continue;
+    // 两段对白里各自提到的单个括号不能跨行配成面板。
+    const visible = maskQuoted(text, DIALOGUE_SOURCES);
+    for (const match of visible.matchAll(/[【】]/g)) {
       if (match[0] === '【') {
-        open = { row, column: match.index };
-      } else if (open) {
-        for (let line = open.row; line <= row; line += 1) {
-          const original = masked[line].text;
-          const start = line === open.row ? open.column : 0;
-          const end = line === row ? match.index + 1 : original.length;
-          masked[line].text = original.slice(0, start) + ' '.repeat(end - start) + original.slice(end);
-        }
-        open = null;
+        stack.push({ row, column: match.index, prior: spans.length });
+      } else if (stack.length) {
+        const open = stack.pop();
+        spans.length = open.prior; // 完整外层已覆盖其中所有闭合子区间。
+        spans.push({ open, row, end: match.index + 1 });
       }
+    }
+  }
+  if (!spans.length) return lines;
+  const masked = lines.map((line) => ({ ...line }));
+  for (const { open, row, end } of spans) {
+    for (let i = open.row; i <= row; i += 1) {
+      const original = masked[i].text;
+      const start = i === open.row ? open.column : 0;
+      const stop = i === row ? end : original.length;
+      masked[i].text = original.slice(0, start) + ' '.repeat(stop - start) + original.slice(stop);
     }
   }
   return masked;
@@ -2408,9 +2418,9 @@ function stripQuotedWithUnclosed(text) {
 // 规则的否定类里等效），又不能落在任何规则的接受位。句号占位会替 trailer-summary 的句末
 // [。！] 伪造出终止符，让「这一战注定是「血屠」的开端，…」这类引号里放代号/绰号的叙述行
 // 被误报，且报出的『这一战注定是。』在原文里 grep 不到。占位长度不变，故偏移与摘录窗口不漂移。
-function maskQuoted(text) {
+function maskQuoted(text, sources = QUOTE_SOURCES) {
   let out = text;
-  for (const src of QUOTE_SOURCES) {
+  for (const src of sources) {
     out = out.replace(new RegExp(src, 'g'), (m) => '？'.repeat(m.length));
   }
   return out;

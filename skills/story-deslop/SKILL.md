@@ -22,7 +22,7 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
 
 ### Phase 1：读原文与三层扫描
 
-由正文路径定书目录与篇幅：单个 `正文.md` 为短篇，`正文/` 下逐章文件为长篇（优先作者/项目明确说明）。短篇必读 [references/short-deslop.md](references/short-deslop.md)，其规则覆盖表优先于通用默认值。
+主会话按作者与项目约定确定篇幅，未指定时读梗概、正文和章节结构判断。路径用于定位书目录，文件名不决定篇幅。短篇必读 [references/short-deslop.md](references/short-deslop.md)，其规则覆盖表优先于通用默认值。
 
 读取 [references/deslop-guide.md](references/deslop-guide.md)（含表达/用笔/局部因果三层方法、deslop-guide.md「按检测类别或问题限定范围」与 31 类脚本信号索引）；需核对具体词条时再查 [references/banned-words.md](references/banned-words.md)。通读本次正文并按需查相关前文/已定设计，不整读无关全书；资料缺失标明未知。多章时逐章跑完 Phase 1–4 再进下一章。
 

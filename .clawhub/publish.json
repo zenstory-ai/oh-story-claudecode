@@ -136,7 +136,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "391e03a52ba4b0bd32900b4d6de1f7a09af858469d4fbbaa244d7215f201a786",
+      "packageDigest": "71fcee9f04f76207c6d3fbcf8ba41ed9fd3ea1b5e270bad89e31ad55c0eed5ab",
       "path": "skills/story-deslop",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -278,7 +278,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "a2fb0aee8289c296c1b1eff11d52c03f64e0ac359c13f3cd18fcd94c2988d9f1",
+      "packageDigest": "33ca70e500cca658af3ae20fc01a74755c66ffcd9e106553a1dc56b64a91263f",
       "path": "skills/story-long-write",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -313,7 +313,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "f788717c20839051bf2eb4abcec57c12751f1202c7520acdc40b9df04448b29a",
+      "packageDigest": "3a66f5e6c2bec2b0b59ecbf505f670e20175f2a93a7143cfb2677f08d8856712",
       "path": "skills/story-review",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -348,7 +348,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "950d940aaaf7e443a940612dbfdb394521727196df9acc5df93895d8516b7728",
+      "packageDigest": "a1b3a1a4740cecaef09b08cc9480430db6a750f185832c57d59233b1efbdab26",
       "path": "skills/story-setup",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -452,7 +452,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "729a43b46cb2b377cfd0559cb90cc76599959e21286a80e751281eb981ac134d",
+      "packageDigest": "783e29850ea852d6df1d43e3824085529c30c85a7b1d3b376d7f0c7973c1ff48",
       "path": "skills/story-short-write",
       "publisher": "worldwonderer",
       "rebuildOn": [],

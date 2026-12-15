@@ -977,6 +977,12 @@ def check_deslop_handoff(repo: Repo) -> list[str]:
             elif bold != (cls in blocking):
                 failures.append(f"{DESLOP_EXPRESSION}：{cls} 的 blocking 加粗与检测器不一致")
     template = repo.text(WRITER_TEMPLATE)
+    deslop = repo.text(DESLOP_WRITER_CALLERS[0])
+    if '短篇或输出 `正文.md`' in template or '短篇同样只写 `正文.md`' in template:
+        failures.append(f"{WRITER_TEMPLATE}：文件名不能覆盖既定篇幅或改稿路径")
+    scans = [line for line in deslop.splitlines() if line.startswith('node scripts/check-ai-patterns.js ')]
+    if '由正文路径定书目录与篇幅' in deslop or len(scans) < 2 or any('--mode=MODE' not in line.split() for line in scans):
+        failures.append("去味预检和复扫须沿用主会话判定的篇幅模式")
     protocol = template[template.find("## 被调用协议"):]
     known_labels = set(re.findall(r"prompt 标「([^」]+)」", protocol))
     gate_headings = set(re.findall(r"^## (.+)$", repo.text(DESLOP_GATES), re.M))
