@@ -68,10 +68,23 @@ const META_TIER1_RE = /细纲|(?<!剧)情节点|卷纲|功能标签|目标情绪
 const META_TIER2_RE = /第[一二三四五六七八九十百千万两0-9]+章|本章|这一章|上一章|下一章|上章|下章|前一章|后一章|(?<![天日月年周秒此目之])(?<!小时|分钟)前文(?!创|物|件|化|字|书|学|章|稿|档|艺|博|旅)|(?<![往以日之然随而最背太皇课餐术婚战雨午夜])后文(?!创|物|件|化|字|书|学|章|稿|档|艺|博|旅|远|武|官|人|明|士|臣|脉|房|雅|静|弱|秀|华|昌|轩|渊)|伏笔|读者|任务描述|(?<![男女])主角|(?<!大)男主(?!播|持|唱|厨|任|治|委|管|编|笔|席|讲|人|角)|(?<!大)女主(?!播|持|唱|厨|任|治|委|管|编|笔|席|讲|人|角)|反派/;
 const BOOK_WORLD_CTX_RE = /穿书|快穿|穿成|原书|原著|原剧情|话本|攻略|弹幕|系统|剧本|炮灰|救赎任务|暴君|霸总|甜宠文|虐文|爽文|书里/;
 const BOOK_WORLD_EXEMPT_META_RE = /^(?:主角|反派|男主|女主|读者|第[零〇一二三四五六七八九十百千万两0-9]+章)$/;
-// 日常现实语境里的「主角/反派」（如今晚的主角、庆功宴主角、拍卖会主角、热搜稿换个主角、短剧反派女二）属正常中文，不报 meta-leak。
-const REAL_WORLD_ROLE_CTX_RE = /(?:今晚|今夜|今天|今日|全场|聚会|宴会|庆功宴|拍卖会|婚礼|寿宴|话题|热搜|绯闻|八卦|传闻|新闻|报道|采访|镜头|舞台|电影|短剧|戏剧|剧组|演戏|拍戏|戏里|故事|小说|世界|众星捧月|上面|绝对|真正|唯一|换个|当个|成了|成为|就是)[^，。！？!?\n]{0,8}(?:主角|反派|男主|女主)|(?:主角|反派)(?:光环|模板|待遇|戏份|人设|女二|男二|角色|演出|演技|戏|正是)/;
+// 日常现实语境里的「主角/反派/读者」（如今晚的主角、庆功宴主角、大戏缺了主角、闹剧的主角、读者现场提问互动）属正常中文，不报 meta-leak。
+const REAL_WORLD_ROLE_PREFIX_RE = /(?:今晚|今夜|今天|今日|全场|聚会|宴会|庆功宴|拍卖会|婚礼|寿宴|话题|热搜|绯闻|八卦|传闻|新闻|报道|采访|镜头|舞台|电影|短剧|戏剧|闹剧|剧组|演戏|拍戏|戏里|故事|小说|世界|众星捧月|上面|绝对|真正|唯一|换个|当个|成了|成为|就是)[^，。！？!?\n]{0,8}$/;
+const REAL_WORLD_ROLE_SUFFIX_RE = /^(?:光环|模板|待遇|戏份|人设|女二|男二|角色|演出|演技|戏|正是)/;
+
+function isRealWorldRole(text, index, word) {
+  const before = text.slice(Math.max(0, index - 12), index);
+  const after = text.slice(index + word.length);
+  if (word === '读者') {
+    return /现场提问[^。！？!?\n]{0,6}$/.test(before) || /^(?:现场提问|互动|见面|签售|来信|留言)/.test(after);
+  }
+  return REAL_WORLD_ROLE_PREFIX_RE.test(before)
+    || (word === '主角' && /大戏[^。！？!?\n]{0,10}$/.test(before))
+    || ((word === '主角' || word === '反派') && REAL_WORLD_ROLE_SUFFIX_RE.test(after));
+}
+
 const CHAPTER_HEADING_PREFIX_RE = /^第\s*[零〇一二三四五六七八九十百千万两0-9]+\s*[章节回]/;
-const END_SIGNOFF_RE = /^[-—~～＜<【\[（(《\s]*(?:全文完|正文完|全书完|本卷完|完结|完|END|The\s+End)[-—~～＞>】\]）)》.。！!\s]*$/i;
+const END_SIGNOFF_RE = /^[-—~～＜<【\[（(《\s]*(?:全文完|正文完|全书完|全本完|本卷完|完结|完|END|The\s+End)[-—~～＞>】\]）)》.。！!\s]*$/i;
 
 // 审查拼音替代残片（review_required）：仅收明确「中文+小写拼音」审查替代组合，
 // 强制区分大小写且要求边界不接 ASCII 字母数字，严禁误伤 VIP/CEO/AI/PDF/NPC/HP/3cm/A4/5G/Lv5/iPhone/OK 等正常英文缩写与单位。
@@ -500,11 +513,10 @@ function findMetaLeak(content) {
     while ((m = tier2Global.exec(outsideDanmu)) !== null) {
       const word = m[0];
       if (hasBookWorldCtx && BOOK_WORLD_EXEMPT_META_RE.test(word)) continue;
-      // 对话引号内与日常现实语境（今晚的主角/热搜稿换个主角/短剧反派女二）的角色称谓属自然中文，豁免。
-      if (word === '主角' || word === '反派' || word === '男主' || word === '女主') {
+      // 对话引号内与日常现实语境（今晚的主角/热搜稿换个主角/大戏主角/读者现场提问）的角色/读者称谓属自然中文，豁免。
+      if (word === '主角' || word === '反派' || word === '男主' || word === '女主' || word === '读者') {
         if (outsideQuotes[m.index] === ' ') continue;
-        const win = trimmed.slice(Math.max(0, m.index - 12), m.index + word.length + 10);
-        if (REAL_WORLD_ROLE_CTX_RE.test(win)) continue;
+        if (isRealWorldRole(outsideQuotes, m.index, word)) continue;
       }
       tier2Hit = m;
       break;

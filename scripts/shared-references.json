@@ -5,7 +5,6 @@
       "name": "deslop-guide",
       "source": "skills/story-deslop/references/deslop-guide.md",
       "targets": [
-        "skills/story-review/references/deslop-guide.md",
         "skills/story-setup/references/agent-references/deslop-guide.md"
       ]
     },
@@ -20,7 +19,6 @@
       "name": "prose-banned-words",
       "source": "skills/story-deslop/references/banned-words.md",
       "targets": [
-        "skills/story-review/references/banned-words.md",
         "skills/story-setup/references/agent-references/banned-words.md"
       ]
     },

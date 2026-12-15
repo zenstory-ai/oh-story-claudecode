@@ -42,12 +42,12 @@
 2. **获取并分级可用模型（60s 超时，超时重试一次）**：优先在项目根执行 `opencode api model.list -H "x-opencode-directory:<项目根绝对路径>"`（取 `data[]` 的 `providerID/id`、`cost[]`、`limit.context`），不可用时回退 `opencode models`（每行 `provider/model`）。仍失败则用第 1 步缓存回填 `model:`、跳过交互并在报告给手动指引。
    - **优先按成本分级**：有 `cost[]` 时按单价从低到高分低/中/高三档（`cost=0` 免费模型归低端，不看名字营销词如 `ultra-free`），无成本项照常纳入候选。
    - **回退按关键词分级**（报告标 `分级依据：关键词（heuristic）`）：取 ID 末 `/` 后按 `-`、`.`、`_` 切段精确匹配（不区分大小写，多命中取最高档，同档优先 anthropic/openai/google/deepseek，未匹配项列为附加建议）：
-     - 低端（`haiku`/`flash`/`mini`/`nano`/`lite`）→ `chapter-extractor`、`consistency-checker`、`story-explorer`
-     - 中端（`sonnet`/`plus`）→ `story-researcher`、`character-designer`
+     - 低端（`haiku`/`flash`/`mini`/`nano`/`lite`）→ `chapter-extractor`、`story-explorer`
+     - 中端（`sonnet`/`plus`）→ `consistency-checker`、`story-researcher`、`character-designer`
      - 高端（`opus`/`pro`/`ultra`/`max`）→ `story-architect`、`narrative-writer`
 3. **逐级交互（低端 → 中端 → 高端）**：每级无论候选是否为 0 均用宿主可用的提问方式交互确认（候选最多列 5 个，超限提示自定义输入；问题中只用作者懂的角色名，禁出现内部 agent 名）：
-   - 低端：「拆书助手、资料检索员和校对员做的是翻找和核对，给它们选哪个模型？便宜的就够用。」（0 候选提示将用主模型、花费偏高）
-   - 中端：「人物设计师和资料研究员整理设定与资料，给它们选哪个模型？」（0 候选提示可用主模型或自定义/从未分级项选）
+   - 低端：「拆书助手和资料检索员做的是翻找和摘要，给它们选哪个模型？便宜的就够用。」（0 候选提示将用主模型、花费偏高）
+   - 中端：「校对员、人物设计师和资料研究员负责跨章逻辑核对、人设与资料整理，给它们选哪个模型？」（0 候选提示可用主模型或自定义/从未分级项选）
    - 高端：「写正文的写手和排大纲、统筹全书的总指挥直接决定正文质量，给它们选哪个模型？」（写手缓存落在低/中档时提醒换高端；0 候选提示将用主模型）
    - 每级选项：候选 `provider/model-id`、`自定义输入`（单行无控制字符，须匹配 `^[A-Za-z0-9._-]+/[A-Za-z0-9._:+-]+$`；高端提示勿用低端模型）、`保留现有模型`（仅缓存非空时显示，写回原值）、`跳过，用主模型`（显式清除，不写 `model:`）。
 4. **写入 `model:` 字段**：在对应 `.opencode/agents/*.md` frontmatter 闭合 `---` 前以**零缩进顶层字段**插入或替换 `model: provider/model-id`（禁插进 `permissions:` 缩进块内；含 YAML 特殊字符加引号）。未走到交互的失败等级用缓存回填；若回填的写手模型属低/中档，在「你还需要做的事」提醒换高端模型。
@@ -73,9 +73,9 @@
     总指挥（story-architect）         → <高端模型>（provider/model-id）
     写手（narrative-writer）          → <高端模型>（provider/model-id）
     人物设计师（character-designer）  → <中端模型>（provider/model-id）
+    校对员（consistency-checker）     → <中端模型>（provider/model-id）
     资料研究员（story-researcher）    → <中端模型>（provider/model-id）
     拆书助手（chapter-extractor）     → <低端模型>（provider/model-id）
-    校对员（consistency-checker）     → <低端模型>（provider/model-id）
     资料检索员（story-explorer）      → <低端模型>（provider/model-id）
   ```
 - 自动检测失败（读不到模型列表）时，在「你还需要做的事」里用白话写：

@@ -31,7 +31,6 @@
       "source": "skills/story-deslop/scripts/normalize-punctuation.js",
       "targets": [
         "skills/story-long-write/scripts/normalize-punctuation.js",
-        "skills/story-review/scripts/normalize-punctuation.js",
         "skills/story-short-write/scripts/normalize-punctuation.js"
       ]
     },

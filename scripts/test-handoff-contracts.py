@@ -921,7 +921,7 @@ def check_review_checker_fields(repo: Repo) -> list[str]:
         return [f"{CHECKER}: 没找到「调用方随 prompt 传入的」字段，确认写法后更新本测试"]
     fields = re.findall(r"`([a-z_]+)`", match.group(1))
     prompts = repo.text(REVIEW_PROMPTS)
-    start = re.search(r"^\*\*Agent 4: consistency-checker\*\*", prompts, re.M)
+    start = re.search(r"^\*\*Agent 3: consistency-checker\*\*", prompts, re.M)
     end = re.search(r"^## ", prompts[start.end():], re.M) if start else None
     block = prompts[start.end(): start.end() + end.start()] if start and end else ""
     if not block:

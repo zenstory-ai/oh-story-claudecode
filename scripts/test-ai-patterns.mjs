@@ -397,7 +397,7 @@ describe("check-ai-patterns.js", () => {
 
     const fMeta = writeFixture("fixture-metaphor-density.md", [
       "门口的雨还没停。路灯像泡在脏水里的眼珠，光晕晃得人心里发毛。",
-      "保安室的玻璃好像蒙了一层油，谁的脸贴上去都发灰。",
+      "保安室的玻璃像是蒙了一层油，谁的脸贴上去都发灰。",
       "人群挤在台阶下，仿佛一团被水浇透的纸。",
       "周砚的声音像是老旧电梯里的报站声，卡在喉咙口。",
       "公告牌上的红字如同钉子，一颗一颗往墙上扎。",
@@ -407,7 +407,7 @@ describe("check-ai-patterns.js", () => {
     const md = runDetector(["--json", fMeta]).json().findings.filter((x) => x.type === "metaphor-density-tic");
     assert.equal(md.length, 1);
     assert.equal(md[0].severity, "advisory");
-    assert.ok(md[0].excerpt.includes("路灯像") && md[0].excerpt.includes("玻璃好像"));
+    assert.ok(md[0].excerpt.includes("路灯像") && md[0].excerpt.includes("玻璃像是"));
     assert.equal(runDetector(["--fail-on=blocking", fMeta]).status, 0);
 
     const fMetaNorm = writeFixture("fixture-metaphor-density-normal.md", [
@@ -1711,7 +1711,7 @@ describe("check-ai-patterns.js", () => {
     const fStaccato = writeFixture(
       "staccato-telegraph.md",
       [
-        ...Array.from({ length: 16 }, (_, i) => `第${i + 1}步踏上石阶，冷风刮过。`),
+        ...Array.from({ length: 16 }, (_, i) => `第${i + 1}步上石阶，冷风过。`),
         ...Array.from({ length: 12 }, (_, i) => `“第${i + 1}排把东西收拾好立刻撤出去！”他喊道。`),
       ]
     );
@@ -1721,6 +1721,17 @@ describe("check-ai-patterns.js", () => {
     assert.equal(stHits.length, 1, JSON.stringify(stHits));
     assert.equal(stHits[0].severity, "advisory");
     assert.equal(stHits[0].review, "semantic");
+
+    // 11-12 char fast vertical-screen beats must NOT trigger staccato-paragraph-tic after <=10 calibration
+    const fFastBeats = writeFixture(
+      "staccato-fast-beats-ok.md",
+      Array.from({ length: 20 }, (_, i) => `第${i + 1}步踏上石阶，冷风刮过。`)
+    );
+    assert.equal(
+      runDetector(["--mode=long", "--json", fFastBeats]).json().findings.filter((f) => f.type === "staccato-paragraph-tic").length,
+      0,
+      "11-char vertical-screen short beats must stay silent"
+    );
 
     const fNormalMobile = writeFixture(
       "staccato-normal-mobile.md",
@@ -1775,11 +1786,139 @@ describe("check-ai-patterns.js", () => {
     const fShortPlasticBl = writeFixture("short-plastic-bl.md", [
       "下午测试结束，他握单杠的指节微微泛白。",
       "凑近那一刻，他喉结猛地一滚，低头吻住我后颈。",
+      "听见门外脚步声，他瞳孔骤缩，转身堵住门缝。",
+      "走廊瞬间陷入死一般的寂静。",
     ]);
     const spBlHits = runDetector(["--mode=short", "--json", fShortPlasticBl])
       .json()
       .findings.filter((f) => f.type === "short-plastic-reaction-tic");
     assert.equal(spBlHits.length, 1, JSON.stringify(spBlHits));
+
+    // 13) PR 2 corpus calibration (1,510 real docs): 女人，你 boundary, short-plastic scaling/density,
+    //     exclamation 15/k long, metaphor 好像 exclusion, quote-emphasis density gate,
+    //     formulaic-parallelism 缺/需要, short not-is/voice/parade floor, dialectic-hedging-tic, --summary
+    const fNvrenFp = writeFixture("nvren-fp-clean.md", [
+      "别人都说女人何苦为难女人，你倒好！",
+      "“你这个不要脸的女人，你胡说什么！”",
+      "“我是女人，你们该让着我！”",
+      "一个流过产的老女人，你猜你在顾总的心里占几分。",
+    ]);
+    assert.equal(
+      runDetector(["--mode=short", "--json", fNvrenFp]).json().findings.filter((f) => f.type === "romance-cliche-tic").length,
+      0,
+      "non-paternal 女人，你 and 女人，你们 must have 0 romance-cliche-tic hits"
+    );
+    const fNvrenTp = writeFixture("nvren-tp-hit.md", [
+      "他深情款款地对我说：“女人，你是我的救赎。”",
+    ]);
+    const nvTpHits = runDetector(["--mode=short", "--json", fNvrenTp]).json().findings.filter((f) => f.type === "romance-cliche-tic");
+    assert.equal(nvTpHits.length, 1, "genuine paternal 女人，你 at quote start must trigger romance-cliche-tic");
+
+    // Sparse short-plastic-reaction-tic in ~10k short story stays silent (<0.6/k & <2*scale)
+    const sparseShortPlasticPad = "她翻开台账核对每一笔回款，窗外梧桐叶被风吹得沙沙作响，楼下早点铺飘来豆浆香味。\n".repeat(250);
+    const fShortPlasticSparse = writeFixture("short-plastic-sparse.md", [
+      sparseShortPlasticPad,
+      "严氏站在廊下，气得浑身发抖。",
+      "听见地窖两字，他瞳孔猛地一缩。",
+      "满堂顿时陷入死一般的寂静。",
+    ]);
+    assert.equal(
+      runDetector(["--mode=short", "--json", fShortPlasticSparse]).json().findings.filter((f) => f.type === "short-plastic-reaction-tic").length,
+      0,
+      "3 sparse plastic reactions across ~10k short story must stay silent"
+    );
+
+    // Long exclamation narration 12-14/k (male hot-blooded prose) stays silent (<15/k)
+    const fExclMale13 = writeFixture("exclamation-male-13pk.md", [
+      ...Array.from({ length: 12 }, (_, i) => `第${i + 1}招刚劈开灰雾，那头紫僵便嚎叫着撞碎了院墙，周围几个队员齐刷刷倒退半步，连呼吸都卡在嗓子眼里，谁也没料到一阶竟能硬抗下来！`),
+      ...Array.from({ length: 12 }, (_, i) => `第${i + 1}段记下战利品清点与阵型轮换，他擦净刀口血迹把符纸重新折好塞进内袋，盯着远处山脊盘算下一轮撤退路线。`),
+    ]);
+    assert.equal(
+      runDetector(["--mode=long", "--json", fExclMale13]).json().findings.filter((f) => f.type === "exclamation-density-tic").length,
+      0,
+      "long-mode male narration exclamation ~11/k (<15/k) must stay silent"
+    );
+
+    // Speculative adverb 好像 must not trigger metaphor-density-tic
+    const fHaoxiang = writeFixture("metaphor-haoxiang-clean.md", [
+      "可是好像是因为我做错了事，她们好像都忘了去年的约定。",
+      "屋里好像没人，门锁好像也没坏，桌上的茶杯好像刚洗过。",
+      "他好像还没收到消息，电话好像打不通，时间好像也来不及了。",
+    ]);
+    assert.equal(
+      runDetector(["--mode=long", "--json", fHaoxiang]).json().findings.filter((f) => f.type === "metaphor-density-tic").length,
+      0,
+      "speculative adverb 好像 must not count toward metaphor-density-tic"
+    );
+
+    // formulaic-parallelism excludes 缺 and 需要
+    const fParClean = writeFixture("parallelism-que-xuyao.md", [
+      "家里不缺你吃，不缺你穿，你还有什么不满意的。",
+      "我不需要你为我付出，不需要你的道歉。",
+    ]);
+    assert.equal(
+      runDetector(["--mode=short", "--json", fParClean]).json().findings.filter((f) => f.type === "formulaic-parallelism").length,
+      0,
+      "不缺…不缺… and 不需要…不需要… must be excluded from formulaic-parallelism"
+    );
+
+    // Short-mode single/pair not-is, single voice-contrast, single negation-parade stay silent
+    const fShortSingleRhet = writeFixture("short-single-rhetoric-clean.md", [
+      "他不是心软，而是怕曝光。",
+      "那不是巧合，而是设局。",
+      "她声音不大，却让满屋瞬间静了下来。",
+      "没有一句抱怨，没有一句委屈，她把钥匙放回桌面转身出门。",
+    ]);
+    const shortSingleFindings = runDetector(["--mode=short", "--json", fShortSingleRhet]).json().findings;
+    assert.equal(
+      shortSingleFindings.filter((f) => ["not-is-comparison", "voice-contrast", "negation-parade"].includes(f.type)).length,
+      0,
+      `short-mode <3 not-is and single voice/parade must stay silent: ${JSON.stringify(shortSingleFindings)}`
+    );
+
+    // quote-emphasis-tic sparse over ~10k chars (<1.5/k) stays silent
+    const fQeSparse = writeFixture("short-qe-sparse.md", [
+      sparseShortPlasticPad,
+      "他是被请来“把关”的。这段“反转”很快传开。那张“婚书”被压在底下。他的“体面”碎了。",
+      "这个“局”布了三年。那笔“彩礼”是借的。那份“协议”公证过。他口中的“真爱”跑了。",
+    ]);
+    assert.equal(
+      runDetector(["--mode=short", "--json", fQeSparse]).json().findings.filter((f) => f.type === "quote-emphasis-tic").length,
+      0,
+      "8 quote-emphasis hits across ~10k chars (<1.5/k) must stay silent"
+    );
+
+    // dialectic-hedging-tic positive (strong single + pair >=2) and single-pair negative
+    const fDialecticStrong = writeFixture("dialectic-strong.md", [
+      "换言之，他根本没打算履行这份口头协议。",
+    ]);
+    const dStrong = runDetector(["--mode=long", "--json", "--fail-on=review_required", fDialecticStrong]);
+    assert.equal(dStrong.status, 0, "dialectic-hedging-tic must stay advisory");
+    assert.equal(dStrong.json().findings.filter((f) => f.type === "dialectic-hedging-tic").length, 1);
+
+    const fDialecticPair2 = writeFixture("dialectic-pair2.md", [
+      "与其说他在愤怒，不如说他在掩饰心虚。",
+      "一方面她不想撕破脸，另一方面又不能任人拿捏。",
+    ]);
+    assert.equal(
+      runDetector(["--mode=long", "--json", fDialecticPair2]).json().findings.filter((f) => f.type === "dialectic-hedging-tic").length,
+      1,
+      "2+ dialectic pairs must trigger dialectic-hedging-tic"
+    );
+
+    const fDialecticPair1 = writeFixture("dialectic-pair1-clean.md", [
+      "与其说他在发火，不如说是在虚张声势。",
+    ]);
+    assert.equal(
+      runDetector(["--mode=long", "--json", fDialecticPair1]).json().findings.filter((f) => f.type === "dialectic-hedging-tic").length,
+      0,
+      "single 与其说…不如说… must stay silent"
+    );
+
+    // --summary prints one compact summary line and exits 0 even with findings
+    const rSum = runDetector(["--summary", "--mode=long", fDialecticStrong]);
+    assert.equal(rSum.status, 0, "--summary must exit 0");
+    assert.match(rSum.stdout.trim(), /^summary: total=1 blocking=0 review_required=0 advisory=1 \(dialectic-hedging-tic:1\)$/);
 
     // Single hit, quoted dialogue, or long mode must NOT emit short-plastic-reaction-tic
     const fShortPlastic1 = writeFixture("short-plastic-one.md", [
@@ -1959,4 +2098,31 @@ describe("check-ai-patterns.js", () => {
       "natural scenery water/lake descriptions and quoted dialogue must not trigger calm-simile"
     );
   });
+});
+
+test("calibration respects speculative phrases and counts each address once", () => {
+  const file = writeFixture("context.md", [
+    ...Array.from({ length: 12 }, (_, i) => `第${i + 1}次敲门，好像是楼下有人找。`),
+    "他不可否认自己曾收过那封信。",
+    "女人，你过来。",
+  ]);
+  const { findings } = runDetector(["--json", file]).json();
+  assert.deepEqual(findings.filter((f) => ["metaphor-density-tic", "dialectic-hedging-tic"].includes(f.type)), []);
+  assert.match(findings.find((f) => f.type === "romance-cliche-tic").message, /1 处/);
+});
+
+test("summary distinguishes unreadable input from a clean scan and honors explicit gates", () => {
+  const file = writeFixture("gate.md", "换言之，他已经走了。");
+  const missing = runDetector(["--summary", file, file + ".missing"]);
+  assert.equal(missing.status, 2);
+  assert.equal(missing.stdout, "");
+  assert.match(missing.stderr, /unable to read/);
+  assert.equal(runDetector(["--summary", "--fail-on=all", file]).status, 1);
+  assert.equal(runDetector(["--summary", "--fail-on=review_required", file]).status, 0);
+  assert.equal(runDetector(["--summary", "--json", file]).status, 2);
+});
+
+test("panel text cannot inflate romance density", () => {
+  const file = writeFixture("romance-panel.md", "她关了手机。\n【甲：小女人】【乙：香香软软】【丙：小白兔】");
+  assert.equal(runDetector(["--json", file]).json().findings.some((f) => f.type === "romance-cliche-tic"), false);
 });
