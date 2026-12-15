@@ -21,8 +21,8 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
 | 长篇扫榜 | 长篇排行、什么火、新书在冒什么、起点/番茄/晋江/七猫长篇 | `/story-long-scan` |
 | 短篇扫榜 | 短篇排行、知乎盐言排行 | `/story-short-scan` |
 | 选题决策 | 写什么能爆、帮我选题、选题方向 | 长篇 `/story-long-scan`，短篇 `/story-short-scan`；没说篇幅先问一句 |
-| 去 AI 味 | 去 AI 味、太 AI、去味 | `/story-deslop` |
-| 审查稿件 | 审查、审稿、帮我审一下、一致性检查、看看有没有问题 | `/story-review` |
+| 文字精修 / 去 AI 味 | 去 AI 味、太 AI、去味、磨文笔（默认改稿：清 AI 腔与水分，保已定剧情） | `/story-deslop` |
+| 总编审稿 / 审查稿件 | 审查、审稿、帮我审一下、一致性检查、看看剧情有没有问题（只诊不改：查卖点/毒点/人设/逻辑） | `/story-review` |
 | 封面 | 封面、封面图、封面提示词 | `/story-cover` |
 | 环境部署 | 准备写书、搭环境、初始化 | `/story-setup` |
 | 浏览器操控 | 浏览器、抓取、登录态 | `/browser-cdp` |
@@ -34,7 +34,7 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
 | 查故事资料 | 查角色、查伏笔、查进度、查设定、什么状态、写到哪了 | 见下方「查询」 |
 | 查资料 | 查资料、帮我查资料、调研、搜索一下、搜一下 | 见下方「查询」 |
 
-能明确匹配就直接调用对应 skill；匹配不上时只问缺的那一项。用户说"我想写小说"但没说长篇还是短篇，先问篇幅再路由。
+能明确匹配就直接调用对应 skill；匹配不上时只问缺的那一项。用户说"我想写小说"但没说长篇还是短篇，先问篇幅再路由。**审稿与去味黄金顺序**：先 `/story-review`（只诊不改，定剧情、人设与逻辑）再 `/story-deslop`（默认改稿，磨文笔、清 AI 腔与整标点）；剧情要大改时不先去味。
 
 ### 裸调用与新手
 
