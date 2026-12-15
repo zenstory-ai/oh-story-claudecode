@@ -9,7 +9,7 @@
 - 情绪模块卡：Stage 3 模板卡要含全部核心必填字段；长篇写前召回、
   story-explorer 点名的字段要对得上。
 - 节奏索引：长篇写前召回的 rhythm_reference 和 story-explorer 点名的列/表要在 节奏.md 模板里。
-- 短篇拆文：情节节点模板要有写作端点名的节点字段；genre_detected 的每个取值在写作端题材映射表里；
+- 短篇拆文：情节节点模板要有写作端点名的节点字段；genre_detected 的每个取值都有同名写作包；
   导入短篇读的拆文报告小节存在；写作端和导入读的 `_meta.json` 键在 output-contract 的 schema 里。
 - 短篇扫榜：选题匹配推荐的目标平台要被写作端的设计模板和 check-phase2-contract.js 接受，
   扫榜支持的每个平台都在对照表里；写作端 Phase 1 读结论文件点名的小节和「复扫日期」在模板里，
@@ -264,6 +264,9 @@ def check_long_report(repo: Repo) -> list[str]:
 
     # story-explorer 从黄金三章深度拆解读的字段要在 Stage 1 模板里。
     explorer = repo.text(EXPLORER_LOAD)
+    for clause in ("文风借用", "仅借结构", "anchor_excerpts: []", "不自行选书"):
+        if clause not in explorer:
+            failures.append(f"{EXPLORER_LOAD}: 缺对标文风边界「{clause}」")
     match = re.search(r"深度拆解\.md` 存在，再读取并提取((?:「[^」]+」)+)", explorer)
     if not match:
         failures.append(f"{EXPLORER_LOAD}: 没找到从深度拆解读取的字段，确认读取写法后更新本测试")
@@ -419,29 +422,6 @@ def check_short_analyze(repo: Repo) -> list[str]:
                 failures.append(
                     f"{where}: 读情节节点的「{term}」，节点模板里没有这一项（模板字段：{'、'.join(sorted(labels))}）"
                 )
-
-    # genre_detected：拆文能写出的每个题材值，写作端映射表都要认得。
-    # 取值来源：analysis-short-genres.md「题材路由」表第一列，加 SKILL.md 规定的兜底值。
-    skill = repo.text(SHORT_ANALYZE_SKILL)
-    produced: list[str] = []
-    routing = section_body(repo.text(SHORT_GENRES), "题材路由")
-    for header, rows in tables(routing):
-        if header and header[0] == "类型":
-            produced += [row[0] for row in rows if row and row[0]]
-    produced += re.findall(r'扫不到(?:则 genre_detected = |写)[「"]([^」"]+)[」"]', skill)
-    if not produced:
-        failures.append(f"{SHORT_GENRES}: 没从「题材路由」表解析出 genre_detected 的取值，确认写法后更新本测试")
-    recall = repo.text(SHORT_RECALL)
-    mapping = next((rows for header, rows in tables(recall) if header and "genre_detected" in header[0]), None)
-    if mapping is None:
-        failures.append(f"{SHORT_RECALL}: 没找到 genre_detected → 题材包 映射表")
-    else:
-        accepted: set[str] = set()
-        for row in mapping:
-            accepted.update(split_terms(re.sub(r"[`]", "", row[0]), "/、（）() "))
-        for genre in produced:
-            if genre not in accepted:
-                failures.append(f"{SHORT_RECALL}: genre_detected 可能取「{genre}」，题材包映射表里没有")
 
     # 导入短篇读的拆文报告小节。
     short_titles: set[str] = set()
@@ -1228,7 +1208,8 @@ def check_long_l1_l6_pipeline_contracts(repo: Repo) -> list[str]:
                     (book / "大纲").mkdir()
                     (book / "追踪").mkdir()
                     (book / "设定" / "题材定位.md").write_text(
-                        "# 题材定位\n- 题材类型：都市高武异能\n- 目标读者：男频\n- 主对标书：契约标杆\n",
+                        "# 题材定位\n- 题材类型：都市高武异能\n- 目标读者：男频\n- 题材参考包：都市高武异能\n"
+                        "## 对标登记\n- 主对标书：契约标杆\n| 书名 | 引用强度 | 文风借用 |\n|---|---|---|\n| 契约标杆 | 主 | 同题材 |\n",
                         encoding="utf-8",
                     )
                     (book / "大纲" / "卷纲_第1卷.md").write_text(
@@ -1288,38 +1269,23 @@ def check_short_l1_l6_pipeline_contracts(repo: Repo) -> list[str]:
     if not validator or not recall_js:
         return [f"{SHORT_VALIDATOR} / {SHORT_BENCH_RECALL}: 找不到短篇校验或召回脚本"]
 
-    # 1) VALID_GENRES 与 GENRE_DETECTED_MAP、题材路由表、genre-styles/*.md 四方对齐
-    valid_genres = _extract_js_string_array(validator, "VALID_GENRES")
+    # 1) 拆文题材枚举、题材表和写作端正式包名逐项一致。
+    valid_genres = set(_extract_js_string_array(validator, "VALID_GENRES"))
     if not valid_genres:
         failures.append(f"{SHORT_VALIDATOR}: 读不出 VALID_GENRES")
-    map_match = re.search(r"const\s+GENRE_DETECTED_MAP\s*=\s*\[([\s\S]*?)\];", recall_js)
-    mapped_keys: dict[str, str] = {}
-    if not map_match:
-        failures.append(f"{SHORT_BENCH_RECALL}: 读不出 GENRE_DETECTED_MAP")
-    else:
-        for row_m in re.finditer(r"\[\s*\[([^\]]+)\]\s*,\s*'([^']+)'\s*\]", map_match.group(1)):
-            target_pack = row_m.group(2)
-            for key in re.findall(r"'([^']+)'", row_m.group(1)):
-                mapped_keys[key] = target_pack
-
-    for genre in valid_genres:
-        if genre not in mapped_keys:
-            failures.append(f"{SHORT_BENCH_RECALL}: GENRE_DETECTED_MAP 未显式映射 {SHORT_VALIDATOR} 合法题材「{genre}」")
-        else:
-            pack_name = mapped_keys[genre]
-            if not repo.text(f"{SHORT_GENRE_STYLE_DIR}/{pack_name}.md"):
-                failures.append(f"{SHORT_BENCH_RECALL}: 题材「{genre}」映射到 {SHORT_GENRE_STYLE_DIR}/{pack_name}.md，文件不存在")
-
-    # analysis-short-genres.md 题材路由产出题材必须在 VALID_GENRES 内
-    routing = section_body(repo.text(SHORT_GENRES), "题材路由")
-    routed_genres: list[str] = []
-    for header, rows in tables(routing):
+    pack_genres = {
+        Path(rel).stem for rel in repo.glob((f"{SHORT_GENRE_STYLE_DIR}/*.md",)) if repo.text(rel)
+    }
+    routed_genres = {"通用短篇"}
+    for header, rows in tables(section_body(repo.text(SHORT_GENRES), "题材路由")):
         if header and header[0] == "类型":
-            routed_genres += [row[0] for row in rows if row and row[0]]
-    valid_genre_set = set(valid_genres)
-    for g in routed_genres:
-        if g not in valid_genre_set:
-            failures.append(f"{SHORT_VALIDATOR}: VALID_GENRES 漏掉了 {SHORT_GENRES} 题材路由里的「{g}」")
+            routed_genres.update(row[0] for row in rows if row and row[0])
+    for source, genres in ((SHORT_GENRES, routed_genres), (SHORT_GENRE_STYLE_DIR, pack_genres)):
+        if genres != valid_genres:
+            failures.append(
+                f"{source}: 与 {SHORT_VALIDATOR} 的 genre_detected 枚举不一致"
+                f"（缺 {sorted(valid_genres - genres)}，多 {sorted(genres - valid_genres)}）"
+            )
 
     # 2) VALID_REVERSAL_TYPES & VALID_ENDING_TYPES 均须在 output-contract.md 存在
     for const_name in ("VALID_REVERSAL_TYPES", "VALID_ENDING_TYPES"):
@@ -1528,10 +1494,10 @@ NEGATIVE_CASES = (
      '"文风一句话",', '"不存在的小节",', "不存在的小节"),
     ("长篇文风模板改了常用场景写法标题", STYLE_GENERATOR,
      "## 常用场景写法", "## 技法公式汇总", "常用场景写法"),
-    ("短篇校验脚本加入未映射题材", SHORT_VALIDATOR,
+    ("短篇校验脚本加入无同名包的题材", SHORT_VALIDATOR,
      "'通用短篇',", "'科幻机甲', '通用短篇',", "科幻机甲"),
-    ("短篇召回脚本漏映射世情打脸", SHORT_BENCH_RECALL,
-     "[['世情打脸', '世情'], '世情打脸'],", "", "世情打脸"),
+    ("短篇拆文类型与同名写作包不一致", SHORT_GENRES,
+     "| 世情打脸 |", "| 新类型 |", "世情打脸"),
     ("长篇节奏模板改了核心场面信息展开标题", STAGE3,
      "## 核心场面信息展开", "## 关键场面拆解", "核心场面信息展开"),
     ("短篇写作手法模板改了核心场面信息展开列头", SHORT_STAGE46,

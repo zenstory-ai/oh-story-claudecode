@@ -42,7 +42,7 @@ node scripts/measure-short-metrics.js --json 拆文库/{书名}/原文/{原文�
 
 ### Step 3：题材识别
 
-读 [references/analysis-short-genres.md](references/analysis-short-genres.md)，按「题材路由」表结合全文证据定主类型，`genre_detected` 取表内类型名，扫不到写「通用短篇」。题材只作观察参考，不套长篇卷纲或黄金三章模型。
+读 [references/analysis-short-genres.md](references/analysis-short-genres.md)，按主冲突、读者期待和结局兑现定主类型，`genre_detected` 只写表内完整类型名。证据不足写「通用短篇」。题材只作观察参考，不套长篇卷纲或黄金三章模型。
 
 ### Step 4：续跑检查与初始化
 

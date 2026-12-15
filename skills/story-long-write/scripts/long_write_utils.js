@@ -10,16 +10,6 @@ const path = require('node:path');
 
 const WORK_ROOT = ['.story', 'work'];
 
-const TONE_CLUSTERS = [
-  ['压抑', '憋屈', '受辱', '委屈', '绝望', '低谷', '绝境', '羞辱', '冷待', '屈辱'],
-  ['爽', '打脸', '反杀', '解气', '反转', '翻盘', '碾压', '震慑', '亮牌', '清算', '破局', '打穿'],
-  ['紧张', '危机', '悬念', '诡异', '对峙', '迫近', '惊悚', '凶险', '卡点', '追杀', '潜伏', '紧迫'],
-  ['轻松', '日常', '搞笑', '烟火', '换气', '嘴贫', '吐槽', '松弛', '诙谐', '沙雕', '调剂'],
-  ['甜', '心动', '拉扯', '暧昧', '护短', '温馨', '偏爱', '高糖', '苏感', '告白', '独宠'],
-  ['悲伤', '心碎', '遗憾', '克制', '虐', '追悔', '火葬场', '意难平', '心死', '迟来'],
-  ['热血', '拼搏', '突破', '升级', '越级', '争锋', '蓄力', '破限', '大比', '实战'],
-];
-
 function isFile(p) {
   try {
     return fs.statSync(p).isFile();
@@ -72,6 +62,16 @@ function readText(filePath) {
   } catch {
     return null;
   }
+}
+
+// 对标结构材料只保留动作与分析。获准使用的文风样本走独立入口。
+function withoutQuotedText(text) {
+  return text.replace(/“[^“”\n]*”|「[^「」\n]*」|『[^『』\n]*』|‘[^‘’\n]*’|"[^"\n]*"|'[^'\n]*'|【[^【】\n]*】/g, '…');
+}
+
+function readBenchmarkStructure(filePath) {
+  const text = readText(filePath);
+  return text && withoutQuotedText(text);
 }
 
 function stripHtmlComments(text) {
@@ -134,6 +134,30 @@ function splitPipeRow(line) {
   }
   cells.push(cur.trim());
   return cells;
+}
+
+// 选包、节奏与是否借用文风由主会话读故事后决定。只消费明确登记，忽略注释和示例。
+function readProfile(project) {
+  if (!project) return '';
+  const text = stripHtmlComments(readText(path.join(project, '设定', '题材定位.md'))) || '';
+  let fence = null;
+  return text.split(/\r?\n/).filter((line) => {
+    const marker = /^[ \t]*(`{3,}|~{3,})(.*)$/.exec(line);
+    if (!marker) return !fence;
+    if (!fence) fence = marker[1];
+    else if (marker[1].startsWith(fence) && !marker[2].trim()) fence = null;
+    return false;
+  }).join('\n');
+}
+
+function profileChoice(text, label) {
+  const field = new RegExp(`^[ \\t]*[-*+]?[ \\t]*\\**${label}\\**[ \\t]*[：:](.*)$`, 'gm');
+  const values = [...text.matchAll(field)];
+  return values.length === 1 ? values[0][1].trim().replace(/^`([^`]+)`$/, '$1') : '';
+}
+
+function usesRelaxedParagraphs(project) {
+  return profileChoice(readProfile(project), '段落节奏') === '舒展';
 }
 
 function parseMarkdownTables(text) {
@@ -233,12 +257,6 @@ function scoreOverlap(text, hint) {
       }
     }
   }
-  for (const cluster of TONE_CLUSTERS) {
-    const inHint = cluster.some((w) => hintLower.includes(w));
-    if (inHint && cluster.some((w) => hay.includes(w))) {
-      score += 2;
-    }
-  }
   return score;
 }
 
@@ -277,7 +295,12 @@ module.exports = {
   pad3,
   chapterWorkDir,
   readText,
+  readBenchmarkStructure,
+  withoutQuotedText,
   stripHtmlComments,
+  readProfile,
+  profileChoice,
+  usesRelaxedParagraphs,
   escapeRegExp,
   isPlaceholder,
   cleanOne,

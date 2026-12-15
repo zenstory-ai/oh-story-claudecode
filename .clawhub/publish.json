@@ -55,7 +55,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "d74f2f2b13200ed63848c9808365e21a52a0d67cd7579a7364d64883575c922e",
+      "packageDigest": "6dfd1ae4172550a88bfa081c26c5becd494bf2ecba9cdb277ed65e5f9081d730",
       "path": "skills/story",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -65,17 +65,17 @@
       },
       "runtimeDependsOn": [
         "bin:node",
-        "skill:worldwonderer/story-cover@1.1.21",
+        "skill:worldwonderer/story-cover@1.1.22",
         "skill:worldwonderer/story-deslop@1.1.67",
-        "skill:worldwonderer/story-import@1.0.60",
-        "skill:worldwonderer/story-long-analyze@1.1.55",
-        "skill:worldwonderer/story-long-scan@1.1.34",
-        "skill:worldwonderer/story-long-write@1.2.35",
-        "skill:worldwonderer/story-review@1.1.72",
-        "skill:worldwonderer/story-setup@1.2.38",
-        "skill:worldwonderer/story-short-analyze@1.1.44",
-        "skill:worldwonderer/story-short-scan@1.1.29",
-        "skill:worldwonderer/story-short-write@1.2.31"
+        "skill:worldwonderer/story-import@1.0.61",
+        "skill:worldwonderer/story-long-analyze@1.1.56",
+        "skill:worldwonderer/story-long-scan@1.1.35",
+        "skill:worldwonderer/story-long-write@1.2.36",
+        "skill:worldwonderer/story-review@1.1.73",
+        "skill:worldwonderer/story-setup@1.2.39",
+        "skill:worldwonderer/story-short-analyze@1.1.45",
+        "skill:worldwonderer/story-short-scan@1.1.30",
+        "skill:worldwonderer/story-short-write@1.2.32"
       ],
       "slug": "story",
       "supportedRuntimes": [],
@@ -85,7 +85,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.0.74"
+      "version": "1.0.75"
     },
     {
       "catalogMigration": true,
@@ -101,7 +101,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "86a60424c904d94b16542227b1a4f063d42cf1de8acb7fb96ab52f8c0eeef6ab",
+      "packageDigest": "c79a0f57921ad0ae1e0a8e7da9cf7b00f2958713850e1a0ee3f8b8fd40b3140c",
       "path": "skills/story-cover",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -120,7 +120,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.1.21"
+      "version": "1.1.22"
     },
     {
       "catalogMigration": true,
@@ -171,7 +171,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "236b3b29c790a0392fdf970f3fd20f448017f10a383b48c121938275db840bf6",
+      "packageDigest": "61e969a4dfff2f24aae1a853c66d8d57c29931e7cc3de50624aef594b4821fe6",
       "path": "skills/story-import",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -190,7 +190,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.0.60"
+      "version": "1.0.61"
     },
     {
       "catalogMigration": true,
@@ -206,7 +206,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "d20614e656796308ada80e18a7aa1470033b2ecdc8d45d4e784616d0ec6264aa",
+      "packageDigest": "673b91ae9cd0ef9dda8ca999f57625bfed9ff8bb9fd1fc847b167787f02717db",
       "path": "skills/story-long-analyze",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -226,7 +226,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.1.55"
+      "version": "1.1.56"
     },
     {
       "catalogMigration": true,
@@ -242,7 +242,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "7bc29049b756b87e32ba829343fb99ac4bbb302c1f9587a0d4fb235c6d2724c0",
+      "packageDigest": "faa0a4dd8472a5b8a91420ae2470f5802a15ba609d32b364085d781800268ca3",
       "path": "skills/story-long-scan",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -262,7 +262,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.1.34"
+      "version": "1.1.35"
     },
     {
       "catalogMigration": true,
@@ -278,7 +278,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "28b92b2f00a1401668cf6d916e9bc55107c78428e45e9c6867b8afecc4d97555",
+      "packageDigest": "86e7c0f5d3b94bf036b9ca0bca54c3e4fa7480cffb93a2182bd946ed25604518",
       "path": "skills/story-long-write",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -297,7 +297,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.2.35"
+      "version": "1.2.36"
     },
     {
       "catalogMigration": true,
@@ -313,7 +313,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "4f6162cfea6b8d04659b04087971a19e6a58676ce81efa4e1386204f7da7d0a8",
+      "packageDigest": "16eaa2b6faa55e67a435ea2b0d5d80efbb386ba9a8c0a465fdeaf0b05cbc92f5",
       "path": "skills/story-review",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -332,7 +332,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.1.72"
+      "version": "1.1.73"
     },
     {
       "catalogMigration": true,
@@ -348,7 +348,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "743fe27b2b62da8fe526ce88e47d993205a00afb339de20bec8273c6153664b4",
+      "packageDigest": "104aab0b843a2fcd7cbd54e7edb38bb562524dbf6dc472227f5ed655ec10c951",
       "path": "skills/story-setup",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -367,7 +367,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.2.38"
+      "version": "1.2.39"
     },
     {
       "catalogMigration": true,
@@ -383,7 +383,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "d22e04bc93a646ea86eb9806d912d6a41537148cb19bf61c8b5796c6d4095777",
+      "packageDigest": "028bbff0b4bf79544a5744aaa1d0853d4ea85298cfd9d38b208ed825ae5e92d8",
       "path": "skills/story-short-analyze",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -400,7 +400,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.1.44"
+      "version": "1.1.45"
     },
     {
       "catalogMigration": true,
@@ -416,7 +416,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "143c8394ef828d69241e0a2fe2591e7eef26ebd2092254d8ea6f01b2d16358d7",
+      "packageDigest": "8119846b174e8526cb4a3eb77b856dd77077de3de1a001983f2192cd4090e07d",
       "path": "skills/story-short-scan",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -436,7 +436,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.1.29"
+      "version": "1.1.30"
     },
     {
       "catalogMigration": true,
@@ -452,7 +452,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "e5dad5856bbdc36a55bfd9d3e8929851b88c0b5485ea111581116c50c1eddc10",
+      "packageDigest": "85a0c120c320dc1259b4138953f9b4127cfc964d2a48f1ba76738ca0a0ecfb93",
       "path": "skills/story-short-write",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -471,7 +471,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.2.31"
+      "version": "1.2.32"
     },
     {
       "categories": [

@@ -17,6 +17,7 @@
 
 const fs = require('fs')
 const path = require('path')
+const { listGenrePacks, readGenreSelection, findGenrePack } = require('./slice-genre-pack.js')
 
 // 小节大纲按列名找列，不按位置：新旧列名都认，老书的 小节大纲.md 不迁移也能继续写。
 // 第一个名字是现行列名（SKILL.md 的小节大纲模板），其余是旧名。
@@ -131,114 +132,16 @@ function verify(projectDir, options = {}) {
     'advisory'
   ))
 
-  // 题材：现行写题材名或流派别名（「题材：追妻火葬场」「题材：宫斗宅斗」，冷门写「题材：冷门：公式名」），
-  // 由脚本按文件名与 frontmatter aliases 对到 genre-styles；0.9.x 及更早写文件路径照认。
-  const genreLine = settings.match(/^[ \t]*[-*]?[ \t]*(?:题材参考|题材包|题材)[ \t]*[：:][ \t]*([^\n]*)$/m)
-  const genreValue = genreLine ? genreLine[1].replace(/`/g, '').trim() : ''
-  const genreDir = path.join(skillRoot, 'references', 'genre-styles')
-  const genrePacks = fs.existsSync(genreDir)
-    ? fs.readdirSync(genreDir)
-      .filter((name) => name.endsWith('.md'))
-      .sort()
-      .map((file) => {
-        const name = file.slice(0, -3)
-        let aliases = []
-        try {
-          const text = fs.readFileSync(path.join(genreDir, file), 'utf8')
-          const fm = text.match(/^---\r?\n([\s\S]*?)\r?\n---/)
-          const aliasLine = fm ? fm[1].match(/^[ \t]*aliases[ \t]*:[ \t]*\[([^\]]*)\][ \t]*$/m) : null
-          if (aliasLine) {
-            aliases = aliasLine[1]
-              .split(',')
-              .map((item) => item.trim().replace(/^['"]|['"]$/g, '').trim())
-              .filter(Boolean)
-          }
-        } catch {
-          aliases = []
-        }
-        return { name, aliases }
-      })
-    : []
+  // 正文选包只接收已选的正式包名或该包的精确相对路径。
+  const genreValue = readGenreSelection(settings)
+  const genrePacks = listGenrePacks()
   const genreNames = genrePacks.map((pack) => pack.name)
-  let genreEvidence = '未找到「题材：」一行'
-  let genreOk = false
-  const pathMatch = genreValue.match(/references\/(?:genre-styles\/[^\s|]+\.md|genre-writing-formulas\.md)/)
-  if (pathMatch) {
-    const resolved = path.resolve(skillRoot, pathMatch[0])
-    const insideSkill = resolved.startsWith(`${skillRoot}${path.sep}`)
-    const isLegacyFormula = pathMatch[0] === 'references/genre-writing-formulas.md'
-    genreOk = (insideSkill && fs.existsSync(resolved) && fs.statSync(resolved).isFile()) ||
-      (isLegacyFormula && fs.existsSync(path.join(skillRoot, 'SKILL.md')))
-    genreEvidence = genreOk ? `题材：${pathMatch[0]}` : `题材对不到文件：${pathMatch[0]}`
-  } else if (/^冷门/.test(genreValue)) {
-    genreOk = fs.existsSync(path.join(skillRoot, 'SKILL.md'))
-    genreEvidence = `题材：${genreValue}（冷门题材公式）`
-  } else if (isImportedSettings && genreValue === '[待补充]') {
-    genreOk = true
-    genreEvidence = '导入短篇题材暂标 [待补充]，待续写构思时选流派包'
-  } else if (genreValue) {
-    const tokens = genreValue.split(/[\/、,，+＋（(）)\s]+/).map((s) => s.trim()).filter(Boolean)
-    const hasBgCue = tokens.some((t) => /^(?:言情|女频|现言|古言|男频|男女)$/.test(t)) ||
-      /(?:言情|女频|现言|古言)/.test(genreValue)
-    const strictBlTerms = ['双男主', '耽美', 'ABO', '病娇双男主', '双男主追夫']
-    const blPack = genrePacks.find((pack) => pack.name === '双男主')
-    const blStrictHit = blPack
-      ? strictBlTerms.find((term) => genreValue === term || genreValue.startsWith(term) || tokens.includes(term))
-      : null
-    const blPureLoveHit = !blStrictHit && blPack && !hasBgCue &&
-      (genreValue === '纯爱' || tokens.includes('纯爱'))
-      ? '纯爱'
-      : null
-    const blGenderHit = blStrictHit || blPureLoveHit
-    if (blGenderHit) {
-      genreOk = true
-      genreEvidence = blGenderHit === '双男主' ? '题材：双男主' : `题材：双男主（别名：${blGenderHit}）`
-    } else if (genreNames.includes(genreValue)) {
-      genreOk = true
-      genreEvidence = `题材：${genreValue}`
-    } else {
-      const highConceptTerms = new Set([
-        '脑洞设定流', '脑洞', '弹幕', '系统', '攻略系统', '读心术', '读心', '心声',
-        '恶毒女配', '穿书女配', '无限流短篇', '无限流', '对照组',
-      ])
-      const scenePacks = new Set([
-        '校园青春暗恋', '仙侠奇幻末世', '年代重生打脸', '宅斗宫斗', '悬疑', '男频都市反杀',
-      ])
-      const aliasMatches = []
-      for (const pack of genrePacks) {
-        const candidates = [pack.name, ...pack.aliases]
-        for (const alias of candidates) {
-          if (pack.name === '双男主' && alias === '纯爱' && hasBgCue) continue
-          let rank = 0
-          if (genreValue === alias) rank = 3
-          else if (genreValue.startsWith(alias)) rank = 2
-          else if (tokens.includes(alias)) rank = 1
-          if (!rank) continue
-          const genderTier = pack.name === '双男主' ? 3 : 0
-          const conceptTier = pack.name === '脑洞设定流' && highConceptTerms.has(alias) ? 2 : 0
-          const sceneTier = scenePacks.has(pack.name) ? 1 : 0
-          const priorityTier = Math.max(genderTier, conceptTier, sceneTier)
-          aliasMatches.push({ pack: pack.name, alias, priorityTier, rank, len: alias.length })
-        }
-      }
-      aliasMatches.sort((a, b) =>
-        (b.priorityTier - a.priorityTier) ||
-        (b.rank - a.rank) ||
-        (b.len - a.len) ||
-        a.pack.localeCompare(b.pack)
-      )
-      const matched = aliasMatches[0]
-      if (matched) {
-        genreOk = true
-        genreEvidence = matched.alias === matched.pack
-          ? `题材：${matched.pack}`
-          : `题材：${matched.pack}（别名：${matched.alias}）`
-      } else {
-        genreOk = false
-        genreEvidence = `题材「${genreValue}」不是现有题材包或别名（${genreNames.join(' / ')}），未命中细分流派请选「通用短篇」`
-      }
-    }
-  }
+  const genreSelection = findGenrePack(genreValue, genrePacks)
+  const pendingImport = isImportedSettings && genreValue === '[待补充]'
+  const genreOk = Boolean(genreSelection) || pendingImport
+  const genreEvidence = genreSelection ? `题材：${genreSelection.pack.name}`
+    : pendingImport ? '导入短篇题材暂标 [待补充]，续写构思须重选正式包名'
+    : `题材「${genreValue || '未填写或写了多项'}」需要重选，请填写一个正式题材包名。`
   checks.push(makeCheck(
     'phase2.genre-reference-declared',
     genreOk,
@@ -246,7 +149,7 @@ function verify(projectDir, options = {}) {
     genreEvidence,
     `建议在「构思要点」写「题材：题材包名」（${genreNames.join(' / ')} 之一；未命中细分流派选「通用短篇」）`,
     ['SKILL.md', 'references/genre-styles/*.md'],
-    '复核题材名：若确属自定义或复合题材可保留；需要对齐题材包时修正「题材：」一行。',
+    '按主冲突、读者期待与结局重新选包，更新「题材：」。确无专包时选「通用短篇」。',
     'advisory'
   ))
 

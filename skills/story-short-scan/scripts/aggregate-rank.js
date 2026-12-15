@@ -655,6 +655,7 @@ function renderMarkdown(result) {
     : result.platforms.filter((p) => p.sparse !== result.options.sparse).map((p) => `${p.platform} ${p.sparse} 本`);
   const smallNote = smallOnes.length ? `（${smallOnes.join("、")}）` : "";
   out.push(`- 样本门槛：同题材少于 ${result.options.sparse} 本${smallNote}标「少」，不能单独撑起高可行性`);
+  out.push("- 分类口径：按榜单原有分类统计。判断作品题材或读者情绪时，结合简介或原文判断。");
   out.push("");
   out.push("## 采集情况", "");
   for (const f of result.files) {

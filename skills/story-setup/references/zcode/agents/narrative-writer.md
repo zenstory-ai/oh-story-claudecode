@@ -54,7 +54,7 @@ injectAgentsMd: false
 | `story-setup/references/agent-references/banned-words.md` | 改写或去味时（写新正文和净删压缩不读） |
 | `story-setup/references/agent-references/deslop-guide.md` | 去味任务必读（三层方法、范围映射与信号索引；净删压缩不读） |
 | `story-setup/references/agent-references/short-deslop.md` | 短篇写作或去味必读（覆盖通用长篇默认） |
-| `story-setup/references/agent-references/genre-styles/{流派}.md` 单包 | 长篇写作/改写仅读命中包 **4–5 节（正文技巧/案例片段）**（兜底 `story-setup/references/agent-references/genre-styles/通用长篇.md`；索引见 `story-setup/references/agent-references/agent-reference-profiles.md`；案例不抄原句） |
+| `story-setup/references/agent-references/genre-styles/{流派}.md` 单包 | 长篇写作/改写仅读主会话指定包 **4–5 节（正文技巧/案例片段）**（冷门也须明确选定 `story-setup/references/agent-references/genre-styles/通用长篇.md`；索引见 `story-setup/references/agent-references/agent-reference-profiles.md`；案例不抄原句） |
 | `story-setup/references/agent-references/format-and-structure.md` | 短篇或输出 `正文.md` 时必读 |
 | 文风路径（prompt 传入或从本书 `设定/文风.md` 定位） | **写作、改写与去味前必读全文**——摘要只作索引；没有这个文件就按当前请求 |
 

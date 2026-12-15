@@ -215,7 +215,7 @@ class PipelineTests(unittest.TestCase):
     def test_builder_merges_multi_genre_misses_by_importance(self):
         # 本书两个题材各查一次再合并：某次漏、另一次带上的不算没带上；两次都带上的只注入一遍；
         # 合并后的漏项按重要度排，后一次查询才漏的 high 习惯排在前一次漏的 low 习惯前面；不到 8 条不加「等」。
-        self.put('设定/题材定位.md', '# 题材定位\n- 题材类型：都市 · 悬疑\n')
+        self.put('设定/题材定位.md', '# 题材定位\n- 题材类型：都市 · 悬疑\n- 记忆题材范围：都市、悬疑\n')
         first = ([self._mem_op(f'全局低{n:02d}：' + '写' * 35, 'low') for n in range(1, 11)]  # AP001-010
                  + [self._mem_op('全局高：短句推进', 'high')]  # AP011
                  + [self._mem_op(f'悬疑高{n:02d}：' + '写' * 35, 'high', 'genre', '悬疑') for n in range(1, 9)])  # AP012-019
@@ -235,7 +235,7 @@ class PipelineTests(unittest.TestCase):
     def test_builder_keeps_misses_from_earlier_genre_query(self):
         # 只有前一次查询才漏的本题材习惯，合并时不能被后一次查询的结果冲掉；
         # 前一次挤掉、后一次带上的全局习惯不算没带上。
-        self.put('设定/题材定位.md', '# 题材定位\n- 题材类型：都市 · 悬疑\n')
+        self.put('设定/题材定位.md', '# 题材定位\n- 题材类型：都市 · 悬疑\n- 记忆题材范围：都市、悬疑\n')
         first = ([self._mem_op(f'全局低{n:02d}', 'low') for n in range(1, 5)]  # AP001-004，每行 25 字节
                  + [self._mem_op('全局高', 'high')]  # AP005
                  + [self._mem_op(f'悬疑高{n:02d}：' + '写' * 35, 'high', 'genre', '悬疑') for n in range(1, 17)])  # AP006-021
@@ -359,7 +359,12 @@ class PipelineTests(unittest.TestCase):
             self.remember(self.book, assertion, level=level, value=value, event_id=f's{n}')
         result = self.build()
         self.assertEqual(result.returncode, 0, result.stderr)
-        # 本书题材与长篇流程的限定条目要代查进来，不能只剩全局与本书条目。
+        self.assertNotIn('悬疑线索先埋后揭', result.stdout)
+        self.assertIn('长篇每章结尾留钩子', result.stdout)
+        # 只有主会话明示的题材范围可代查。叙述中的题材名及否定语境都不算授权。
+        self.put('设定/题材定位.md', '- 题材类型：仙侠 / 言情\n- 记忆题材范围：悬疑\n')
+        result = self.build()
+        self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('悬疑线索先埋后揭', result.stdout)
         self.assertIn('长篇每章结尾留钩子', result.stdout)
         self.assertNotIn('仙侠用古风称谓', result.stdout)
@@ -387,11 +392,9 @@ class PipelineTests(unittest.TestCase):
         self.put('设定/题材定位.md', '# 题材定位\n- 题材类型：都市\n')
         self.assertIn('作者已定：题材定位里没有或为空，未注入', self.build().stdout)
 
-    def test_builder_matches_genre_cards_when_the_book_has_none(self):
-        # 新书没有旧版题材正文提示卡时：脚本按「题材类型」匹配 references/genre-styles/ 流派包，
-        # 召回降档按流派包命中判定（不再要求 设定/题材正文提示卡.md），也不再输出冗余手动提示卡槽位。
+    def test_writer_uses_only_agent_selected_cards_in_order(self):
         (self.book / '设定/题材正文提示卡.md').unlink()
-        self.put('设定/题材定位.md', '# 题材定位\n- 题材类型：都市日常 · 豪门总裁\n')
+        self.put('设定/题材定位.md', '# 题材定位\n- 题材类型：都市日常 · 豪门总裁\n- 题材参考包：都市日常神豪\n- 辅题材包：豪门虐恋追妻\n')
         result = self.build()
         self.assertEqual(result.returncode, 0, result.stderr)
         cards = SCRIPTS.parent / 'references' / 'genre-styles'
@@ -405,62 +408,46 @@ class PipelineTests(unittest.TestCase):
         self.assertIn('召回降档：成立', result.stdout)
         self.assertNotIn('题材正文提示卡（genre_prose_card', result.stdout)
         self.assertIn('——— 语感锚点切片', result.stdout)
-        # 最长匹配优先与 20 流派精确路由：
-        # 「玄幻言情」「仙侠言情」独立进 幻想言情仙侠.md，不再落进古言或被短别名「玄幻/仙侠」抢走；
-        # 「都市种田」「西方奇幻 / 领主种田」「男频乡村 / 赶山打猎」不被女频 年代种田经商.md 抢走；
-        # 「古代情缘 / 先婚后爱」「民国旧影 / 督军府宅斗」稳落 古言宅斗重生.md，不串入现代豪门或男频谍战。
-        for line, main, loser in [('玄幻言情', '幻想言情仙侠.md', '传统玄幻仙侠.md'),
-                                  ('玄幻言情', '幻想言情仙侠.md', '古言宅斗重生.md'),
-                                  ('仙侠言情', '幻想言情仙侠.md', '传统玄幻仙侠.md'),
-                                  ('都市种田', '男频年代乡村.md', '年代种田经商.md'),
-                                  ('西方奇幻 / 领主种田', '西幻游戏同人.md', '年代种田经商.md'),
-                                  ('古代情缘 / 先婚后爱', '古言宅斗重生.md', '豪门虐恋追妻.md'),
-                                  ('都市高手 / 强者回归', '都市高手修真.md', '都市高武异能.md'),
-                                  ('男频乡村 / 赶山打猎', '男频年代乡村.md', '年代种田经商.md'),
-                                  ('民国旧影 / 督军府宅斗', '古言宅斗重生.md', '历史架空权谋.md'),
-                                  ('传统玄幻 · 玄幻言情', '传统玄幻仙侠.md', None)]:
-            with self.subTest(genre=line, loser=loser):
-                self.put('设定/题材定位.md', f'# 题材定位\n- 题材类型：{line}\n')
+
+    def test_no_pack_selection_from_synopsis_aliases_or_examples(self):
+        for extra in ('', '- 题材参考包：末世', '- 题材参考包：../悬疑灵异',
+                      '- 辅题材包：双男主', '- 题材参考包：悬疑灵异\n- 题材参考包：双男主',
+                      '<!-- - 题材参考包：双男主 -->', '```md\n- 题材参考包：双男主\n```'):
+            with self.subTest(extra=extra):
+                self.put('设定/题材定位.md', f'- 题材类型：女频末世天灾囤货\n- 目标读者：女频\n{extra}\n')
                 out = self.build().stdout
-                self.assertIn(f"主题材 {cards / main}", out)
-                if loser:
-                    self.assertNotIn(str(cards / loser), out)
-                else:
-                    self.assertIn(f"辅题材 {cards / '幻想言情仙侠.md'}", out)
-        # 高频细分别名与 4 个新增流派包可精确命中。
-        for alias, expected in [('异能', '都市高武异能.md'), ('虐恋', '豪门虐恋追妻.md'),
-                                ('商战', '官场商战职场.md'), ('官场', '官场商战职场.md'),
-                                ('种田经商', '年代种田经商.md'), ('赶海', '男频年代乡村.md'),
-                                ('动漫衍生', '动漫男频衍生.md'), ('玄学直播', '幻想言情仙侠.md'),
-                                ('校园', '青春甜宠文娱.md'), ('轻小说', '西幻游戏同人.md')]:
-            with self.subTest(alias=alias):
-                self.put('设定/题材定位.md', f'# 题材定位\n- 题材类型：{alias}\n')
-                self.assertIn(f"主题材 {cards / expected}", self.build().stdout)
-        # 匹配不到时给通用长篇兜底包，和命中走同一条路（同一行点名包的路径）。
-        self.put('设定/题材定位.md', '# 题材定位\n- 题材类型：蒸汽朋克考古\n')
+                self.assertIn('请主会话', out)
+                self.assertNotIn('主流派包：', out)
+                self.assertFalse(any(x.startswith('genre-styles/') for x in self.brief('world')[0]['includes']))
+
+    def test_invalid_secondary_pack_is_reported_without_rematching_the_primary(self):
+        self.put('设定/题材定位.md', '- 题材参考包：`悬疑灵异`\n- 辅题材包：悬疑\n')
         out = self.build().stdout
-        self.assertIn('流派无匹配', out)
-        self.assertIn(f"主题材 {cards / '通用长篇.md'}（置信度 low）", out)
-        # 兜底包（fallback: true）绝不参与按名匹配：含「跨题材融合」+具体题材时只命中真实题材包。
-        self.put('设定/题材定位.md', '# 题材定位\n- 题材类型：跨题材融合 / 悬疑\n')
-        hybrid_fb = self.build().stdout
-        self.assertIn(f"主题材 {cards / '悬疑灵异.md'}", hybrid_fb)
-        self.assertNotIn('通用长篇.md', hybrid_fb)
-        self.put('设定/题材定位.md', '# 题材定位\n- 题材类型：都市日常\n')
-        self.assertNotIn('通用长篇.md', self.build().stdout)
+        self.assertIn('主流派包：agent-references/genre-styles/悬疑灵异.md', out)
+        self.assertIn('辅题材包无效', out)
+        self.assertNotIn('辅流派包：', out)
+
+    def test_every_declared_long_pack_can_be_loaded_without_keyword_ranking(self):
+        for pack in (SCRIPTS.parent / 'references' / 'genre-styles').glob('*.md'):
+            with self.subTest(pack=pack.stem):
+                self.put('设定/题材定位.md', f'- 题材类型：穿书 / 纯爱 / 重生 / 玄幻\n- 目标读者：女频\n- 题材参考包：{pack.stem}\n')
+                result = self.build()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(f'主流派包：agent-references/genre-styles/{pack.name}', result.stdout)
+                self.assertNotIn('辅流派包：', result.stdout)
 
     def test_prose_anchor_injected_even_under_recall_downgrade(self):
         # 召回降档成立时，仍必须注入语感锚点切片（优先主对标文风原文锚点，否则流派包内置切片）。
         self.set_inputs_for_downgrade(self.volume.read_text(encoding='utf-8'))
         (self.book / '设定/题材正文提示卡.md').unlink()
-        self.put('设定/题材定位.md', '# 题材定位\n- 题材类型：都市脑洞\n- 主对标书：无\n')
+        self.put('设定/题材定位.md', '# 题材定位\n- 题材类型：都市脑洞\n- 题材参考包：都市脑洞系统\n- 主对标书：无\n')
         downgraded = self.build()
         self.assertEqual(downgraded.returncode, 0, downgraded.stderr)
         self.assertIn('召回降档：成立', downgraded.stdout)
         self.assertIn('——— 语感锚点切片', downgraded.stdout)
         self.assertIn('流派包「都市脑洞系统」内置原文切片', downgraded.stdout)
         # 有主对标文风原文锚点时优先注入对标切片，且不把围栏前的 **出处**/**示范点** 元数据混入切片。
-        self.put('设定/题材定位.md', '# 题材定位\n- 题材类型：都市脑洞\n- 主对标书：《测试热书》、《副对标》\n')
+        self.put('设定/题材定位.md', '# 题材定位\n- 题材类型：都市脑洞\n- 题材参考包：都市脑洞系统\n- 主对标书：《测试热书》、《副对标》\n## 对标登记\n| 书名 | 引用强度 | 文风借用 |\n|---|---|---|\n| 测试热书 | 主 | 同题材 |\n')
         self.put(
             '对标/测试热书/文风.md',
             '# 文风\n## 原文锚点片段\n### 片段 A — 基调：开篇钩子\n'
@@ -490,7 +477,7 @@ class PipelineTests(unittest.TestCase):
         )
         self.put(
             '设定/题材定位.md',
-            '# 题材定位\n<!-- 未闭合草稿备注\n- 题材类型：都市脑洞\n- 主对标书：《工作区对标书》、《第二本》\n',
+            '# 题材定位\n<!-- 未闭合草稿备注\n- 题材类型：都市脑洞\n- 题材参考包：都市脑洞系统\n- 主对标书：《工作区对标书》、《第二本》\n## 对标登记\n| 书名 | 引用强度 | 文风借用 |\n|---|---|---|\n| 工作区对标书 | 主 | 同题材 |\n',
         )
         res = self.build()
         self.assertEqual(res.returncode, 0, res.stderr)
@@ -642,7 +629,7 @@ class PipelineTests(unittest.TestCase):
         result = self.build()
         self.assertIn('召回降档：成立，无对标', result.stdout)
         self.assertIn('按作者这次的要求和通用写法写', result.stdout)
-        self.put('设定/题材定位.md', '# 题材定位\n## 对标登记\n- 主对标书：别的书\n')
+        self.put('设定/题材定位.md', '# 题材定位\n## 对标登记\n- 主对标书：别的书\n| 书名 | 引用强度 | 文风借用 |\n|---|---|---|\n| 别的书 | 主 | 同题材 |\n')
         result = self.build()
         self.assertIn('召回降档：不成立', result.stdout)
         self.assertIn('［主会话填］ 本书没有 设定/文风.md', result.stdout)
@@ -700,7 +687,7 @@ class PipelineTests(unittest.TestCase):
         self.assertNotIn('## 细纲（第 N 章）', text)
         self.assertLess(info['chars'], 30000)
         # 设定/题材定位.md 写了题材类型时，自动附带命中的 1 份 genre-styles 流派包。
-        self.put('设定/题材定位.md', '# 题材定位\n- 题材类型：都市脑洞\n')
+        self.put('设定/题材定位.md', '# 题材定位\n- 题材类型：都市脑洞\n- 题材参考包：都市脑洞系统\n')
         vol_with_pack, _ = self.brief('volume', '--volume', 1)
         self.assertTrue(any(name.startswith('genre-styles/都市脑洞系统.md') for name in vol_with_pack['includes']), vol_with_pack['includes'])
         # story-architect 不能执行命令：覆盖本批章节的单元闭包由脚本取好放进包里。
@@ -772,34 +759,11 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(too_many.returncode, 2)
         self.assertIn('一批细纲最多 10 章', too_many.stderr)
 
-    def test_genre_card_routing_channel_priority(self):
-        # Round 5: 女频「玄幻仙侠/幻想言情」不被男频「传统玄幻仙侠」按字符位置抢主卡；「双男主」优先于泛言情标签。
-        self.put('设定/题材定位.md', '# 题材定位\n- 题材类型：玄幻仙侠 / 幻想言情\n- 目标读者：女频（言情仙侠读者）\n')
-        res = self.build()
-        self.assertEqual(res.returncode, 0, res.stderr)
-        prompt = res.stdout.split('以下不进 prompt', 1)[0]
-        self.assertIn('主流派包：agent-references/genre-styles/幻想言情仙侠.md', prompt)
-
-        _, arch_text = self.brief('world')
-        self.assertIn('幻想言情仙侠', arch_text)
-
-        self.put('设定/题材定位.md', '# 题材定位\n- 题材类型：白月光 · 豪门 · 双男主\n- 目标读者：女频（纯爱读者）\n')
-        res_bl = self.build()
-        self.assertEqual(res_bl.returncode, 0, res_bl.stderr)
-        prompt_bl = res_bl.stdout.split('以下不进 prompt', 1)[0]
-        self.assertIn('主流派包：agent-references/genre-styles/双男主.md', prompt_bl)
-
-        # Round 16: 女频年代军婚 & 女频末世天灾囤货 精准优先，不被男频末世/古代种田/男频乡村抢主卡。
-        self.put('设定/题材定位.md', '# 题材定位\n- 题材类型：七零年代 / 随军军婚\n- 目标读者：女频（年代甜宠读者）\n')
-        res_mil = self.build()
-        self.assertEqual(res_mil.returncode, 0, res_mil.stderr)
-        self.assertIn('主流派包：agent-references/genre-styles/女频年代军婚.md', res_mil.stdout.split('以下不进 prompt', 1)[0])
-
-        self.put('设定/题材定位.md', '# 题材定位\n- 题材类型：末世 / 天灾囤货空间\n- 目标读者：女频（天灾囤货读者）\n')
-        res_apo = self.build()
-        self.assertEqual(res_apo.returncode, 0, res_apo.stderr)
-        self.assertIn('主流派包：agent-references/genre-styles/女频末世天灾囤货.md', res_apo.stdout.split('以下不进 prompt', 1)[0])
-
+    def test_writer_and_architect_share_agent_choice_for_identical_labels(self):
+        for pack in ['末世规则科幻', '女频末世天灾囤货', '通用长篇']:
+            self.put('设定/题材定位.md', f'- 题材类型：科幻末世\n- 目标读者：女频\n- 题材参考包：{pack}\n')
+            self.assertIn(f'主流派包：agent-references/genre-styles/{pack}.md', self.build().stdout)
+            self.assertTrue(any(x.startswith(f'genre-styles/{pack}.md') for x in self.brief('world')[0]['includes']))
 
     def test_architect_brief_names_unit_cards_missing_scope_lines(self):
         # 单元卡少了「> 作用域：」行时取段器认不出它，报错要点名这张卡，而不是笼统说「要写章节范围」。
@@ -843,8 +807,8 @@ class PipelineTests(unittest.TestCase):
                  '# 题材定位\n'
                  '<!--\n- 书名：热书甲\n- 题材类型：豪门虐恋\n-->\n'
                  '- 书名：真书名\n'
-                 '- 题材类型：悬疑灵异\n'
-                 '- 主对标书：热书甲\n')
+                 '- 题材类型：悬疑灵异\n- 题材参考包：悬疑灵异\n'
+                 '- 主对标书：热书甲\n## 对标登记\n| 书名 | 引用强度 | 文风借用 |\n|---|---|---|\n| 热书甲 | 主 | 同题材 |\n')
         res = self.build()
         self.assertEqual(res.returncode, 0, res.stderr)
         prompt = res.stdout
@@ -858,7 +822,7 @@ class PipelineTests(unittest.TestCase):
     def test_genre_slice_rotation_cycles_across_chapters(self):
         # 3 个及以上语感切片按章号循环轮换（Ch1: A+B → Ch2: B+C → Ch3: C+A → Ch4: A+B），
         # 1–2 个切片保持原样全选不重复。
-        self.put('设定/题材定位.md', '# 题材定位\n- 题材类型：都市脑洞\n- 主对标书：轮换测试书\n')
+        self.put('设定/题材定位.md', '# 题材定位\n- 题材类型：都市脑洞\n- 题材参考包：都市脑洞系统\n- 主对标书：轮换测试书\n## 对标登记\n| 书名 | 引用强度 | 文风借用 |\n|---|---|---|\n| 轮换测试书 | 主 | 同题材 |\n')
         self.put(
             '对标/轮换测试书/文风.md',
             '# 文风\n'
@@ -903,9 +867,9 @@ class PipelineTests(unittest.TestCase):
         full_title = '全球僵尸降临，你说道士序列没用'
         self.put(
             '设定/题材定位.md',
-            f'- 题材类型：都市高武异能\n## 对标登记\n- 主对标书：{full_title}\n'
-            f'| 书名 | 题材类型 | 引用强度 | 用途 |\n|---|---|---|---|\n'
-            f'| {full_title} | 都市高武异能 | 主 | 文风主对标 |\n',
+            f'- 题材类型：都市高武异能\n- 题材参考包：都市高武异能\n## 对标登记\n- 主对标书：{full_title}\n'
+            f'| 书名 | 题材类型 | 引用强度 | 用途 | 文风借用 |\n|---|---|---|---|---|\n'
+            f'| {full_title} | 都市高武异能 | 主 | 文风主对标 | 同题材 |\n',
         )
         self.put('设定/文风.md', '# 本书文风\n竖屏短段，口语直给。\n')
         self.put(
@@ -924,7 +888,7 @@ class PipelineTests(unittest.TestCase):
         self.assertIn('召回降档', report_body)
 
         # 2026-12-13: 抗战谍战军事.md 独立承接男频抗战/民国谍战专线；女频民国旧影仍走古言宅斗重生.md。
-        self.put('设定/题材定位.md', '- 题材类型：民国谍战\n## 对标登记\n- 主对标书：无\n')
+        self.put('设定/题材定位.md', '- 题材类型：民国谍战\n- 题材参考包：抗战谍战军事\n## 对标登记\n- 主对标书：无\n')
         res_spy = self.call('build_writer_prompt.js', '--project', self.book, '--chapter', 1)
         self.assertEqual(res_spy.returncode, 0, res_spy.stderr)
         self.assertIn('抗战谍战军事.md', res_spy.stdout)
@@ -937,7 +901,7 @@ class PipelineTests(unittest.TestCase):
         )
         self.put(
             '设定/题材定位.md',
-            f'- 题材类型：民国谍战\n## 对标登记\n- 主对标书：{full_title}\n',
+            f'- 题材类型：民国谍战\n- 题材参考包：抗战谍战军事\n## 对标登记\n- 主对标书：{full_title}\n',
         )
         res_own = self.call('build_writer_prompt.js', '--project', self.book, '--chapter', 1)
         self.assertEqual(res_own.returncode, 0, res_own.stderr)
@@ -957,7 +921,7 @@ class PipelineTests(unittest.TestCase):
         # 情形 A：显式写了「主对标书：主标神瞳」+ 对标登记表含副标权谋（辅）
         self.put(
             '设定/题材定位.md',
-            '- 题材类型：都市脑洞\n'
+            '- 题材类型：都市脑洞\n- 题材参考包：都市脑洞系统\n'
             '## 对标登记\n'
             '- 主对标书：主标神瞳\n'
             '| 书名 | 题材类型 | 引用强度 | 用途 |\n'
@@ -973,7 +937,7 @@ class PipelineTests(unittest.TestCase):
         # 情形 B：未写「主对标书：」行，仅靠「对标登记」表的「引用强度」列区分主/辅/参考
         self.put(
             '设定/题材定位.md',
-            '- 题材类型：都市脑洞\n'
+            '- 题材类型：都市脑洞\n- 题材参考包：都市脑洞系统\n'
             '## 对标登记\n'
             '| 书名 | 题材类型 | 引用强度 | 用途 |\n'
             '|---|---|---|---|\n'
@@ -1002,7 +966,7 @@ class PipelineTests(unittest.TestCase):
             '- 主角目标与关键选择：借假密电反扣内鬼。\n',
         )
         self.put('正文/第001章_雾起.md', '# 第001章 雾起\n\n雨夜电报机滴滴作响，他把密码本塞进炉灰里。\n')
-        self.put('设定/题材定位.md', '- 题材类型：民国谍战 / 悬疑\n## 对标登记\n- 主对标书：无\n')
+        self.put('设定/题材定位.md', '- 题材类型：民国谍战 / 悬疑\n- 题材参考包：抗战谍战军事\n- 辅题材包：悬疑灵异\n## 对标登记\n- 主对标书：无\n')
         res_ch2 = self.call('build_writer_prompt.js', '--project', self.book, '--chapter', 2)
         self.assertEqual(res_ch2.returncode, 0, res_ch2.stderr)
         self.assertIn('第002章_夜审.md', res_ch2.stdout)
@@ -1018,50 +982,31 @@ class PipelineTests(unittest.TestCase):
         self.assertIn('未找到第 3 章小节', res_missing.stderr)
 
         # 规则怪谈归 悬疑灵异.md 独占；班级求生 / 载具求生归 末世规则科幻.md，互不抢包。
-        self.put('设定/题材定位.md', '- 题材类型：悬疑灵异 / 规则怪谈\n## 对标登记\n- 主对标书：无\n')
+        self.put('设定/题材定位.md', '- 题材类型：悬疑灵异 / 规则怪谈\n- 题材参考包：悬疑灵异\n## 对标登记\n- 主对标书：无\n')
         res_rule = self.call('build_writer_prompt.js', '--project', self.book, '--chapter', 2)
         self.assertEqual(res_rule.returncode, 0, res_rule.stderr)
         self.assertIn('主流派包：agent-references/genre-styles/悬疑灵异.md', res_rule.stdout)
         self.assertNotIn('末世规则科幻.md', res_rule.stdout)
 
-        self.put('设定/题材定位.md', '- 题材类型：班级求生 / 载具求生\n## 对标登记\n- 主对标书：无\n')
+        self.put('设定/题材定位.md', '- 题材类型：班级求生 / 载具求生\n- 题材参考包：末世规则科幻\n## 对标登记\n- 主对标书：无\n')
         res_surv = self.call('build_writer_prompt.js', '--project', self.book, '--chapter', 2)
         self.assertEqual(res_surv.returncode, 0, res_surv.stderr)
         self.assertIn('主流派包：agent-references/genre-styles/末世规则科幻.md', res_surv.stdout)
 
-        # 全量 38 长篇 + 24 短篇流派包跨包别名唯一性校验，以及代表性新增短篇流派包过构思契约检查。
+        # 全量 38 长篇 + 24 短篇流派包正式名称与文件名一致性校验，以及代表性新增短篇流派包过构思契约检查。
         for kind, directory, expected_count in (
             ('long', ROOT / 'skills/story-long-write/references/genre-styles', 38),
             ('short', ROOT / 'skills/story-short-write/references/genre-styles', 24),
         ):
             files = sorted(directory.glob('*.md'))
             self.assertEqual(len(files), expected_count, f'{kind} genre pack count mismatch')
-            seen_aliases = {}
             for fp in files:
-                text = fp.read_text(encoding='utf-8')
-                parts = text.split('---')
-                self.assertGreaterEqual(len(parts), 3, f'{fp.name} missing frontmatter')
-                meta = parts[1]
-                genre_m = re.search(r'^genre:\s*(.+)$', meta, re.M)
-                aliases_m = re.search(r'^aliases:\s*\[(.*)\]', meta, re.M)
-                self.assertIsNotNone(genre_m, f'{fp.name} missing genre')
-                self.assertIsNotNone(aliases_m, f'{fp.name} missing aliases')
-                names = {genre_m.group(1).strip().lower()}
-                names.update(
-                    a.strip().strip('\'"').lower()
-                    for a in aliases_m.group(1).split(',')
-                    if a.strip().strip('\'"')
-                )
-                for name in names:
-                    self.assertNotIn(
-                        name,
-                        seen_aliases,
-                        f'{kind} duplicate alias {name!r}: {seen_aliases.get(name)} vs {fp.name}',
-                    )
-                    seen_aliases[name] = fp.name
+                meta = fp.read_text(encoding='utf-8').split('---')[1]
+                self.assertRegex(meta, rf'(?m)^genre: +{re.escape(fp.stem)}$', fp.name)
+                self.assertNotIn('aliases:', meta)
 
         phase2_script = ROOT / 'skills/story-short-write/scripts/check-phase2-contract.js'
-        for short_genre in ('校园青春暗恋', '仙侠奇幻末世', '规则民俗怪谈', '古言情缘', '职场行业反杀'):
+        for short_genre in ('校园青春暗恋', '仙侠奇幻', '规则民俗怪谈', '古言情缘', '职场行业反杀'):
             short_dir = self.book.parent / f'short-{short_genre}'
             short_dir.mkdir(parents=True, exist_ok=True)
             (short_dir / '设定.md').write_text(
@@ -1441,24 +1386,6 @@ class Round21RegressionTests(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         return json.loads(res.stdout) if as_json else res.stdout
 
-    def test_female_apocalypse_routing_and_opposite_secondary_suppression(self):
-        # 七猫女频 幻想言情 / 末世求生 与 末世 / 天灾囤货空间 均稳落女频包，且不注入男频 末世规则科幻.md 辅包
-        for genre_line, audience in [
-            ('幻想言情 / 末世求生', '女频'),
-            ('末世 / 天灾囤货空间', '女频（天灾囤货）'),
-            ('末世 / 天灾囤货空间', ''),
-        ]:
-            with self.subTest(genre=genre_line, audience=audience):
-                self.set_profile(genre_line, audience)
-                out = self.build_ok(1)
-                self.assertIn('主流派包：agent-references/genre-styles/女频末世天灾囤货.md', out)
-                self.assertNotIn('辅流派包：agent-references/genre-styles/末世规则科幻.md', out)
-                self.assertIn('本书流派包（女频末世天灾囤货）语感写', out)
-                self.assertNotIn('单元情绪引擎', out)
-        # 男频 末世危机 / 异能 稳落 末世规则科幻.md（已纳入 MALE_GENRE_CARDS）
-        self.set_profile('末世危机 / 异能', '男频')
-        self.assertIn('主流派包：agent-references/genre-styles/末世规则科幻.md', self.build_ok(1))
-
     def test_plain_heading_outline_copy_and_learn_heading_and_import_anchors(self):
         self.set_profile('官场商战', '男频')
         self.put('设定/文风.md', '# 本书文风\n\n## 原文语感锚点切片\n```text\n冯致远推回茶盒：“公职人员一分礼不碰。”\n```\n')
@@ -1489,27 +1416,63 @@ class Round21RegressionTests(unittest.TestCase):
         # build_architect_brief 不再产出双 --- 分隔线
         self.assertIsNone(re.search(r'---\s*\n\s*---', self.brief_text('outline', '--chapters', '1-2')))
 
-    def test_campaign4_routing_corrupt_state_slices_and_outline_contracts(self):
-        # 1) 西幻游戏同人.md 纳入 MALE_GENRE_CARDS（西方奇幻 + 玄幻 不被传统玄幻抢主包）
-        self.set_profile('西方奇幻 / 玄幻', '男频')
-        self.assertIn('主流派包：agent-references/genre-styles/西幻游戏同人.md', self.build_ok(1))
+    def test_only_explicit_same_genre_for_selected_book_allows_style(self):
+        self.put('对标/冰原/拆文报告.md', '题材：科幻末世\n目标平台：番茄女频\n')
+        self.put('对标/冰原/文风.md', '### 片段 A\n```text\n独特对标语感锚点。\n```\n')
+        self.put('对标/冰原/章节/第1章_深度拆解.md', '- **原文引用**：不得从深度拆解带回原句。\n')
+        for rows, allowed in [
+            ('| 冰原 | 主 | 同题材 |\n| 冰原 | 辅 | 仅借结构 |', False),
+            ('', False), ('| 他书 | 主 | 同题材 |', False), ('| 冰原 | 辅 | 同题材 |', False),
+            ('| 冰原 | 主 | 非同题材 |', False), ('| 冰原 | 主 | 仅借结构 |', False),
+            ('| 冰原 | 主 | 同题材 |\n| 冰原 | 主 | 仅借结构 |', False),
+            ('| 冰原 | 主 | 同题材 |', True),
+        ]:
+            with self.subTest(rows=rows):
+                self.set_profile('科幻末世', '女频', '冰原', extra=(
+                    '- 题材参考包：末世规则科幻\n## 对标登记\n| 书名 | 引用强度 | 文风借用 |\n|---|---|---|\n' + rows))
+                self.assertEqual('独特对标语感锚点' in self.build_ok(), allowed)
+                result = run_node(SCRIPTS / 'recall_long_benchmark.js', '--project', self.book, '--stage', 'draft', '--json')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual('独特对标语感锚点' in result.stdout, allowed)
+                self.assertNotIn('不得从深度拆解带回原句', result.stdout)
+                self.assertNotIn('不得从深度拆解带回原句', self.build_ok())
 
-        # 2) 刑侦探案悬疑.md / 悬疑灵异.md 均为双频 tier=1（女频 现代悬疑 / 甜宠 稳落刑侦探案悬疑，悬疑灵异 / 甜宠 稳落悬疑灵异）
-        self.set_profile('现代悬疑 / 甜宠', '女频')
-        self.assertIn('主流派包：agent-references/genre-styles/刑侦探案悬疑.md', self.build_ok(1))
-        self.set_profile('悬疑灵异 / 甜宠', '女频')
-        self.assertIn('主流派包：agent-references/genre-styles/悬疑灵异.md', self.build_ok(1))
+    def test_long_structure_keeps_actions_without_quoted_dialogue(self):
+        self.set_profile('悬疑', main_bench='灯塔', extra='- 题材参考包：悬疑灵异')
+        self.put('对标/灯塔/章节/第1章_深度拆解.md',
+                 '- **反应层**：\n| 层级 | 角色 | 反应 |\n|---|---|---|\n| 质疑 | 水手 | 退开“逐字反应”又喊‘单引原话’ |\n')
+        self.put('对标/灯塔/拆文报告.md', '## 不建议模仿\n- 连续重复「逐字避坑」压过动作。\n')
+        result = run_node(SCRIPTS / 'recall_long_benchmark.js', '--project', self.book, '--stage', 'draft', '--json')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for text in [self.build_ok(), result.stdout]:
+            self.assertIn('退开', text)
+            self.assertIn('压过动作', text)
+            self.assertNotIn('逐字反应', text)
+            self.assertNotIn('单引原话', text)
+            self.assertNotIn('逐字避坑', text)
+        self.assertNotIn('逐字避坑', self.brief_text('world'))
+        self.put('对标/灯塔/剧情/README.md',
+                 '## 剧情单元清单\n| 剧情单元 | 类型 | 结局变化 |\n|---|---|---|\n'
+                 '| [登船](登船「初版」.md) | 主线 | 他拍桌说“目录原话” |\n')
+        result = run_node(SCRIPTS / 'recall_long_benchmark.js', '--project', self.book, '--stage', 'volume', '--json')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('登船「初版」.md', result.stdout)
+        self.assertIn('拍桌', result.stdout)
+        self.assertNotIn('目录原话', result.stdout)
 
-        # 3) 男频下禁止 tier=3 跨频包占 hits[0]（年代单标签不误落 女频年代军婚.md）
-        self.set_profile('年代', '男频')
-        self.assertNotIn('女频年代军婚.md', self.build_ok(1))
+    def test_paragraph_rhythm_requires_explicit_decision(self):
+        for mode, relaxed in [('', False), ('舒展', True), ('不要舒展', False)]:
+            self.set_profile('神豪 / 末世囤货', extra=f'- 题材参考包：古代种田经商\n- 段落节奏：{mode}')
+            result = node_eval(
+                'const ctl=require(process.argv[1]);'
+                'console.log(ctl.paragraphRhythm("他推开了门。",process.argv[2]).relaxed_genre);',
+                SCRIPTS / 'storyctl.js', self.book,
+            )
+            self.assertEqual(json.loads(result.stdout), relaxed)
+            self.assertEqual('30–45 字' in self.build_ok(), relaxed)
 
-        # 4) 双男主（tier=0）不混载 BG 女频副包
-        self.set_profile('双男主 / 甜宠 / 娱乐圈', '女频')
-        bl_out = self.build_ok(1)
-        self.assertIn('主流派包：agent-references/genre-styles/双男主.md', bl_out)
-        self.assertNotIn('青春甜宠文娱.md', bl_out)
-
+    def test_corrupt_state_slices_and_outline_contracts(self):
+        self.set_profile('双男主 / 甜宠 / 娱乐圈', '女频', extra='- 题材参考包：双男主')
         # 5) 设定/文风.md 无二级子标题但有 ```text 代码块时仍可抽取语感切片
         self.put('设定/文风.md', '# 本书文风\n\n```text\n雨声砸在石阶上，他把铁匣扣死，只回了一个字：“走。”\n```\n')
         self.assertIn('雨声砸在石阶上', self.build_ok(1))
@@ -1543,28 +1506,9 @@ class Round21RegressionTests(unittest.TestCase):
         cp = run_node(SCRIPTS / 'check-outline-copy.js', ch1)
         self.assertEqual(cp.returncode, 0, cp.stdout + cp.stderr)
 
-        # 9) Wave 5 + 62包拆分路由回归：男频 明星娱乐 进 男频文娱华娱.md、热血校园 进 男频重生青春.md、网游电竞 进 游戏电竞体育.md；
-        # 严格 BL 词表防 宿敌/纯爱 误劫男频或女频常规书。
-        for genre, reader, expected_main, forbidden in [
-            ('都市 / 明星娱乐', '男频', '男频文娱华娱.md', '通用长篇.md'),
-            ('都市 / 热血校园', '男频', '男频重生青春.md', '通用长篇.md'),
-            ('游戏竞技 / 网游电竞', '女频', '游戏电竞体育.md', '通用长篇.md'),
-            ('动漫衍生', '女频', '动漫男频衍生.md', '通用长篇.md'),
-            ('都市生活 / 纯爱', '男频', '都市日常神豪.md', '双男主.md'),
-            ('古代情缘 / 宿敌 / 纯爱', '女频', '古言宅斗重生.md', '双男主.md'),
-            ('纯爱', '大众', '双男主.md', '通用长篇.md'),
-            ('ABO / 权谋', '女频', '双男主.md', '古言宅斗重生.md'),
-        ]:
-            with self.subTest(genre=genre, reader=reader):
-                self.set_profile(genre, reader)
-                w5_out = self.build_ok(1)
-                self.assertIn(f'主流派包：agent-references/genre-styles/{expected_main}', w5_out)
-                self.assertNotIn(forbidden, w5_out)
-
-        # 10) Wave 7A 回归：主类型/子类型/题材参考包识别、星际向哨与商战实业切片加权、
-        #     Ch1 无 正文/ 中性提示、白话卷纲段标题降档识别、章首钩子引号豁免。
+        # 主类型和频道只作背景，主会话登记题材包。
         write_files(self.book, {
-            '设定/题材定位.md': '# 题材定位\n- 主类型：星际向哨\n- 频道：女频\n- 主对标书：无\n',
+            '设定/题材定位.md': '# 题材定位\n- 主类型：星际向哨\n- 题材参考包：女频末世天灾囤货\n- 频道：女频\n- 主对标书：无\n',
             '大纲/卷纲_第一卷.md': (
                 '# 第一卷 卷纲\n\n## 本卷剧情 <!-- 全卷 -->\n\n'
                 '### 第一段：七日狂囤与合闸建堡（第1–3章）\n'
@@ -1590,8 +1534,8 @@ class Round21RegressionTests(unittest.TestCase):
         arch_sci_out, _ = self.brief('world')
         self.assertTrue(any(name.startswith('genre-styles/女频末世天灾囤货.md') for name in arch_sci_out['includes']), arch_sci_out['includes'])
 
-        # 4 字复合词（商战职场 / 实业崛起）命中 官场商战职场.md 的职场博弈切片，且 architect 同路由
-        self.put('设定/题材定位.md', '# 题材定位\n- 题材参考包：商战职场\n- 子类型：实业崛起 / 职场博弈\n- 目标读者：男频\n- 主对标书：无\n')
+        # 本书显式指定 官场商战职场.md 的职场博弈切片，且 architect 同路由
+        self.put('设定/题材定位.md', '# 题材定位\n- 题材参考包：官场商战职场\n- 子类型：实业崛起 / 职场博弈\n- 目标读者：男频\n- 主对标书：无\n')
         ind_out = self.build_ok(1)
         self.assertIn('主流派包：agent-references/genre-styles/官场商战职场.md', ind_out)
         self.assertIn('切片 B：职场博弈', ind_out)
@@ -1599,7 +1543,7 @@ class Round21RegressionTests(unittest.TestCase):
         self.assertTrue(any(name.startswith('genre-styles/官场商战职场.md') for name in arch_ind['includes']))
 
         # R049 回归：BG 言情带「纯爱」时 build_architect_brief 不再误劫持进 双男主.md
-        self.set_profile('古代情缘 / 宿敌 / 纯爱', '女频')
+        self.set_profile('古代情缘 / 宿敌 / 纯爱', '女频', extra='- 题材参考包：古言宅斗重生')
         arch_bg_inc = self.brief('world')[0]['includes']
         self.assertTrue(any(name.startswith('genre-styles/古言宅斗重生.md') for name in arch_bg_inc), arch_bg_inc)
         self.assertFalse(any(name.startswith('genre-styles/双男主.md') for name in arch_bg_inc), arch_bg_inc)
@@ -1610,8 +1554,8 @@ class Round21RegressionTests(unittest.TestCase):
         self.assertIn('--genre', mem_help.stdout)
         self.assertIn('--workflow', mem_help.stdout)
 
-        # R089 回归 1：genreLine() 识别「流派」标签，不再静默降档为 通用长篇.md
-        self.put('设定/题材定位.md', '# 题材定位\n- **书名**：测试书\n- **流派**：豪门虐恋追妻\n- **目标读者**：女频\n- **主对标书**：无\n')
+        # R089 回归 1：保留旧流派标签，按显式包名加载
+        self.put('设定/题材定位.md', '# 题材定位\n- **书名**：测试书\n- **流派**：豪门虐恋追妻\n- 题材参考包：豪门虐恋追妻\n- **目标读者**：女频\n- **主对标书**：无\n')
         r089_out = self.build_ok(1)
         self.assertIn('主流派包：agent-references/genre-styles/豪门虐恋追妻.md（置信度 high）', r089_out)
         self.assertNotIn('主流派包：agent-references/genre-styles/通用长篇.md', r089_out)
@@ -1745,7 +1689,7 @@ console.log('V5_SLICE_UNIT_OK');
         # 端到端检验：若 豪门虐恋追妻.md 已切为 v5 五段结构，架构师任务包只含 1–3 节、写手 prompt 注入 4. 正文技巧 + 5. 案例片段且不含 1–3 节
         pack_text = read_text(ROOT / 'skills/story-long-write/references/genre-styles/豪门虐恋追妻.md')
         if '## 1. 故事线设计' in pack_text:
-            self.put('设定/题材定位.md', '# 题材定位\n- **书名**：测试书\n- **流派**：豪门虐恋追妻\n- **目标读者**：女频\n- **主对标书**：无\n')
+            self.put('设定/题材定位.md', '# 题材定位\n- **书名**：测试书\n- **流派**：豪门虐恋追妻\n- 题材参考包：豪门虐恋追妻\n- **目标读者**：女频\n- **主对标书**：无\n')
             arch_payload, arch_body = self.brief('world')
             self.assertIn('genre-styles/豪门虐恋追妻.md（1–3节：故事线/剧情/人物）', arch_payload['includes'])
             for needle in ('## 1. 故事线设计', '## 2. 常见剧情设计', '## 3. 人物设计'):
@@ -1766,9 +1710,9 @@ console.log('V5_SLICE_UNIT_OK');
         bench = '对标拆文样板书'
         write_files(self.book, {
             '设定/题材定位.md': (
-                '# 题材定位\n- 题材类型：都市高武异能\n## 对标登记\n'
-                '| 书名 | 题材类型 | 引用强度 | 用途 |\n|---|---|---|---|\n'
-                f'| {bench} | 都市高武异能 | 高 | 节奏与语感主对标 |\n'
+                '# 题材定位\n- 题材类型：都市高武异能\n- 题材参考包：都市高武异能\n## 对标登记\n'
+                '| 书名 | 题材类型 | 引用强度 | 用途 | 文风借用 |\n|---|---|---|---|---|\n'
+                f'| {bench} | 都市高武异能 | 高 | 节奏与语感主对标 | 同题材 |\n'
             ),
             '设定/文风.md': '# 本书文风\n竖屏自然呼吸。\n```text\n示例面板：气血+10\n```\n',
             f'对标/{bench}/文风.md': (
@@ -1806,12 +1750,14 @@ console.log('V5_SLICE_UNIT_OK');
         for needle in (f'主对标「{bench}」文风原文锚点', '主对标结构参考：已从', '主对标避坑：已从'):
             self.assertIn(needle, report_body)
 
-        # 验证细纲自然中文基调词可精准命中对应切片（而非因 4 字硬拆落空）
+        # 细纲用词变化不应暗中改变例段顺序，候选由写手审读取舍
         self.put('大纲/细纲_第001章.md', (
             '### 第 1 章：炖肉换气\n- 所属剧情段：U1-1\n- 目标情绪：轻松日常烟火暖意\n'
             '- 主角目标/关键选择：回屋炖肉换气，化开家里紧绷气氛\n- 核心事件：买肉回家做晚饭，日常换气\n'
         ))
-        self.assertIn('【片段 C — 基调：轻松日常】', self.build_ok(1).split('以下不进 prompt', 1)[0])
+        after = self.build_ok(1).split('以下不进 prompt', 1)[0]
+        self.assertIn('【片段 A — 基调：开篇钩子/紧张】', after)
+        self.assertNotIn('【片段 C — 基调：轻松日常】', after)
 
     def test_architect_brief_injects_layered_benchmark_world_volume_outline(self):
         # L1-L6 全链路规划侧注入：world(核心梗八二微创新+表里关系+金手指) / volume(总节奏+强关联剧情链+单元) / outline(黄金三章+单元链+EM/RH/TR+改编检查)
@@ -1819,9 +1765,9 @@ console.log('V5_SLICE_UNIT_OK');
         sec_bench = '副标权谋样板'
         write_files(self.book, {
             '设定/题材定位.md': (
-                '# 题材定位\n- 书名：测试新书\n- 题材类型：传统玄幻仙侠\n- 目标读者：男频\n'
-                f'## 对标登记\n- 主对标书：{bench}\n| 书名 | 题材类型 | 引用强度 | 用途 |\n|---|---|---|---|\n'
-                f'| {bench} | 传统玄幻仙侠 | 主 | 核心结构与节奏主对标 |\n'
+                '# 题材定位\n- 书名：测试新书\n- 题材类型：传统玄幻仙侠\n- 题材参考包：传统玄幻仙侠\n- 目标读者：男频\n'
+                f'## 对标登记\n- 主对标书：{bench}\n| 书名 | 题材类型 | 引用强度 | 用途 | 文风借用 |\n|---|---|---|---|---|\n'
+                f'| {bench} | 传统玄幻仙侠 | 主 | 核心结构与节奏主对标 | 同题材 |\n'
                 f'| {sec_bench} | 历史架空权谋 | 辅 | 借鉴宗门暗线博弈 |\n'
             ),
             f'对标/{bench}/拆文报告.md': (
@@ -1964,7 +1910,7 @@ console.log('V5_SLICE_UNIT_OK');
             'wordcount_records': {},
         }
         write_files(self.book, {
-            '设定/题材定位.md': f'# 题材定位\n- 书名：测试新书\n- 题材类型：传统玄幻仙侠\n- 目标读者：男频\n## 对标登记\n- 主对标书：{bench}\n',
+            '设定/题材定位.md': f'# 题材定位\n- 书名：测试新书\n- 题材类型：传统玄幻仙侠\n- 题材参考包：传统玄幻仙侠\n- 目标读者：男频\n## 对标登记\n- 主对标书：{bench}\n| 书名 | 引用强度 | 文风借用 |\n|---|---|---|\n| {bench} | 主 | 同题材 |\n',
             f'对标/{bench}/文风.md': (
                 f'# {bench} 文风\n\n## 对白推拉与打脸反应模式\n'
                 '- 对白推拉方式：反派先甩死规矩压场，主角只回一句数字铁证封死。\n'
@@ -2125,7 +2071,7 @@ console.log('V5_SLICE_UNIT_OK');
             f'对标/{sec_bench}/文风.md': '# 副对标文风\n严禁泄漏的副对标专属文风毒丸句子。\n',
             f'对标/{sec_bench}/剧情/情绪模块.md': '# 情绪模块\n### EM-001 公堂对质翻盘\n- **想看**：当堂算账打脸官商。\n- **情绪链**：压迫→亮账→反杀。\n',
             '设定/题材定位.md': (
-                '# 题材定位\n- 题材类型：历史架空权谋\n- 目标读者：男频\n- 主对标书：全层正文对标\n\n'
+                '# 题材定位\n- 题材类型：历史架空权谋\n- 题材参考包：历史架空权谋\n- 目标读者：男频\n- 主对标书：全层正文对标\n\n'
                 '## 对标登记\n| 书名 | 强度 | 用途 |\n|---|---|---|\n'
                 f'| {bench} | 主对标 | 全局节奏与文风 |\n'
                 f'| {sec_bench} | 副对标 | 局部公堂对质算账（不读副对标文风） |\n'
@@ -2234,8 +2180,57 @@ console.log('V5_SLICE_UNIT_OK');
             self.assertTrue(d['use_benchmark_slice'])
             self.assertIn(expected_text, d['slice']['text'])
 
+        report_path = bench_dir / '拆文报告.md'
+        original_report = read_text(report_path)
+        write_text(report_path, original_report + '\n### B. 开头分析\n'
+                   '**导语 / 前 3 句原文**：开篇逐字引用。\n'
+                   '| 项目 | 分析 |\n|---|---|\n| 开场冲突 | 直接亮出争议凭证 |\n| 首冲突与首对话 | 先摊牌「不得照搬的对白」再离开 |\n| 原文证据 | 「手法外的逐字证据」 |\n'
+                   '| 叙述口吻与情绪抓力 | 叙述口吻原句。 |\n'
+                   '### C. 结尾分析\n**最后一段**：结尾逐字引用。\n| 原文证据 | 分析 |\n|---|---|\n| 手法外的逐字证据 | 结局呼应 |\n')
+        # 专包标签相同，无明确登记也不能借对标原文、对白和文风。
+        registered = read_text(short_dir / '设定.md')
+        write_text(short_dir / '设定.md', registered.replace('主要参考 | 同题材 |', '主要参考 | 待判断 |'))
+        unchecked = self.recall_short(short_dir, 'opening')
+        self.assertFalse(unchecked['same_genre'])
+        self.assertIsNone(unchecked['slice'])
+        self.assertFalse(unchecked['golden_quotes'])
+        self.assertIsNone(unchecked['voice_targets'])
+        revise_unchecked = self.recall_short(short_dir, 'revise')
+        self.assertFalse(revise_unchecked['golden_quotes'])
+        self.assertIsNone(revise_unchecked['voice_targets'])
+        for stage in ['plan', 'opening', 'revise']:
+            structure = json.dumps(self.recall_short(short_dir, stage), ensure_ascii=False)
+            for quote in ['开篇逐字引用', '叙述口吻原句', '结尾逐字引用', '手法外的逐字证据', '不得照搬的对白', '严禁中段配角姓氏前后漂移']:
+                self.assertNotIn(quote, structure)
+        write_text(report_path, original_report)
+        for example in [
+            '## 构思要点\n- 题材：追妻火葬场\n',
+            registered.replace('主要参考 / 顺带参考', '未指定用途'),
+            registered.replace('### 参考的书', '### 参考的书\n- 不参考'),
+            registered.replace('### 参考的书', '### 参考的书\n  - 不参考   '),
+            registered.replace('主要参考 | 同题材 |', '未指定 | 同题材 |'),
+            registered.replace('| 前夫跪求复婚那天 | 主要参考 | 同题材 | 节奏与语感 |',
+                               '<!--\n| 前夫跪求复婚那天 | 主要参考 | 同题材 | 节奏与语感 |\n-->'),
+            registered.replace('| 前夫跪求复婚那天 | 主要参考 | 同题材 | 节奏与语感 |',
+                               '```markdown\n| 前夫跪求复婚那天 | 主要参考 | 同题材 | 节奏与语感 |\n```'),
+            registered.replace('## 构思要点', '| 另一主对标 | 主要参考 | 同题材 | 结构 |\n## 构思要点'),
+        ]:
+            write_text(short_dir / '设定.md', example)
+            self.assertFalse(self.recall_short(short_dir, 'opening')['found'])
+        write_text(short_dir / '设定.md', registered)
+        outsider = Path(self.tmp.name) / '其他目录' / '前夫跪求复婚那天'
+        shutil.copytree(short_dir / '对标/前夫跪求复婚那天', outsider)
+        for chosen, allowed in [(outsider, False), (short_dir / '对标/前夫跪求复婚那天', True)]:
+            result = run_node(SHORT_WRITE_SCRIPTS / 'recall_short_benchmark.js',
+                              '--stage', 'opening', '--project', short_dir, '--benchmark', chosen, '--json')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            override = json.loads(result.stdout)
+            self.assertEqual(override['use_benchmark_slice'], allowed)
+            if not allowed:
+                self.assertFalse(override['golden_quotes'])
+
         # 3) 跨题材对标自动跳过原文语感切片，只留节奏提示与技法
-        write_text(short_dir / '设定.md', read_text(short_dir / '设定.md').replace('- 题材：追妻火葬场', '- 题材：悬疑'))
+        write_text(short_dir / '设定.md', registered.replace('- 题材：追妻火葬场', '- 题材：悬疑').replace('主要参考 | 同题材 |', '主要参考 | 不同题材 |'))
         d_cross = self.recall_short(short_dir, 'opening')
         self.assertFalse(d_cross['same_genre'])
         self.assertFalse(d_cross['use_benchmark_slice'])
@@ -2287,7 +2282,7 @@ console.log('V5_SLICE_UNIT_OK');
             ),
             '写作手法.md': '# 写作手法\n\n#### 原文语感切片\n\n**切片 1｜导语**（位置：导语）\n> 开篇短句。\n',
         })
-        write_text(short_dir / '设定.md', read_text(short_dir / '设定.md').replace('- 题材：悬疑', '- 题材：追妻火葬场'))
+        write_text(short_dir / '设定.md', registered)
         pa = self.recall_short(short_dir, 'plan')
         self.assertIn('银行翻账反转', pa['sections']['reversal'])
         self.assertIn('严禁算错核心账目', pa['sections']['pitfalls'])
@@ -2320,7 +2315,7 @@ console.log('V5_SLICE_UNIT_OK');
                 '```text\n冷棺盖缝里渗出黑纸灰，白蜡烛火苗猛地往里一缩，门外纸人敲了三下木门。\n```\n'
             ),
             '设定/题材定位.md': (
-                '# 题材定位\n- 题材类型：都市高武异能\n- 目标读者：男频\n\n## 对标登记\n'
+                '# 题材定位\n- 题材类型：都市高武异能\n- 题材参考包：都市高武异能\n- 目标读者：男频\n\n## 对标登记\n'
                 '| 书名 | 题材类型 | 强度 | 用途 |\n|---|---|---|---|\n'
                 '| 异题材悬疑书 | 悬疑灵异 | 主对标（不同题材） | 仅借悬念反杀结构，不借民俗文风 |\n'
             ),
@@ -2331,8 +2326,8 @@ console.log('V5_SLICE_UNIT_OK');
             self.assertIn(needle, cross_w)
         self.assertNotIn('按 benchmark-recall.md 取主对标文风', cross_w)
 
-        # 不写显式「不同题材」时，按 拆文报告.md 的题材字段同样自动识别为异题材并隔离文风
-        self.set_profile('都市高武异能', '男频', '异题材悬疑书')
+        # 未登记文风借用时仅借结构，不根据拆文报告猜测
+        self.set_profile('都市高武异能', '男频', '异题材悬疑书', extra='- 题材参考包：都市高武异能')
         cross_auto = self.build_ok(1)
         self.assertNotIn('冷棺盖缝里渗出黑纸灰', cross_auto)
         self.assertIn('主对标文风隔离', cross_auto)
@@ -2378,7 +2373,7 @@ console.log('V5_SLICE_UNIT_OK');
             ),
         })
         (self.book / '对标' / '旧版长篇书' / '剧情').mkdir(parents=True, exist_ok=True)
-        self.set_profile('都市高武异能', '男频', '旧版长篇书')
+        self.set_profile('都市高武异能', '男频', '旧版长篇书', extra='## 对标登记\n| 书名 | 引用强度 | 文风借用 |\n|---|---|---|\n| 旧版长篇书 | 主 | 同题材 |\n')
         leg_out = self.build_ok(1)
         self.assertIn('短句抢拍', leg_out)
         self.assertIn('测试仪绿灯骤亮', leg_out)
@@ -2423,8 +2418,8 @@ console.log('V5_SLICE_UNIT_OK');
             ),
             '设定/题材定位.md': (
                 '# 题材定位\n- 题材类型：都市脑洞 / 都市系统\n- 目标读者：男频\n\n## 对标登记\n'
-                '| 书名 | 题材类型 | 强度 | 用途 |\n|---|---|---|---|\n'
-                '| 复合系统书 | 都市校园 / 微步自律系统 | 主对标（同题材） | 借微步数值节奏 |\n'
+                '| 书名 | 题材类型 | 强度 | 文风借用 | 用途 |\n|---|---|---|---|---|\n'
+                '| 复合系统书 | 都市校园 / 微步自律系统 | 主对标 | 同题材 | 借微步数值节奏 |\n'
             ),
         })
         combo_w = self.build_ok(1)
@@ -2542,9 +2537,9 @@ console.log('V5_SLICE_UNIT_OK');
                 '## 原文锚点片段\n### 片段 A — 基调：开篇钩子\n```text\n他推开木门，院里冷风直灌领口。\n“人呢？”\n“跑了。”\n```\n'
             ),
             '设定/题材定位.md': (
-                '# 题材定位\n- 题材类型：历史架空权谋\n- 目标读者：男频\n\n## 对标登记\n'
-                '| 书名 | 题材类型 | 强度 | 用途 |\n|---|---|---|---|\n'
-                '| 人类爆款标杆 | 历史架空权谋 | 主对标（同题材） | 对齐竖屏节奏与短章名 |\n'
+                '# 题材定位\n- 题材类型：历史架空权谋\n- 题材参考包：历史架空权谋\n- 目标读者：男频\n\n## 对标登记\n'
+                '| 书名 | 题材类型 | 强度 | 文风借用 | 用途 |\n|---|---|---|---|---|\n'
+                '| 人类爆款标杆 | 历史架空权谋 | 主对标 | 同题材 | 对齐竖屏节奏与短章名 |\n'
             ),
         })
         # 1) 同题材：build_writer_prompt 注入竖屏节奏基线 + 升级后的写作硬底线
@@ -2557,7 +2552,7 @@ console.log('V5_SLICE_UNIT_OK');
         self.assertIn('章名中位 4 字｜逗号二分占比 3.3%', o_body)
         # 3) 跨题材隔离：切成本书为「甜宠文娱」后，不得注入历史权谋标杆的竖屏节奏基线或章名基线
         self.put('设定/题材定位.md', (
-            '# 题材定位\n- 题材类型：青春甜宠文娱\n- 目标读者：女频\n\n## 对标登记\n'
+            '# 题材定位\n- 题材类型：青春校园甜宠\n- 目标读者：女频\n\n## 对标登记\n'
             '| 书名 | 题材类型 | 强度 | 用途 |\n|---|---|---|---|\n| 人类爆款标杆 | 历史架空权谋 | 主对标 | 仅借反转骨架 |\n'
         ))
         self.assertNotIn('对标节奏参考：', self.build_ok(1))
@@ -2576,9 +2571,9 @@ console.log('V5_SLICE_UNIT_OK');
                 '## 原文锚点片段\n### 片段 A — 基调：开篇钩子\n```text\n他推开木门，院里冷风直灌领口。\n“人呢？”\n“跑了。”\n```\n'
             ),
             '设定/题材定位.md': (
-                '# 题材定位\n- 题材类型：历史架空权谋\n- 目标读者：男频\n\n## 对标登记\n'
-                '| 书名 | 题材类型 | 强度 | 用途 |\n|---|---|---|---|\n'
-                '| 人类爆款标杆 | 历史架空权谋 | 主对标（同题材） | 表格形态基线检验 |\n'
+                '# 题材定位\n- 题材类型：历史架空权谋\n- 题材参考包：历史架空权谋\n- 目标读者：男频\n\n## 对标登记\n'
+                '| 书名 | 题材类型 | 强度 | 文风借用 | 用途 |\n|---|---|---|---|---|\n'
+                '| 人类爆款标杆 | 历史架空权谋 | 主对标 | 同题材 | 表格形态基线检验 |\n'
             ),
         })
         tbl_prompt = self.build_ok(1).split('以下不进 prompt', 1)[0]
@@ -2600,7 +2595,7 @@ console.log('V5_SLICE_UNIT_OK');
             '对标/异题材标杆/拆文报告.md': '# 拆文报告\n\n## 基本信息\n- 题材：悬疑灵异\n\n## 核心发现\n- 密室递进。\n',
             '对标/异题材标杆/文风.md': '# 文风\n文风可用：是\n\n## 竖屏网感量化指标\n| 指标 | 实测值 |\n|--|--|\n| 段长中位 | 18 字 |\n',
             '设定/题材定位.md': (
-                '# 题材定位\n- 题材类型：历史架空权谋\n- 目标读者：男频\n\n## 对标登记\n'
+                '# 题材定位\n- 题材类型：历史架空权谋\n- 题材参考包：历史架空权谋\n- 目标读者：男频\n\n## 对标登记\n'
                 '| 书名 | 题材类型 | 强度 | 用途 |\n|--|--|--|--|\n| 异题材标杆 | 悬疑灵异 | 主对标（不同题材） | 仅借结构 |\n'
             ),
             '设定/关系.md': '| 角色A | 角色B | 关系类型 | 当前状态 | 变化 |\n|--|--|--|--|--|\n| 沈清河 | 谢砚 | 同僚 | 互相试探 | 第1章暗中试探 → 第50章彻底反目弑师 |\n',
@@ -2647,6 +2642,19 @@ console.log('V5_SLICE_UNIT_OK');
         miss_data = self.recall_short(s_dir, 'plan')
         self.assertFalse(miss_data['found'])
         self.assertEqual(miss_data.get('missing_registered'), '尚未拆完的书')
+
+        # 两个不同的冷门标签落到同一通用包，不能据此开放对标原文。
+        cold = Path(self.tmp.name) / '冷门对标'
+        write_files(cold, {
+            '对标/无关书/_meta.json': {'genre_detected': '冷门：飞行竞速'},
+            '对标/无关书/拆文报告.md': '### 故事核\n无关书。\n',
+            '对标/无关书/写作手法.md': '#### 原文语感切片\n**切片 1｜导语**\n> 跨题材时不应注入。\n',
+            '设定.md': read_text(s_dir / '设定.md').replace('| 尚未拆完的书 | 主要参考 | 同题材 |', '| 无关书 | 主要参考 | 未注明 |').replace('题材：复仇打脸', '题材：冷门：海底考古'),
+        })
+        for stage in ['opening', 'revise']:
+            data = self.recall_short(cold, stage)
+            self.assertFalse(data['same_genre'])
+        self.assertFalse(self.recall_short(cold, 'opening')['use_benchmark_slice'])
 
         # 无 _meta.json 且未标「同题材」：plan 与 opening 口径一致，不误注入切片；且长故事核不截断沿用经典/换新切口
         long_pad = '这是一段用来模拟真实短篇拆文里较长主角背景目标冲突与核心行动描述的测试句子' * 4
@@ -2706,7 +2714,7 @@ console.log('V5_SLICE_UNIT_OK');
                 '| 第9章·朝堂弹劾 | 御史提前截走证人 | 权贵以为死无对证 | 殿前连上三道问罪折 | 呈上驿站签收底簿，主审当场改判扣押主谋 |\n'
             ),
             '对标/军账权谋标杆/文风.md': '# 文风\n- 文风可用：是\n\n### 片段 A — 基调：权谋对质\n```text\n营帐油灯噼啪作响，他把火漆原档推过案头，副将端杯的手顿时僵住。\n```\n',
-            '设定/题材定位.md': '# 题材定位\n- 题材类型：历史架空权谋\n- 目标读者：男频\n- 主对标书：军账权谋标杆\n',
+            '设定/题材定位.md': '# 题材定位\n- 题材类型：历史架空权谋\n- 题材参考包：历史架空权谋\n- 目标读者：男频\n- 主对标书：军账权谋标杆\n## 对标登记\n| 书名 | 引用强度 | 文风借用 |\n|---|---|---|\n| 军账权谋标杆 | 主 | 同题材 |\n',
             '大纲/细纲_第001章.md': (
                 '### 第 1 章：营帐核账\n- 属于哪段剧情：L1-01\n- 字数目标：2200 字\n- 目标情绪：压迫→反杀\n'
                 '- 主角目标/关键选择：识破粮册封漆伪造并在营帐验账反杀副将\n- 核心事件：识破粮册封漆伪造并在营帐验账反杀副将\n'
@@ -2788,10 +2796,10 @@ console.log('V5_SLICE_UNIT_OK');
                 craft_base + '\n#### 核心场面信息展开\n\n'
                 '| 场面（章位/节位） | 苗头/异常 | 误判或初步反应 | 加压/阻滞 | 掀牌与二次反应 |\n|---|---|---|---|---|\n'
                 '| {第N节·占位行} | {异样} | {轻视} | {反咬} | {亮牌} |\n'
-                '| 第1节·开局立局家宴 | 婆婆刻意隐瞒拆迁协议金额 | 亲戚笑话我爱计较 | 小叔子把放弃书拍在面前逼签 | 亮出购房首付凭证，亲戚瞬间闭嘴 |\n'
+                '| 第1节·开局立局家宴 | 婆婆刻意隐瞒拆迁协议金额 | 亲戚笑话我爱计较‘单引原话’ | 小叔子把放弃书拍在面前逼签 | 亮出购房首付凭证，亲戚瞬间闭嘴 |\n'
                 '| 第4节·中段付费卡点 | 婆家偷偷带中介看房 | 丈夫以为我还在忍让 | 婆婆反咬我私吞家用并换门锁 | 亮出房产抵押告知函，中介掉头就走 |\n'
                 '| 第7节·连环逼宫 | 小叔子伪造借条上门 | 对方笃定我怕闹大 | 拉亲友堵门直播施压 | 当众连线银行核对流水，围观倒戈 |\n'
-                '| 第8节·高潮明账清算 | 法庭上婆家拒不认账 | 对方赌我拿不出原始转账 | 婆婆哭闹装病拖延宣判 | 呈交公证处全套流水原件，婆家败诉改口求饶 |\n'
+                '| 第8节·高潮明账清算 | 法庭上婆家拒不认账 | 对方赌我拿不出原始转账 | 婆婆哭闹装病拖延宣判「场面原话」 | 呈交公证处全套流水原件，婆家败诉改口求饶 |\n'
             ),
             '设定.md': (
                 '## 短篇核心框架\n### 基本信息\n- 标题（暂定）：测试短篇\n'
@@ -2823,11 +2831,24 @@ console.log('V5_SLICE_UNIT_OK');
             self.assertIn(expected_scene, stg_txt)
 
         # 2d) 跨题材短篇对标：跳过原文切片，但保留 scene_progression
-        write_text(s_proj / '设定.md', read_text(s_proj / '设定.md').replace('- 题材：世情打脸', '- 题材：悬疑'))
+        write_text(s_proj / '设定.md', read_text(s_proj / '设定.md').replace('- 题材：世情打脸', '- 题材：悬疑').replace('主要参考 | 同题材 |', '主要参考 | 不同题材 |'))
         s_cross = self.recall_short(s_proj, 'climax')
         self.assertFalse(s_cross['use_benchmark_slice'])
         self.assertIsNone(s_cross['slice'])
         self.assertEqual(s_cross['scene_progression']['scene'], '第8节·高潮明账清算')
+
+        for stage in ('plan', 'opening', 'climax'):
+            text = self.recall_short(s_proj, stage, as_json=False)
+            self.assertNotIn('单引原话', text)
+            self.assertNotIn('场面原话', text)
+        self.assertIn('装病拖延宣判', self.recall_short(s_proj, 'climax', as_json=False))
+
+        write_text(s_proj / '设定.md', read_text(s_proj / '设定.md').replace('## 构思要点',
+                   '| 辅助标杆 | 顺带参考 | 同题材 | 结构 |\n## 构思要点'))
+        write_files(s_proj, {'对标/辅助标杆/拆文报告.md': '## 可复用结构\n- 摊牌时亮账单『副本原话』。\n'})
+        secondary = json.dumps(self.recall_short(s_proj, 'plan'), ensure_ascii=False)
+        self.assertIn('摊牌时亮账单', secondary)
+        self.assertNotIn('副本原话', secondary)
 
         # 2e) 旧短篇库缺节：plan & opening 静默跳过，无空标题
         write_text(s_bench / '写作手法.md', craft_base)

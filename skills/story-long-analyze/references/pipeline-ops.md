@@ -68,4 +68,4 @@ node "{story-long-analyze skill 根}/scripts/manage_analysis_run.js" mark-stage 
 - 重跑检查器、计划器与产物格式体检（`node "{story-long-analyze skill 根}/scripts/validate_long_output.js" "{拆文目录}"`）：完整项目为 `direct_use`、`contract_warnings` 为空，本次 `continue` 无待处理批次；
 - 完整管道及续跑确认 `拆文报告.md`「文风一句话」已按 `文风.md` 补齐（单补文风不改旧报告）；
 - 受保护旧产物未被改写，既有 `schema_version` 未变；新投影字段可被导入与写作读取；
-- 回填 `选题决策.md` 时只改题材匹配行。
+- 回填 `选题决策.md` 时只改主会话对照过故事线、确认可比的选题行。

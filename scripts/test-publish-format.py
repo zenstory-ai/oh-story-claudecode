@@ -250,6 +250,18 @@ class PlatformRuleTests(unittest.TestCase):
         self.assertEqual(list((REPO_ROOT / "skills/story-publish").rglob("*.png")), [])
 
 
+    def test_editorial_choices_use_story_evidence(self):
+        cover = REPO_ROOT / "skills/story-cover"
+        cover_prompt = (cover / "SKILL.md").read_text(encoding="utf-8")
+        cover_styles = (cover / "references/cover-styles.md").read_text(encoding="utf-8")
+        fanqie = (REPO_ROOT / "skills/story-publish/references/fanqie.md").read_text(encoding="utf-8")
+        self.assertIn("读大纲或正文", cover_prompt)
+        self.assertIn("故事的主要冲突", cover_styles)
+        self.assertNotIn("主分类直映", cover_styles)
+        self.assertNotIn("均未命中先用", cover_prompt)
+        self.assertNotIn("男频商战/官场选", fanqie)
+
+
 class CliTests(unittest.TestCase):
     def test_unicode_path_readonly_and_exit_codes(self):
         with tempfile.TemporaryDirectory(prefix="publish check ") as directory:

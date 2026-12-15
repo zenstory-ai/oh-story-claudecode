@@ -13,6 +13,7 @@ const path = require('node:path');
 
 const core = require('./wordcount_core.js');
 const tracking = require('./tracking_commit.js');
+const { usesRelaxedParagraphs } = require('./long_write_utils.js');
 
 const {
   MEASUREMENT_SCHEMA,
@@ -300,18 +301,7 @@ function stripHtmlCommentsLine(line, inComment) {
 }
 
 function paragraphRhythm(text, project = null) {
-  let relaxedGenre = false;
-  if (project) {
-    try {
-      const profilePath = path.join(path.resolve(String(project)), '设定', '题材定位.md');
-      if (isFile(profilePath)) {
-        const profile = fs.readFileSync(profilePath, 'utf8');
-        relaxedGenre = /女频末世天灾囤货|末世囤货|天灾囤货|年代种田经商|种田经商|都市日常神豪|神豪/.test(profile);
-      }
-    } catch {
-      relaxedGenre = false;
-    }
-  }
+  const relaxedGenre = usesRelaxedParagraphs(project);
   const rawLines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
   const paras = [];
   let inComment = false;

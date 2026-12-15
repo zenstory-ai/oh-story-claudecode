@@ -5,14 +5,15 @@
  * 短篇题材包按节切片器（v5 五段标准结构）
  *
  * 用法：
- *   node skills/story-short-write/scripts/slice-genre-pack.js --stage plan|write --genre <题材名或别名> [--json]
+ *   node skills/story-short-write/scripts/slice-genre-pack.js --list [--json]
+ *   node skills/story-short-write/scripts/slice-genre-pack.js --stage plan|write --genre <题材包名> [--json]
  *   node skills/story-short-write/scripts/slice-genre-pack.js --stage plan|write --project <短篇目录> [--json]
  *   node skills/story-short-write/scripts/slice-genre-pack.js --stage plan|write --file <流派包路径> [--json]
  *
  * 约定：
  *   - --stage plan  ：仅输出标题/导语 + 1. 故事线设计 / 2. 常见剧情设计 / 3. 人物设计（供构思与列纲）
  *   - --stage write ：仅输出标题/导语 + 4. 正文技巧 / 5. 案例片段（供正文落稿）
- *   - 若遇未按 v5 五段结构编排的自定义题材包，优雅回退全文（sliced: false），绝不报错中断。
+ *   - 若遇未按 v5 五段结构编排的自定义题材包，默认回退全文（sliced: false）。指定 --no-examples 时无法隔离则报错。
  */
 
 const fs = require('fs');
@@ -34,108 +35,80 @@ function stripFrontmatter(rawText) {
   return String(rawText || '').replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n*/, '');
 }
 
-function parseGenrePacks(genreDir = GENRE_DIR) {
+function listGenrePacks(genreDir = GENRE_DIR) {
   if (!fs.existsSync(genreDir)) return [];
-  return fs
-    .readdirSync(genreDir)
-    .filter((name) => name.endsWith('.md'))
-    .sort()
-    .map((file) => {
-      const fullPath = path.join(genreDir, file);
-      const name = file.slice(0, -3);
-      let aliases = [];
-      try {
-        const text = fs.readFileSync(fullPath, 'utf8');
-        const fm = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-        const aliasLine = fm ? fm[1].match(/^[ \t]*aliases[ \t]*:[ \t]*\[([^\]]*)\][ \t]*$/m) : null;
-        if (aliasLine) {
-          aliases = aliasLine[1]
-            .split(',')
-            .map((item) => item.trim().replace(/^['"]|['"]$/g, '').trim())
-            .filter(Boolean);
-        }
-      } catch {
-        aliases = [];
-      }
-      return { name, file, path: fullPath, aliases };
-    });
+  return fs.readdirSync(genreDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
+    .map(({ name }) => ({ name: name.slice(0, -3), file: name, path: path.join(genreDir, name) }))
+    .sort((a, b) => a.file.localeCompare(b.file, 'zh-CN'));
 }
 
-function extractGenreFromProject(projectDir) {
-  const candidates = [
-    path.join(projectDir, '设定.md'),
-    path.join(projectDir, '设定', '题材定位.md'),
-  ];
-  for (const filePath of candidates) {
-    if (!fs.existsSync(filePath)) continue;
-    const text = fs.readFileSync(filePath, 'utf8');
-    const match = text.match(/^[ \t]*[-*]?[ \t]*(?:题材参考|题材包|题材类型|题材)[ \t]*[：:][ \t]*([^\n]*)$/m);
-    if (match && match[1].trim()) {
-      return match[1].replace(/`/g, '').trim();
-    }
+function readProjectSettings(projectDir) {
+  for (const parts of [['设定.md'], ['题材与大纲.md']]) {
+    const filePath = path.join(projectDir, ...parts);
+    if (fs.existsSync(filePath)) return fs.readFileSync(filePath, 'utf8');
   }
   return '';
 }
 
-function resolveShortGenrePack(genreValue, genreDir = GENRE_DIR) {
-  const packs = parseGenrePacks(genreDir);
-  const fallback = packs.find((p) => p.name === '通用短篇') || packs[0] || null;
-  const raw = String(genreValue || '').replace(/`/g, '').trim();
-
-  if (!raw || /^冷门/.test(raw) || raw === '[待补充]') {
-    return { pack: fallback, matched_by: raw ? 'fallback_cold' : 'fallback_empty' };
-  }
-
-  // 允许直接传相对路径（兼容 0.9.x 写法）
-  const pathMatch = raw.match(/references\/genre-styles\/([^\s|]+\.md)/);
-  if (pathMatch) {
-    const byFile = packs.find((p) => p.file === pathMatch[1]);
-    if (byFile) return { pack: byFile, matched_by: 'path' };
-  }
-
-  const tokens = raw.split(/[\/、,，+＋（(）)\s]+/).map((s) => s.trim()).filter(Boolean);
-  const hasBgCue =
-    tokens.some((t) => /^(?:言情|女频|现言|古言|男频|男女)$/.test(t)) ||
-    /(?:言情|女频|现言|古言)/.test(raw);
-
-  // 与 check-phase2-contract.js 一致：双男主严判，防「言情纯爱」误路由
-  const strictBlTerms = ['双男主', '耽美', 'ABO', '病娇双男主', '双男主追夫'];
-  const blPack = packs.find((p) => p.name === '双男主');
-  if (blPack) {
-    const blStrictHit = strictBlTerms.find((term) => raw === term || raw.startsWith(term) || tokens.includes(term));
-    if (blStrictHit) return { pack: blPack, matched_by: `bl_strict:${blStrictHit}` };
-    if (!hasBgCue && (raw === '纯爱' || tokens.includes('纯爱'))) {
-      return { pack: blPack, matched_by: 'bl_pure_love' };
+function stripProjectExamples(settings) {
+  const lines = [];
+  let fence = '';
+  let comment = false;
+  const normalized = settings.replace(/\r\n/g, '\n');
+  const lastCommentEnd = normalized.lastIndexOf('-->');
+  let offset = 0;
+  for (const original of normalized.split('\n')) {
+    const lineStart = offset;
+    offset += original.length + 1;
+    const fenceMarker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(original);
+    if (fence) {
+      if (fenceMarker && fenceMarker[1].startsWith(fence) && !fenceMarker[2].trim()) fence = '';
+      lines.push('');
+      continue;
     }
-  }
-
-  // 1. 精确文件名命中
-  const exactName = packs.find((p) => p.name === raw || tokens.includes(p.name));
-  if (exactName) return { pack: exactName, matched_by: 'exact_name' };
-
-  // 2. 精确别名命中
-  for (const pack of packs) {
-    if (pack.name === '双男主') continue;
-    const hit = pack.aliases.find((alias) => raw === alias || tokens.includes(alias));
-    if (hit) return { pack, matched_by: `alias:${hit}` };
-  }
-
-  // 3. 子串命中（优先长别名，防短词误碰）
-  const candidates = [];
-  for (const pack of packs) {
-    if (pack.name === '双男主') continue;
-    for (const term of [pack.name, ...pack.aliases]) {
-      if (term.length >= 2 && (raw.includes(term) || term.includes(raw))) {
-        candidates.push({ pack, term, len: term.length });
+    if (fenceMarker && !comment) {
+      fence = fenceMarker[1];
+      lines.push('');
+      continue;
+    }
+    let line = '';
+    let cursor = 0;
+    while (cursor < original.length) {
+      if (comment) {
+        const end = original.indexOf('-->', cursor);
+        if (end === -1) break;
+        cursor = end + 3;
+        comment = false;
+      } else {
+        const start = original.indexOf('<!--', cursor);
+        if (start === -1) {
+          line += original.slice(cursor);
+          break;
+        }
+        line += original.slice(cursor, start);
+        if (lineStart + start > lastCommentEnd) break;
+        cursor = start + 4;
+        comment = true;
       }
     }
+    lines.push(line);
   }
-  candidates.sort((a, b) => b.len - a.len);
-  if (candidates.length) {
-    return { pack: candidates[0].pack, matched_by: `substr:${candidates[0].term}` };
-  }
+  return lines.join('\n');
+}
 
-  return { pack: fallback, matched_by: 'fallback_unmatched' };
+function readGenreSelection(settings) {
+  const choices = [...stripProjectExamples(settings).matchAll(
+    /^[ \t]*[-*+]?[ \t]*(?:题材参考|题材包|题材)[ \t]*[：:][ \t]*([^\n]*)$/gm
+  )];
+  return choices.length === 1 ? choices[0][1].trim() : '';
+}
+
+function findGenrePack(selection, packs = listGenrePacks()) {
+  const value = String(selection || '').trim().replace(/^`([^`]+)`$/, '$1');
+  const pack = packs.find((candidate) => value === candidate.name || value === 'references/genre-styles/' + candidate.file);
+  if (!pack) return null;
+  return { pack, matched_by: value === pack.name ? 'exact_name' : 'path' };
 }
 
 /**
@@ -163,6 +136,8 @@ function sliceGenrePack(rawText, wantedNums, options = {}) {
   }
 
   const isV5 = headings.some((h) => h.num === 1 && /故事线设计/.test(h.title));
+  if (options.noExamples && (!isV5 || headings.map((h) => h.num).join(',') !== '1,2,3,4,5' ||
+      headings[3].title !== '正文技巧' || headings[4].title !== '案例片段')) return null;
   if (!isV5) {
     const trimmed = body.trim();
     return {
@@ -220,6 +195,7 @@ function parseArgs(argv) {
     else if (arg.startsWith('--project=')) opts.project = arg.slice('--project='.length);
     else if (arg === '--file' && argv[i + 1]) opts.file = argv[++i];
     else if (arg.startsWith('--file=')) opts.file = arg.slice('--file='.length);
+    else if (arg === '--list') opts.list = true;
     else if (arg === '--no-examples') opts.noExamples = true;
     else if (arg === '--json') opts.json = true;
     else if (arg === '-h' || arg === '--help') opts.help = true;
@@ -229,9 +205,14 @@ function parseArgs(argv) {
 
 function main() {
   const opts = parseArgs(process.argv.slice(2));
+  if (opts.list && !opts.help) {
+    const packs = listGenrePacks().map(({ name }) => name);
+    console.log(opts.json ? JSON.stringify({ packs }) : packs.join('\n'));
+    return;
+  }
   if (opts.help || !STAGE_SECTIONS[opts.stage]) {
     const usage =
-      '用法: node slice-genre-pack.js --stage plan|write [--genre <题材> | --project <短篇目录> | --file <路径>] [--no-examples] [--json]';
+      '用法: node slice-genre-pack.js --list [--json] 或 --stage plan|write (--genre <正式包名> | --project <短篇目录> | --file <路径>) [--no-examples] [--json]';
     if (opts.help) {
       console.log(usage);
       process.exit(0);
@@ -254,11 +235,11 @@ function main() {
     packName = path.basename(packPath, '.md');
   } else {
     if (!resolvedGenre && opts.project) {
-      resolvedGenre = extractGenreFromProject(path.resolve(opts.project));
+      resolvedGenre = readGenreSelection(readProjectSettings(path.resolve(opts.project)));
     }
-    const resolved = resolveShortGenrePack(resolvedGenre);
-    if (!resolved.pack) {
-      console.error(`未找到可用短篇题材包目录：${GENRE_DIR}`);
+    const resolved = findGenrePack(resolvedGenre);
+    if (!resolved) {
+      console.error(`题材「${resolvedGenre || '未填写或写了多项'}」需要重选。请用 --list 查看正式包名，仅写一个。确无专包时选「通用短篇」。`);
       process.exit(2);
     }
     packPath = resolved.pack.path;
@@ -268,7 +249,11 @@ function main() {
 
   const rawText = fs.readFileSync(packPath, 'utf8');
   const wantedNums = opts.stage === 'write' && opts.noExamples ? [4] : STAGE_SECTIONS[opts.stage];
-  const sliced = sliceGenrePack(rawText, wantedNums);
+  const sliced = sliceGenrePack(rawText, wantedNums, { noExamples: opts.noExamples });
+  if (!sliced) {
+    console.error('非标准五节题材包无法隔离案例，请主会话单独读取正文技巧。');
+    process.exit(2);
+  }
 
   if (opts.json) {
     console.log(
@@ -307,9 +292,11 @@ if (require.main === module) {
 }
 
 module.exports = {
-  parseGenrePacks,
-  extractGenreFromProject,
-  resolveShortGenrePack,
+  listGenrePacks,
+  readProjectSettings,
+  stripProjectExamples,
+  readGenreSelection,
+  findGenrePack,
   sliceGenrePack,
   STAGE_SECTIONS,
 };

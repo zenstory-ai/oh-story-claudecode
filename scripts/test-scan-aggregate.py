@@ -347,6 +347,26 @@ def test_sample(scan: Path) -> None:
         check("命中 1 条" in by_section.stdout and "都市里的仙界外卖" in by_section.stdout,
               f"{script.name} sample must match entry.section: {by_section.stdout}")
 
+    # 同一平台标签下的结局可以完全不同。样本须保留手工判断所需的简介，聚合须标明标签口径。
+    label_file = scan.parent / "label-sample.md"
+    label_file.write_text("""# 番茄 · 标签样本
+
+### #1 春山旧约
+*甲 · 纯爱 · 15万 在读*
+**简介：** 旧情人互相让步，终于解开心结，一起开花店。
+
+### #2 雾门
+*乙 · 纯爱 · 20万 在读*
+**简介：** 他认出未婚妻留下的暗号，才发现这座城每天都在吞掉一个活人。
+""", encoding="utf-8")
+    for script in (LONG, SHORT):
+        results = run(script, str(label_file), "--sample", "纯爱")
+        check("一起开花店" in results.stdout and "每天都在吞掉一个活人" in results.stdout,
+              f"{script.name} sample keeps both stories with the same platform label")
+        report = run(script, str(label_file))
+        check("按榜单原有分类统计" in report.stdout and "结合简介或原文判断" in report.stdout,
+              f"{script.name} distinguishes source labels from a reading of the story")
+
 
 def test_errors(tmp: Path) -> None:
     empty = tmp / "empty"

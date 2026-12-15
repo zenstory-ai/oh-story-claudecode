@@ -70,7 +70,7 @@ node "{story-long-analyze skill 根}/scripts/inspect_existing_assets.js" --root 
 
 - **Stage 0 索引**：按 LF 计物理行、剔目录块并校验章号连续；错位报错读 [pipeline-ops.md](references/pipeline-ops.md#原文变化与章号对不上) 转告选项（默认推按旧章号继续）。
 - **Stage 1–6**：Stage 1 先跑 `manage_analysis_run.js prose-stats` 确定性出数再拆前三章并写 `_style-sample.txt`，未要求全跑则停问；Stage 2 默认每轮 3 批有限并行；Stage 3–5 用 `digest` 取料；Stage 6 用 `prose-stats` + 定点原文切片生成 `文风.md`。
-- **选题回填**：Stage 5 后找 `选题决策.md`，只回填标「待拆文验证」且题材匹配项（见 stage5-report.md）。无「推荐选题」跳过；有推荐选题但缺「能爆的原因」按 author-facing「选题决策缺栏目」告知并跳过回填、不影响拆文完成；无文件不影响拆文。
+- **选题回填**：Stage 5 后找 `选题决策.md`，只回填标「待拆文验证」且由主会话读内容确认可对照的项（见 stage5-report.md）。无「推荐选题」跳过；有推荐选题但缺「能爆的原因」按 author-facing「选题决策缺栏目」告知并跳过回填、不影响拆文完成；无文件不影响拆文。
 - **状态保护**：运行状态唯一落在 `_progress.md` 受管区，既有 `schema_version: 2` 原值保留；`最终状态` 由脚本写（Stage 3–6 全成写 `completed`，供 hooks 判断，不手改）。
 
 全部完成后按 [references/pipeline-ops.md](references/pipeline-ops.md#收尾检查) 收尾检查，再按 author-facing「全部拆完」汇报。

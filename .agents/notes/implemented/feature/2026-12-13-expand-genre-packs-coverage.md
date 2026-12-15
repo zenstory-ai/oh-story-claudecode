@@ -14,13 +14,12 @@ Status: implemented
 1. **聚焦主流高频赛道，扩容至 62 份标准 v5 题材包（38 长篇 + 24 短篇）**：
    - **长篇新增 16 份**（22 → 38）：男频 9 份（`都市高手修真`、`男频重生青春`、`男频文娱华娱`、`爱国科研黑科技`、`御兽全民转职`、`家族宗门修仙`、`历史脑洞天幕`、`抗战谍战军事`、`游戏电竞体育`）；女频 3 份（`古言脑洞穿书`、`女频马甲星光`、`职场婚恋现实`）；双频 4 份（`美食日常经营`、`诸天万界穿梭`、`刑侦探案悬疑`、`快穿无限流`）。
    - **短篇新增 10 份**（14 → 24）：`古言情缘`、`职场行业反杀`、`男频历史架空`、`亲情温情救赎`、`男频重生校园`、`娱乐圈明星`、`末世重生求生`、`都市玄学奇幻`、`男频玄幻高武`、`规则民俗怪谈`。
-   - 全部 26 份新包严格遵循 v5 五段标准结构（`1. 故事线设计` 至 `5. 案例片段`），并经逐包深修打磨（强化开篇/卡点/具体道具与同场景 ❌/✅ 改写、清零套话与黑话、核验 Section 5 逐行原样语料切片），长篇单包控制在 4,900–5,450 非空白字符，短篇单包控制在 4,600–5,150 非空白字符。
+   - 全部 26 份新包严格遵循 v5 五段标准结构（`1. 故事线设计` 至 `5. 案例片段`），并经逐包深修打磨（强化开篇/卡点/具体道具与同场景 ❌/✅ 改写、清零套话与黑话、对照 Section 5 语料切片），长篇单包控制在 4,900–5,450 非空白字符，短篇单包控制在 4,600–5,150 非空白字符。
 2. **裁剪 13 份冷门/小众子包，避免索引膨胀与维护分散**：
    - 经复盘评审，移除了初版 75 包方案中的 13 份冷门或小众专包——长篇 8 份（`鉴宝古玩赌石`、`传统武侠江湖`、`洪荒封神神话`、`星际机甲克苏鲁`、`双女主`、`民国言情`、`兽世女尊医妃`、`女频衍生同人`）与短篇 5 份（`古今互通投喂`、`双女主`、`民国旧影`、`动物非人视角`、`科幻脑洞循环`）——将其对应别名完整保留在原有父包或兜底包中（如 `上古洪荒`/`传统武侠` 归 `传统玄幻仙侠.md`、`星际向哨`/`女频科幻` 归 `女频末世天灾囤货.md`、`星际机甲`/`科幻未来` 归 `末世规则科幻.md`、`民国旧影`/`督军府宅斗` 归 `古言宅斗重生.md`、`民国言情`/`军阀言情` 归 `豪门虐恋追妻.md`、`兽世`/`远古大陆` 归 `幻想言情仙侠.md`；短篇 `动物主角`/`非人视角` 归 `仙侠奇幻末世.md`，`双女主`/`民国旧影`/`器物视角`/`萌宠` 归 `通用短篇.md`），并同步清理所有父包与新包的 `>` 交叉引用，杜绝死链。
 3. **跨 Skill 路由、同步、预算与测试全链路接线**：
    - **共享引用同步**：将 16 份新长篇流派包登记进 `scripts/shared-references.json` 的 `long-genre-styles` 树组（共 38 份）并同步至 `skills/story-setup/references/agent-references/genre-styles/`。
-   - **长篇路由与入口**：更新 `skills/story-long-write/scripts/build_writer_prompt.js` 的 `MALE_GENRE_CARDS`（20）、`FEMALE_GENRE_CARDS`（11）、`DUAL_CHANNEL_GENRE_CARDS`（5）；更新 `skills/story-long-write/SKILL.md`（采用目录前缀精简索引写法，反降 ~500 字符）与 `skills/story-setup/references/agent-references/agent-reference-profiles.md`（38 份索引链接）。
-   - **短篇路由与拆文校验四方对齐**：同步更新 `skills/story-short-write/SKILL.md`（24 流派与情绪映射表）、`skills/story-short-write/references/benchmark-recall.md`（24 包对表）、`skills/story-short-write/scripts/recall_short_benchmark.js`（`GENRE_DETECTED_MAP`）、`skills/story-short-analyze/scripts/validate-short-output.js`（`VALID_GENRES` 24 类枚举）、`skills/story-short-analyze/references/analysis-short-genres.md`（23+兜底路由表）及 `skills/story-import/references/structure-mapping-short.md`。
+   - 长短篇入口列出本技能正式包名，拆文枚举、写作目录与交接守卫同步。
    - **热路径预算治理**：将全部 26 份新包登记进 `scripts/doc-budget.json`（含短篇全流程的 24 互斥分支与 `stacking.slots[0]`），保持长篇全部路径继续钉住当前最重长篇包 `悬疑灵异.md`（5,769 字）；收紧 `story-long-write/SKILL.md` 预算，显式调增 `story-short-write/SKILL.md`、`benchmark-recall.md`、`短篇拆文 Stage 2–3` 与 `story-architect 无任务包`，全部非豁免路径仍远低于 35K 硬上限。
    - **回归测试与发布清单**：更新 `scripts/test-writer-pipeline.py`（38/24 计数、拆分路由与保留父包路由回归）与 `scripts/test-phase2-contract.js`（24 短篇包切片回归）；更新 `.clawhub/publish.json` 受影响公开 skill 的 patch 版本、`story` 依赖版本与 `packageDigest` 锁。
 
@@ -37,4 +36,18 @@ Status: implemented
   - 按书/按篇互斥读取单包机制与切片器保持不变，写作热路径上下文开销显著低于 75 包方案且全部远低于 35K 硬上限（短篇全流程最坏叠加 ~15.1K，短篇拆文 Stage 2–3 最坏叠加 ~17.1K）。
 - **代价与注意事项**：
   - `story-short-write/SKILL.md`、`benchmark-recall.md` 与 `analysis-short-genres.md` 因列出 24 流派目录略微增加了常驻开销，已在 `doc-budget.json` 显式登记。
-  - 后续若新增或改名短篇流派，须同步维护 `VALID_GENRES`、`GENRE_DETECTED_MAP`、`benchmark-recall.md`、`analysis-short-genres.md` 与 `genre-styles/` 五方对齐（由 `test-handoff-contracts.py` 守卫）。
+  - 后续若新增或改名短篇流派，须同步维护 `VALID_GENRES`、`benchmark-recall.md`、`analysis-short-genres.md` 与 `genre-styles/` 四方对齐（由 `test-handoff-contracts.py` 守卫）。
+
+## Follow-up polish & clean renames (2026-12-14)
+
+基于全量 62 包主编评审与 70 条自然语言路由压测，对母包残留、切片撞书、更名与路由脚本完成一次性收口（遵循零向后兼容垫片原则，不保留旧文件名兼容别名）：
+
+- **5 个流派包直接更名**：长篇 `年代种田经商` → `古代种田经商`、`西幻游戏同人` → `西方奇幻领主`、`青春甜宠文娱` → `青春校园甜宠`、`现言脑洞快穿` → `现言脑洞吃瓜`；短篇 `仙侠奇幻末世` → `仙侠奇幻`；同步清理全仓引用、镜像、预算表与测试，删除旧文件。
+- **母子彻底抽脂与跨包去重**：全部 12 份 C 级老母包（6 长 + 6 短）清除已拆出子题材的正文、节拍、卡点与错位切片；消除 4 组长篇跨包同书切片撞车（全长篇统一为严格 2 切片/包，共 76 切片）与多处短篇切片错位；老包全面对齐严格同场景 `❌/✅`、清零语料内部统计腔与短篇第一人称中途硬切视角矛盾；移除别名后，长篇最重包为 `青春校园甜宠.md`（5,439 字）并在 `scripts/doc-budget.json` 同步重钉。
+
+### 合并复核（2026-12-15）
+
+- 删除按别名、频道、关键词覆盖和位置给题材包排序的代码、别名表与切片打分。主会话读主线、人物选择和读者期待，长篇把正式包名、选包理由、段落节奏写进题材定位，短篇把正式包名写进设定。导入或改名后由主会话读原作补选，通用包也要明确选定。
+- 对标单独判定。两书题材标签或包名相同不足以借语感，须由主会话比对内容并在对应的主对标行明示同题材。未登记时只借结构。扫榜检索保留平台原始分类，封面依据故事与作者要求选风格。
+- 题材限定记忆由主会话逐项登记，脚本不切分作者描述。未选主对标时不再默认拿第一本。Linux CI 补跑 `tests/pipeline-analyze-write.test.mjs`，覆盖两端的独立召回与节奏交接。
+- 对照四个来源的 4,010 份去重文本，区分风格提示和需复核项。对 62 份包逐段核对结构和字数，修正家用开支切片的非连续改写、刑侦物证来源、七处短篇正例段长。原文来源只记在本地，未定位的片段不计为已核实。

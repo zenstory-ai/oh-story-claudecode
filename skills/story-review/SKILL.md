@@ -18,7 +18,7 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
 
 1. **定请求模式**：
    - `full`（**默认推荐**，3 个正交 Agent：`story-architect` 结构与商业留存、`character-designer` 人设与对话、`consistency-checker` 事实与逻辑）
-   - `lean`（男频剧情/逻辑快审用 `story-architect` + `consistency-checker`；女频/言情/双男主改用 `story-architect` + `character-designer`，或直接跑 `full` 3 视角）
+   - `lean`（`story-architect` 加一位助手）：明确要求核对时间线、伏笔或设定时选 `consistency-checker`，明确要求核对人物、对话或关系时选 `character-designer`。两类皆指定则跑 `full`，若明确只要双视角，当前会话补核未派的重点。未指定时读梗概和关键场面，按本稿主要风险选助手，勿按频道分派。
    - `solo`（当前会话直审）。已在子代理内执行时禁止递归 spawn，直接降级 `solo`。
 2. **查当前宿主角色与工具**（仅查当前宿主来源，不跨端扫描，不因其他端文件或部署标记降级）：
 
@@ -87,7 +87,7 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
 |---|---|---|
 | 长篇 | 起点 | `story-review/references/rubrics/qidian.md` |
 | 长篇 | 晋江 | `story-review/references/rubrics/female.md` |
-| 长篇 | 番茄、七猫 | `story-review/references/rubrics/fanqie.md`（若 `设定/题材定位.md` 属女频或命中女频流派包，同时叠加 `story-review/references/rubrics/female.md`） |
+| 长篇 | 番茄、七猫 | `story-review/references/rubrics/fanqie.md`（读正文、作者意图与目标读者，确认适用女频评审维度时，同时叠加 `story-review/references/rubrics/female.md`） |
 | 长篇 | 其他、未定、没写 | 女频叠加 `story-review/references/rubrics/female.md`，其余不叠加 |
 | 短篇 | 知乎盐言（也写作盐选） | `story-review/references/rubrics/zhihu.md`（女频按需并叠 `story-review/references/rubrics/female.md`） |
 | 短篇 | 番茄、七猫、黑岩、小程序、点众、未定、没写 | `story-review/references/rubrics/short-shuang.md`（女频按需并叠 `story-review/references/rubrics/female.md`） |
