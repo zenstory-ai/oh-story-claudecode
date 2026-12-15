@@ -22,14 +22,14 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
 
 ### Phase 1：读原文与三层扫描
 
-由正文路径定书目录与篇幅：单个 `正文.md` 为短篇，`正文/` 下逐章文件为长篇（优先作者/项目明确说明）。短篇必读 [references/short-deslop.md](references/short-deslop.md)，其规则覆盖表优先于通用默认值。
+主会话按作者与项目约定确定篇幅，未指定时读梗概、正文和章节结构判断。路径用于定位书目录，文件名不决定篇幅。短篇必读 [references/short-deslop.md](references/short-deslop.md)，其规则覆盖表优先于通用默认值。
 
 读取 [references/deslop-guide.md](references/deslop-guide.md)（含表达/用笔/局部因果三层方法、deslop-guide.md「按检测类别或问题限定范围」与 31 类脚本信号索引）；需核对具体词条时再查 [references/banned-words.md](references/banned-words.md)。通读本次正文并按需查相关前文/已定设计，不整读无关全书；资料缺失标明未知。多章时逐章跑完 Phase 1–4 再进下一章。
 
-本地正文先跑确定性预检（从本 skill 根执行，正文用绝对路径；`--mode=auto` 对 `正文.md` 自动走 short 模式，非 `正文.md` 的短篇文件传 `--mode=short`）：
+本地正文先预检（在本 skill 根执行，正文用绝对路径）。下列 `MODE` 换成已判定的 `short`（含独立正文和任意文件名）或 `long`，长短篇分批运行：
 
 ```bash
-node scripts/check-ai-patterns.js --check --fail-on=review_required --mode=auto <正文文件...>
+node scripts/check-ai-patterns.js --check --fail-on=review_required --mode=MODE <正文文件...>
 ```
 
 脚本命中只是线索，零命中不替三层扫描。`review_required` 重点复核（优先改写，确属剧情需要可说明理由保留或登记白名单），`advisory` 回语境判断。文件前 6 行内有 `<!-- 去味:跳过 -->` 时仍照常去味：`review_required` 清零后删该行，未清零则保留并告知作者。
@@ -69,17 +69,18 @@ node scripts/check-ai-patterns.js --check --fail-on=review_required --mode=auto 
 文风路径：{本书文风全文路径；无则写无}
 style_resolution：{生效要求及来源、覆盖的默认条款、事实与信息边界}
 作者偏好：{调用方已有偏好；无则写无}
-篇幅与格式：{长篇/短篇、字数与格式要求；短篇须读 short-deslop.md 按规则覆盖表执行}
+篇幅与格式：{长篇/短篇、字数与格式要求；短篇须读 short-deslop.md}
+检测模式：{与预检一致的 short 或 long}
 检查分工：只做本次语义改稿，不按细纲补情节；父流程负责最终脚本复扫。
 返回：按授权直接落改；只回路径、实际修改、未解决项与必要设计方案，不回全文。
 ```
 
 ### Phase 4：回读与文件收尾
 
-对照原稿备份、已定设计与授权通读完整场景，复核事实、选择、因果、情绪承接与详略是否守住、有无引入新套式。落盘后跑复扫（非 `正文.md` 短篇传 `--mode=short`）：
+对照原稿备份、已定设计与授权通读完整场景，复核事实、选择、因果、情绪承接与详略是否守住、有无引入新套式。落盘后用预检的 `MODE` 复扫：
 
 ```bash
-node scripts/check-ai-patterns.js --check --fail-on=review_required --mode=auto <正文文件...>
+node scripts/check-ai-patterns.js --check --fail-on=review_required --mode=MODE <正文文件...>
 node scripts/check-degeneration.js --check --fail-on=review_required <正文文件...>
 ```
 
@@ -88,7 +89,7 @@ node scripts/check-degeneration.js --check --fail-on=review_required <正文文�
 - 语义改完且无硬阻断后整理标点（完整去味跑脚本；局部修改只在范围内人工修）：
 
 ```bash
-node scripts/normalize-punctuation.js --mode=auto <正文文件...>
+node scripts/normalize-punctuation.js --mode=MODE <正文文件...>
 ```
 
 标点脚本保留引号、系统面板 `【…】`、标准省略号 `……` 与标准破折号 `——`（长短篇均保留标准 `——`，只修畸形破折号/双连字符并删独立分隔线；旁白 `——` 过密交 `check-ai-patterns.js` 复核），默认不改引号（作者明确要求才加 `--quote-mode`）。仅针对新发现问题最多复扫三轮，无新问题即停；脚本不可用时如实说明，不宣称通过。
