@@ -86,6 +86,7 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: |
           node --test scripts/test-ai-patterns.mjs scripts/test-degeneration.mjs scripts/test-outline-copy.mjs
+          node --test tests/pipeline-analyze-write.test.mjs
           node scripts/test-phase2-contract.js
           node scripts/test-delivery-contract.js
           node scripts/test-outline-contract.js

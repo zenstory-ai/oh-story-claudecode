@@ -13,7 +13,7 @@ const path = require('node:path');
 
 const core = require('./wordcount_core.js');
 const tracking = require('./tracking_commit.js');
-const { usesRelaxedParagraphs } = require('./build_writer_prompt.js');
+const { usesRelaxedParagraphs } = require('./long_write_utils.js');
 
 const {
   MEASUREMENT_SCHEMA,

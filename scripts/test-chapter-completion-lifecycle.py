@@ -263,7 +263,7 @@ class FinalChapterFlowTests(unittest.TestCase):
         self.write_contract(1, 1000)
         runtime = self.root / "missing-detectors"
         runtime.mkdir()
-        for name in ("storyctl.js", "wordcount_core.js", "tracking_commit.js"):
+        for name in ("storyctl.js", "wordcount_core.js", "tracking_commit.js", "long_write_utils.js"):
             shutil.copy2(STORYCTL.parent / name, runtime / name)
         checked = self.run_script(runtime / "storyctl.js", "chapter", "check", "--project", self.project, "--chapter", "1", expect=3)
         self.assertEqual(checked["status"], "tool_unavailable")
@@ -282,7 +282,7 @@ class FinalChapterFlowTests(unittest.TestCase):
         # 用桩检测器替身跑真实 storyctl：finding 原样透传，review 缺省按语义类计数。
         runtime = self.root / "runtime"
         runtime.mkdir()
-        for name in ("storyctl.js", "wordcount_core.js", "tracking_commit.js"):
+        for name in ("storyctl.js", "wordcount_core.js", "tracking_commit.js", "long_write_utils.js"):
             shutil.copy2(STORYCTL.parent / name, runtime / name)
         findings = [
             {"type": "voice", "severity": "advisory", "review": "semantic", "line": 1},

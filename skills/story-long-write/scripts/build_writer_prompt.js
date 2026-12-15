@@ -32,6 +32,9 @@ const {
   chapterWorkDir,
   readText,
   stripHtmlComments,
+  readProfile,
+  profileChoice,
+  usesRelaxedParagraphs,
   escapeRegExp,
   parseMarkdownTables,
   extractMarkdownSection,
@@ -449,52 +452,6 @@ function findWorkspace(project) {
   return { workspace: resolved, recognised: false };
 }
 
-function genreLine(project) {
-  const text = readProfile(project);
-  const labels = ['题材参考包', '题材类型', '流派', '题材', '主类型', '子类型'];
-  const parts = [];
-  for (const label of labels) {
-    const re = new RegExp(`^[ \\t]*[-*+]?[ \\t]*\\**${label}\\**[ \\t]*[：:](.*)$`, 'gm');
-    let m;
-    while ((m = re.exec(text)) !== null) {
-      const val = m[1].trim();
-      if (val && !val.includes('{') && !val.includes('｛') && !parts.includes(val)) {
-        parts.push(val);
-      }
-    }
-  }
-  return parts.join(' / ');
-}
-
-function bookGenres(project) {
-  return new Set(
-    genreLine(project)
-      .split(/[^\p{L}\p{N}]+|[丨×]+/u)
-      .filter(Boolean)
-      .map((w) => w.toLowerCase())
-  );
-}
-
-// 选包、节奏与是否借用文风由主会话读故事后决定。只消费明确登记，忽略注释和示例。
-function readProfile(project) {
-  if (!project) return '';
-  const text = stripHtmlComments(readText(path.join(project, '设定', '题材定位.md'))) || '';
-  let fence = null;
-  return text.split(/\r?\n/).filter((line) => {
-    const marker = /^[ \t]*(`{3,}|~{3,})(.*)$/.exec(line);
-    if (!marker) return !fence;
-    if (!fence) fence = marker[1];
-    else if (marker[1].startsWith(fence) && !marker[2].trim()) fence = null;
-    return false;
-  }).join('\n');
-}
-
-function profileChoice(text, label) {
-  const field = new RegExp(`^[ \\t]*[-*+]?[ \\t]*\\**${label}\\**[ \\t]*[：:](.*)$`, 'gm');
-  const values = [...text.matchAll(field)];
-  return values.length === 1 ? values[0][1].trim() : '';
-}
-
 function selectedGenreCards(project) {
   const text = readProfile(project);
   const primary = profileChoice(text, '题材参考包');
@@ -512,28 +469,29 @@ function selectedGenreCards(project) {
   return cards;
 }
 
-function usesRelaxedParagraphs(project) {
-  return profileChoice(readProfile(project), '段落节奏') === '舒展';
-}
-
 function isPrimaryBenchmarkCrossGenre(project, primaryBench) {
   const isolated = { cross: true, reason: '未唯一登记主对标文风借用为「同题材」，仅借结构' };
-  if (!project || !primaryBench) return isolated;
+  if (!project || !primaryBench?.dir || benchmarkRegistry(project) === 'none') return isolated;
   const selected = findPrimaryBenchmarkDir(project);
   if (!selected || realOrResolve(selected.dir) !== realOrResolve(primaryBench.dir)) return isolated;
   const section = extractMarkdownSection(readProfile(project), /^对标登记/);
   const decisions = [];
+  let listed = 0;
   for (const { header, rows } of parseMarkdownTables(section)) {
     const title = header.indexOf('书名');
     const strength = header.findIndex((h) => h === '引用强度' || h === '强度');
     const style = header.indexOf('文风借用');
-    if (title < 0 || strength < 0 || style < 0 || header.lastIndexOf('文风借用') !== style) continue;
+    if (title < 0) continue;
+    if (new Set(header).size !== header.length) return isolated;
     for (const row of rows) {
-      if (!['主', '主对标', '高'].includes(row[strength])) continue;
-      decisions.push(row[title]?.replace(/^《(.*)》$/, '$1') === selected.name && row[style] === '同题材');
+      const sameBook = row[title]?.replace(/^《(.*)》$/, '$1') === selected.name;
+      if (sameBook) listed++;
+      if (['主', '主对标', '高'].includes(row[strength])) {
+        decisions.push(sameBook && row.length === header.length && row[style] === '同题材');
+      }
     }
   }
-  return decisions.length === 1 && decisions[0] ? { cross: false, reason: '' } : isolated;
+  return listed === 1 && decisions.length === 1 && decisions[0] ? { cross: false, reason: '' } : isolated;
 }
 
 function benchmarkSearchRoots(project) {
@@ -1214,21 +1172,13 @@ function extractGoldenChapterBenchmark(benchDir, chapter) {
     }
     return '';
   };
-  let items = [
+  const items = [
     ['开篇钩子', grabAny(['开篇钩子', '开篇切口', '开篇'])],
     ['爽点/推进', grabAny(['爽点分析', '爽点与推进', '虐压三连拍', '核心爽点', '冲突与节奏'])],
     ['反应层', grabAny(['反应层拆解', '反应层'], true)],
     ['章尾钩子', grabAny(['章尾钩子', '章末钩子', '结尾钩子'])],
     ['可借鉴/伏笔', grabAny(['可借鉴要素', '信息与伏笔', '可借鉴点'])],
   ].filter(([, v]) => v);
-  if (items.length < 2) {
-    items = [];
-    for (const m of deepText.matchAll(/^[-*+]\s*\*{2}([^*\n]{2,14})\*{2}[：:]\s*([^\n]+)$/gm)) {
-      const val = m[2].trim();
-      if (val && !/^\{.*\}$/.test(val)) items.push([m[1].trim(), val]);
-      if (items.length >= 4) break;
-    }
-  }
   if (!items.length) return null;
   const body = items.map(([k, v]) => `- ${k}：${trimCap(v, 65)}`).join('\n');
   return { chapter: usedChapter, text: trimCap(body, 300) };
@@ -1820,8 +1770,8 @@ function queryAuthorMemory(project) {
     return { lines: null, missed: [], skipped: {}, error: err.message || 'query 失败' };
   }
   const scoped = scopedMemoryValues(workspace);
-  const book = bookGenres(project);
-  const matchedGenres = [...scoped.genre].filter((v) => book.has(v.toLowerCase())).sort();
+  const requested = profileChoice(readProfile(project), '记忆题材范围').split('、').map((v) => v.trim());
+  const matchedGenres = [...scoped.genre].filter((v) => requested.includes(v)).sort();
   const genres = matchedGenres.length ? matchedGenres : [null];
   const longLower = new Set([...LONG_WRITE_WORKFLOWS].map((w) => w.toLowerCase()));
   const workflows = [...scoped.workflow].filter((v) => longLower.has(v.toLowerCase())).sort();
@@ -1999,6 +1949,8 @@ function build(project, chapter, report, options = {}) {
     if (hasBooks) break;
   }
   const matchedCards = selectedGenreCards(project);
+  const secondary = profileChoice(readProfile(project), '辅题材包');
+  if (secondary && matchedCards.length < 2) report.push('辅题材包无效或与主包重复，请主会话重选或删去该行。');
   const primaryGenreName = matchedCards.length ? path.basename(matchedCards[0][0], '.md') : null;
   const noBenchmark = registry === 'none' || (registry === 'missing' && !hasBooks);
   const primaryBench = !noBenchmark ? findPrimaryBenchmarkDir(project) : null;
@@ -2139,7 +2091,7 @@ function build(project, chapter, report, options = {}) {
     report.push(`召回降档：不成立（${why.join('、')}）—— 全量召回归主会话`);
   }
   if (benchPlotRecall) {
-    report.push(`主对标结构参考：已从「${primaryBench.name}」自动匹配 ${benchPlotRecall.tags.join(' + ')}`);
+    report.push(`主对标结构参考：已从「${primaryBench.name}」提取候选 ${benchPlotRecall.tags.join(' + ')}`);
   }
   if (secondaryHints) {
     report.push('副对标结构参考：已带入单点结构参考（不读副对标文风）');
@@ -2238,7 +2190,7 @@ function build(project, chapter, report, options = {}) {
   if (proseSliceText) {
     report.push(`语感锚点：已注入（来源：${proseSliceSource}，召回降档亦必传）`);
   } else {
-    report.push('语感锚点：未抽到可用原文切片（请按 benchmark-recall.md 手动补 1-2 段 200-300 字原文锚点）');
+    report.push('语感锚点：未抽到可用原文切片（请从本书、指定流派包或已许可的主对标补 1–2 段例段）');
   }
   if (benchGuardrailsText) {
     report.push(`主对标避坑：已从「${benchGuardrailsName}」注入精简节奏锚与避坑要点`);
@@ -2512,9 +2464,7 @@ if (require.main === module) {
 
 module.exports = {
   build,
-  genreLine,
   selectedGenreCards,
-  usesRelaxedParagraphs,
   isPrimaryBenchmarkCrossGenre,
   queryAuthorMemory,
   sliceGenrePack,

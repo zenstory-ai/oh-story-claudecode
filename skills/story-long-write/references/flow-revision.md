@@ -40,7 +40,7 @@
 
 - **必读**：待改章全文、`大纲/细纲_第{X}章.md`、`tracking_commit.js check`（取 `state_revision`）与 `追踪/上下文.md`（缺 state 停下先走 `/story-import`）。
 - **局部修改**：前章看末尾几段（第 1 章无）、后章看开头几段；只读涉及角色卡与 `追踪/角色状态/`。
-- **整章重写**：前后两章全文 + 细纲点名设定；首章看 `题材定位.md` 与原文例段；有对标跑 `recall_long_benchmark.js --stage revise --chapter {X}`。
+- **整章重写**：前后两章全文 + 细纲点名设定；首章看 `题材定位.md` 与原文例段；有对标跑 `recall_long_benchmark.js --project {书目录} --stage revise --chapter {X}`。
 
 ### Step 3：备份、改写与检测
 

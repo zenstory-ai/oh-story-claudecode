@@ -215,7 +215,7 @@ class PipelineTests(unittest.TestCase):
     def test_builder_merges_multi_genre_misses_by_importance(self):
         # 本书两个题材各查一次再合并：某次漏、另一次带上的不算没带上；两次都带上的只注入一遍；
         # 合并后的漏项按重要度排，后一次查询才漏的 high 习惯排在前一次漏的 low 习惯前面；不到 8 条不加「等」。
-        self.put('设定/题材定位.md', '# 题材定位\n- 题材类型：都市 · 悬疑\n')
+        self.put('设定/题材定位.md', '# 题材定位\n- 题材类型：都市 · 悬疑\n- 记忆题材范围：都市、悬疑\n')
         first = ([self._mem_op(f'全局低{n:02d}：' + '写' * 35, 'low') for n in range(1, 11)]  # AP001-010
                  + [self._mem_op('全局高：短句推进', 'high')]  # AP011
                  + [self._mem_op(f'悬疑高{n:02d}：' + '写' * 35, 'high', 'genre', '悬疑') for n in range(1, 9)])  # AP012-019
@@ -235,7 +235,7 @@ class PipelineTests(unittest.TestCase):
     def test_builder_keeps_misses_from_earlier_genre_query(self):
         # 只有前一次查询才漏的本题材习惯，合并时不能被后一次查询的结果冲掉；
         # 前一次挤掉、后一次带上的全局习惯不算没带上。
-        self.put('设定/题材定位.md', '# 题材定位\n- 题材类型：都市 · 悬疑\n')
+        self.put('设定/题材定位.md', '# 题材定位\n- 题材类型：都市 · 悬疑\n- 记忆题材范围：都市、悬疑\n')
         first = ([self._mem_op(f'全局低{n:02d}', 'low') for n in range(1, 5)]  # AP001-004，每行 25 字节
                  + [self._mem_op('全局高', 'high')]  # AP005
                  + [self._mem_op(f'悬疑高{n:02d}：' + '写' * 35, 'high', 'genre', '悬疑') for n in range(1, 17)])  # AP006-021
@@ -359,7 +359,12 @@ class PipelineTests(unittest.TestCase):
             self.remember(self.book, assertion, level=level, value=value, event_id=f's{n}')
         result = self.build()
         self.assertEqual(result.returncode, 0, result.stderr)
-        # 本书题材与长篇流程的限定条目要代查进来，不能只剩全局与本书条目。
+        self.assertNotIn('悬疑线索先埋后揭', result.stdout)
+        self.assertIn('长篇每章结尾留钩子', result.stdout)
+        # 只有主会话明示的题材范围可代查。叙述中的题材名及否定语境都不算授权。
+        self.put('设定/题材定位.md', '- 题材类型：仙侠 / 言情\n- 记忆题材范围：悬疑\n')
+        result = self.build()
+        self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('悬疑线索先埋后揭', result.stdout)
         self.assertIn('长篇每章结尾留钩子', result.stdout)
         self.assertNotIn('仙侠用古风称谓', result.stdout)
@@ -414,6 +419,13 @@ class PipelineTests(unittest.TestCase):
                 self.assertIn('请主会话', out)
                 self.assertNotIn('主流派包：', out)
                 self.assertFalse(any(x.startswith('genre-styles/') for x in self.brief('world')[0]['includes']))
+
+    def test_invalid_secondary_pack_is_reported_without_rematching_the_primary(self):
+        self.put('设定/题材定位.md', '- 题材参考包：`悬疑灵异`\n- 辅题材包：悬疑\n')
+        out = self.build().stdout
+        self.assertIn('主流派包：agent-references/genre-styles/悬疑灵异.md', out)
+        self.assertIn('辅题材包无效', out)
+        self.assertNotIn('辅流派包：', out)
 
     def test_every_declared_long_pack_can_be_loaded_without_keyword_ranking(self):
         for pack in (SCRIPTS.parent / 'references' / 'genre-styles').glob('*.md'):
@@ -1407,7 +1419,9 @@ class Round21RegressionTests(unittest.TestCase):
     def test_only_explicit_same_genre_for_selected_book_allows_style(self):
         self.put('对标/冰原/拆文报告.md', '题材：科幻末世\n目标平台：番茄女频\n')
         self.put('对标/冰原/文风.md', '### 片段 A\n```text\n独特对标语感锚点。\n```\n')
+        self.put('对标/冰原/章节/第1章_深度拆解.md', '- **原文引用**：不得从深度拆解带回原句。\n')
         for rows, allowed in [
+            ('| 冰原 | 主 | 同题材 |\n| 冰原 | 辅 | 仅借结构 |', False),
             ('', False), ('| 他书 | 主 | 同题材 |', False), ('| 冰原 | 辅 | 同题材 |', False),
             ('| 冰原 | 主 | 非同题材 |', False), ('| 冰原 | 主 | 仅借结构 |', False),
             ('| 冰原 | 主 | 同题材 |\n| 冰原 | 主 | 仅借结构 |', False),
@@ -1420,6 +1434,8 @@ class Round21RegressionTests(unittest.TestCase):
                 result = run_node(SCRIPTS / 'recall_long_benchmark.js', '--project', self.book, '--stage', 'draft', '--json')
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual('独特对标语感锚点' in result.stdout, allowed)
+                self.assertNotIn('不得从深度拆解带回原句', result.stdout)
+                self.assertNotIn('不得从深度拆解带回原句', self.build_ok())
 
     def test_paragraph_rhythm_requires_explicit_decision(self):
         for mode, relaxed in [('', False), ('舒展', True), ('不要舒展', False)]:
@@ -2145,9 +2161,9 @@ console.log('V5_SLICE_UNIT_OK');
         original_report = read_text(report_path)
         write_text(report_path, original_report + '\n### B. 开头分析\n'
                    '**导语 / 前 3 句原文**：开篇逐字引用。\n'
-                   '| 项目 | 分析 |\n|---|---|\n| 开场冲突 | 直接亮出争议凭证 |\n'
+                   '| 项目 | 分析 |\n|---|---|\n| 开场冲突 | 直接亮出争议凭证 |\n| 原文证据 | 「手法外的逐字证据」 |\n'
                    '| 叙述口吻与情绪抓力 | 叙述口吻原句。 |\n'
-                   '### C. 结尾分析\n**最后一段**：结尾逐字引用。\n')
+                   '### C. 结尾分析\n**最后一段**：结尾逐字引用。\n| 原文证据 | 分析 |\n|---|---|\n| 手法外的逐字证据 | 结局呼应 |\n')
         # 专包标签相同，无明确登记也不能借对标原文、对白和文风。
         registered = read_text(short_dir / '设定.md')
         write_text(short_dir / '设定.md', registered.replace('主要参考 | 同题材 |', '主要参考 | 待判断 |'))
@@ -2161,10 +2177,14 @@ console.log('V5_SLICE_UNIT_OK');
         self.assertIsNone(revise_unchecked['voice_targets'])
         for stage in ['plan', 'opening', 'revise']:
             structure = json.dumps(self.recall_short(short_dir, stage), ensure_ascii=False)
-            for quote in ['开篇逐字引用', '叙述口吻原句', '结尾逐字引用']:
+            for quote in ['开篇逐字引用', '叙述口吻原句', '结尾逐字引用', '手法外的逐字证据', '严禁中段配角姓氏前后漂移']:
                 self.assertNotIn(quote, structure)
         write_text(report_path, original_report)
         for example in [
+            '## 构思要点\n- 题材：追妻火葬场\n',
+            registered.replace('主要参考 / 顺带参考', '未指定用途'),
+            registered.replace('### 参考的书', '### 参考的书\n- 不参考'),
+            registered.replace('主要参考 | 同题材 |', '未指定 | 同题材 |'),
             registered.replace('| 前夫跪求复婚那天 | 主要参考 | 同题材 | 节奏与语感 |',
                                '<!--\n| 前夫跪求复婚那天 | 主要参考 | 同题材 | 节奏与语感 |\n-->'),
             registered.replace('| 前夫跪求复婚那天 | 主要参考 | 同题材 | 节奏与语感 |',
@@ -2172,7 +2192,7 @@ console.log('V5_SLICE_UNIT_OK');
             registered.replace('## 构思要点', '| 另一主对标 | 主要参考 | 同题材 | 结构 |\n## 构思要点'),
         ]:
             write_text(short_dir / '设定.md', example)
-            self.assertFalse(self.recall_short(short_dir, 'opening')['use_benchmark_slice'])
+            self.assertFalse(self.recall_short(short_dir, 'opening')['found'])
         write_text(short_dir / '设定.md', registered)
         outsider = Path(self.tmp.name) / '其他目录' / '前夫跪求复婚那天'
         shutil.copytree(short_dir / '对标/前夫跪求复婚那天', outsider)
@@ -2238,7 +2258,7 @@ console.log('V5_SLICE_UNIT_OK');
             ),
             '写作手法.md': '# 写作手法\n\n#### 原文语感切片\n\n**切片 1｜导语**（位置：导语）\n> 开篇短句。\n',
         })
-        write_text(short_dir / '设定.md', read_text(short_dir / '设定.md').replace('- 题材：悬疑', '- 题材：追妻火葬场'))
+        write_text(short_dir / '设定.md', registered)
         pa = self.recall_short(short_dir, 'plan')
         self.assertIn('银行翻账反转', pa['sections']['reversal'])
         self.assertIn('严禁算错核心账目', pa['sections']['pitfalls'])

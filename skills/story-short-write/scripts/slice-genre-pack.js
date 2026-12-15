@@ -13,7 +13,7 @@
  * 约定：
  *   - --stage plan  ：仅输出标题/导语 + 1. 故事线设计 / 2. 常见剧情设计 / 3. 人物设计（供构思与列纲）
  *   - --stage write ：仅输出标题/导语 + 4. 正文技巧 / 5. 案例片段（供正文落稿）
- *   - 若遇未按 v5 五段结构编排的自定义题材包，优雅回退全文（sliced: false），绝不报错中断。
+ *   - 若遇未按 v5 五段结构编排的自定义题材包，默认回退全文（sliced: false）。指定 --no-examples 时无法隔离则报错。
  */
 
 const fs = require('fs');
@@ -136,6 +136,8 @@ function sliceGenrePack(rawText, wantedNums, options = {}) {
   }
 
   const isV5 = headings.some((h) => h.num === 1 && /故事线设计/.test(h.title));
+  if (options.noExamples && (!isV5 || headings.map((h) => h.num).join(',') !== '1,2,3,4,5' ||
+      headings[3].title !== '正文技巧' || headings[4].title !== '案例片段')) return null;
   if (!isV5) {
     const trimmed = body.trim();
     return {
@@ -247,7 +249,11 @@ function main() {
 
   const rawText = fs.readFileSync(packPath, 'utf8');
   const wantedNums = opts.stage === 'write' && opts.noExamples ? [4] : STAGE_SECTIONS[opts.stage];
-  const sliced = sliceGenrePack(rawText, wantedNums);
+  const sliced = sliceGenrePack(rawText, wantedNums, { noExamples: opts.noExamples });
+  if (!sliced) {
+    console.error('非标准五节题材包无法隔离案例，请主会话单独读取正文技巧。');
+    process.exit(2);
+  }
 
   if (opts.json) {
     console.log(

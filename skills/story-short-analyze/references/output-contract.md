@@ -62,7 +62,7 @@
 2. **写完后**：核验文件非空且新增合理（如 `拆文报告.md` 本阶段 ≥200 字；Stage 4 确认 `写作手法.md` 含体检表与 3 段切片）。
 3. **提交进度**：Stage 2–5 清空 `last_stage_in_progress` 并追加 `N` 至 `stages_completed[]`；Stage 6 须先写入 `structure_counts` 与 `voice_metrics` 并跑通下方三道验收，全过才清空 `last_stage_in_progress` 并追加 `6`。失败则保留 `last_stage_in_progress = N`。
 4. **续跑与覆盖**：
-   - 续跑前若旧 `genre_detected` 已退役，按原文和 Stage 2 重新核定现行类型。修仙、奇幻归「仙侠奇幻」，灾变求生归「末世重生求生」。只更新题材字段和报告中的分类，保留原文与已完成阶段，重跑校验。
+   - 续跑前若旧 `genre_detected` 已退役，按原文和 Stage 2 重新核定现行类型。按主冲突和结局重判，禁按旧标签直接换名。只更新题材字段和报告中的分类，保留原文与已完成阶段，重跑校验。
    - `last_stage_in_progress` 非空 → 该阶段半成品不可信，截断已追加半截后**从头重跑**（仅 Stage 6 验收未过则只补漏重验）。
    - `last_stage_in_progress` 为空且未含 `6` → 从 `max(stages_completed)+1` 续跑（空数组从 Stage 2 起）。
    - 已含 `6` → 只提供覆盖或取消；覆盖时先归档旧产出至 `拆文库/{书名}/_archive_{时间戳}/`（保留 `原文/` 不动）。

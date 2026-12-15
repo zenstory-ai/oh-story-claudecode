@@ -264,6 +264,9 @@ def check_long_report(repo: Repo) -> list[str]:
 
     # story-explorer 从黄金三章深度拆解读的字段要在 Stage 1 模板里。
     explorer = repo.text(EXPLORER_LOAD)
+    for clause in ("文风借用", "仅借结构", "anchor_excerpts: []", "不自行选书"):
+        if clause not in explorer:
+            failures.append(f"{EXPLORER_LOAD}: 缺对标文风边界「{clause}」")
     match = re.search(r"深度拆解\.md` 存在，再读取并提取((?:「[^」]+」)+)", explorer)
     if not match:
         failures.append(f"{EXPLORER_LOAD}: 没找到从深度拆解读取的字段，确认读取写法后更新本测试")

@@ -115,46 +115,29 @@ function parseBenchmarkTable(settingsText) {
   const secMatch = /^#{2,3}[ \t]*参考的书[^\n]*\n([\s\S]*?)(?=^#{1,3}[ \t]|$(?![\r\n]))/m.exec(stripProjectExamples(settingsText));
   if (!secMatch) return { primary: null, secondaries: [], disabled: false };
   const body = secMatch[1];
-  let primary = null;
+  const primaries = [];
   const secondaries = [];
-  let sawExplicitNone = false;
-  let primaryCount = 0;
-  const bookCounts = new Map();
-  for (const line of body.split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('>') || trimmed.startsWith('<!--')) continue;
-    if (!trimmed.startsWith('|')) {
-      const plain = trimmed.replace(/^[-*+]\s*/, '').replace(/^(?:主?对标书?|参考的书)[：:]\s*/, '').trim();
-      if (/^(?:无|不用|不对标|没有|不参考)(?:$|[，,。；;（(])/.test(plain)) {
-        sawExplicitNone = true;
+  let disabled = /^(?:[-*+]\s*)?(?:(?:主?对标书?|参考的书)[：:]\s*)?(?:无|不用|不对标|没有|不参考)(?:$|[，,。；;（(])/m.test(body);
+  for (const { header, rows } of parseMarkdownTables(body)) {
+    const title = header.indexOf('书名');
+    const role = header.indexOf('主要参考 / 顺带参考');
+    const relation = header.indexOf('同题材 / 不同题材');
+    const note = header.indexOf('能学的写法');
+    if (title < 0 || new Set(header).size !== header.length) continue;
+    for (const row of rows) {
+      const name = (row[title] || '').replace(/^《(.*)》$/, '$1').trim();
+      if (!name || name.startsWith('{')) continue;
+      if (['无', '不用', '不对标', '没有', '不参考'].includes(name)) {
+        disabled = true;
+        continue;
       }
-      continue;
-    }
-    const cells = trimmed.replace(/^\|+|\|+$/g, '').split('|').map((c) => c.trim());
-    if (!cells.length || !cells[0] || cells[0] === '书名' || /^[-:\s]+$/.test(cells[0]) || /^\{.*\}$/.test(cells[0])) {
-      continue;
-    }
-    const name = cells[0].replace(/^《+|》+$/g, '').trim();
-    const role = cells[1] || '';
-    const sameTag = cells[2] || '';
-    const note = cells[3] || '';
-    if (!name || /^(?:无|不用|不对标|没有|不参考)$/.test(name)) {
-      sawExplicitNone = true;
-      continue;
-    }
-    bookCounts.set(name, (bookCounts.get(name) || 0) + 1);
-    if (/顺带|辅|参考/.test(role) && !/主要/.test(role)) {
-      secondaries.push({ name, role, sameTag, note });
-    } else {
-      primaryCount += 1;
-      if (!primary) primary = { name, role, sameTag, note };
+      const book = { name, note: row[note] || '', sameTag: row.length === header.length ? row[relation] : '' };
+      if (row[role] === '主要参考') primaries.push(book);
+      if (row[role] === '顺带参考') secondaries.push(book);
     }
   }
-  // 结构参考仍取首个主行，但文风许可只来自唯一且明确登记的主行。
-  if (primary && (primaryCount !== 1 || bookCounts.get(primary.name) !== 1 || primary.role !== '主要参考')) {
-    primary.sameTag = '';
-  }
-  const disabled = sawExplicitNone && !primary && secondaries.length === 0;
+  const primary = !disabled && primaries.length === 1 ? primaries[0] : null;
+  if (primary && secondaries.some((book) => book.name === primary.name)) primary.sameTag = '';
   return { primary, secondaries, disabled };
 }
 
@@ -203,21 +186,7 @@ function locateBenchmarkDir(projectDir, explicitBenchmark) {
       return { primary: null, secondaries: [], missingRegistered: regPrimary.name };
     }
   }
-  if (!primary) {
-    // 未登记主对标时，自动发现 对标/ 或 拆文库/ 下第一个合法短篇拆文目录（排除本书）
-    for (const root of roots) {
-      if (!isDir(root)) continue;
-      for (const entry of fs.readdirSync(root).sort()) {
-        if (mine.has(entry) || entry.startsWith('.') || entry.startsWith('_')) continue;
-        const cand = path.join(root, entry);
-        if (isDir(cand) && isFile(path.join(cand, '_meta.json'))) {
-          primary = { dir: cand, name: entry, sameTag: '', note: '' };
-          break;
-        }
-      }
-      if (primary) break;
-    }
-  }
+  if (!primary) return { primary: null, secondaries: [] };
 
   const secondaries = [];
   for (const sec of regSecondaries.slice(0, 2)) {
@@ -859,9 +828,20 @@ function extractCharactersAndRelations(report, includeQuotes) {
   };
 }
 
-function extractOpeningOrEndingDigest(report, headingRe, maxChars = 320) {
+function extractOpeningOrEndingDigest(report, headingRe, maxChars, sameGenre) {
   const sec = extractSection(report, headingRe);
   if (!sec) return '';
+  if (!sameGenre) {
+    const allowed = new Set(['导语形态与开篇模式', '首冲突与首对话', '开篇赌注与承接', '收尾类型', '代价与落点兑现']);
+    const summary = [];
+    for (const { header, rows } of parseMarkdownTables(sec)) {
+      if (header[0] !== '维度' || header[1] !== '分析') continue;
+      for (const [label, value] of rows) {
+        if (allowed.has(label) && value) summary.push(`${label}：${value}`);
+      }
+    }
+    return trimCap(summary.join('\n'), maxChars);
+  }
   const rows = compactTableRows(sec, 5, 120);
   if (rows.length) return trimCap(rows.join('\n'), maxChars);
   return compactLines(sec, 6, maxChars);
@@ -972,8 +952,8 @@ function buildPlanPayload(primary, secondaries, projectSettingsText = '') {
     ]
       .filter(Boolean)
       .join('\n'),
-    opening_analysis: extractOpeningOrEndingDigest(report, /^(?:B\.\s*)?开头分析/, 320),
-    ending_analysis: extractOpeningOrEndingDigest(report, /^(?:C\.\s*)?结尾分析/, 260),
+    opening_analysis: extractOpeningOrEndingDigest(report, /^(?:B\.\s*)?开头分析/, 320, sameGenre),
+    ending_analysis: extractOpeningOrEndingDigest(report, /^(?:C\.\s*)?结尾分析/, 260, sameGenre),
     reversal: extractReversalDigest(report),
     characters: charParsed.characters,
     character_relations: charParsed.relations,
@@ -981,7 +961,7 @@ function buildPlanPayload(primary, secondaries, projectSettingsText = '') {
     ...(specialMech ? { special_mechanics: specialMech } : {}),
     main_structure: compactLines(extractSection(report, /^主结构/), 6, 260),
     reusable_structures: compactLines(extractSection(report, /^可复用结构/), 5, 320),
-    pitfalls: extractDeduplicatedPitfalls(craft, report),
+    pitfalls: sameGenre ? extractDeduplicatedPitfalls(craft, report) : '',
     plot_nodes_skeleton: compressPlotNodes(nodes, 20),
   };
 
@@ -1048,7 +1028,7 @@ function buildDraftPayload(primary, stage) {
     ? top3Line.replace(/\*\*/g, '').trim()
     : compactLines(techniquesBlock, 4, 220);
 
-  const pitfalls = extractDeduplicatedPitfalls(craft, report);
+  const pitfalls = sameGenre ? extractDeduplicatedPitfalls(craft, report) : '';
 
   const sceneRows = parseSceneProgression(craft);
   const selectedScene = selectSceneProgressionForStage(sceneRows, stage);
@@ -1061,7 +1041,7 @@ function buildDraftPayload(primary, stage) {
   let stageFocus = '';
   if (stage === 'opening') {
     const core = extractStoryCoreStructured(report).fields;
-    const openingDigest = extractOpeningOrEndingDigest(report, /^(?:B\.\s*)?开头分析/, 220);
+    const openingDigest = extractOpeningOrEndingDigest(report, /^(?:B\.\s*)?开头分析/, 220, sameGenre);
     stageFocus = [
       core.hook_model ? `- 核心情绪走法：${trimCap(core.hook_model, 120)}` : '',
       openingDigest,
@@ -1069,7 +1049,7 @@ function buildDraftPayload(primary, stage) {
       .filter(Boolean)
       .join('\n');
   } else if (stage === 'climax') {
-    stageFocus = extractOpeningOrEndingDigest(report, /^(?:C\.\s*)?结尾分析/, 220);
+    stageFocus = extractOpeningOrEndingDigest(report, /^(?:C\.\s*)?结尾分析/, 220, sameGenre);
   }
 
   return {
@@ -1100,9 +1080,9 @@ function buildRevisePayload(primary, projectDir) {
   const report = sameGenre ? fullReport : reportStructureOnly(fullReport);
 
   const voiceTargets = sameGenre ? buildVoiceTargets(meta, craft) : '';
-  const endingAnalysis = extractOpeningOrEndingDigest(report, /^(?:C\.\s*)?结尾分析/, 240);
+  const endingAnalysis = extractOpeningOrEndingDigest(report, /^(?:C\.\s*)?结尾分析/, 240, sameGenre);
   const paywallNote = compactLines(extractSection(report, /^D\.\s*钩子与付费断点|^钩子与付费断点/), 5, 220);
-  const pitfalls = extractDeduplicatedPitfalls(craft, report);
+  const pitfalls = sameGenre ? extractDeduplicatedPitfalls(craft, report) : '';
   const goldenQuotes = sameGenre ? selectGoldenQuotesForStage(parseGoldenQuotes(craft, report), 'revise') : [];
   const stateCheck = projectDir ? buildStateCheck(projectDir) : null;
 
@@ -1119,7 +1099,7 @@ function buildRevisePayload(primary, projectDir) {
     state_check: stateCheck && stateCheck.ok && stateCheck.has_body ? stateCheck : null,
     guardrail: sameGenre
       ? '对照文风参考数据和避坑项做精修与去 AI 味；参考好句只学反差和收尾节奏，严禁照抄原句。'
-      : '不同题材只借节奏、付费比例和通用避坑项做精修核对，不照搬对标文风与好句。',
+      : '不同题材只借节奏和付费比例做精修核对，不照搬对标文风与好句。',
   };
 }
 
@@ -1437,7 +1417,7 @@ function renderReviseText(rev) {
   if (Array.isArray(rev.golden_quotes) && rev.golden_quotes.length) {
     lines.push('', `## 好句与情绪打磨参考（只学节奏与反差，禁抄原句）\n${rev.golden_quotes.map(formatGoldenQuote).join('\n')}`);
   } else if (!rev.same_genre) {
-    lines.push('', '- 这本对标只借节奏、付费比例和通用避坑项，已跳过好句。');
+    lines.push('', '- 这本对标只借节奏和付费比例，已跳过好句。');
   }
   if (rev.state_check) {
     lines.push('', renderStateCheckText(rev.state_check).trim());
@@ -1521,7 +1501,7 @@ function main(argv = process.argv.slice(2)) {
       ? '作者已在 设定.md 声明不使用对标，已跳过对标召回，直接使用流派包。'
       : located.missingRegistered
         ? `设定.md 登记的主对标《${located.missingRegistered}》未在 对标/ 或 拆文库/ 中找到可用拆文，已跳过自动换书；请核对书名或先拆文。`
-        : '未找到可用短篇对标拆文，请直接使用流派包。';
+        : '未唯一登记主要参考。请主会话对读后登记，或直接使用流派包。';
     const payload = {
       ok: true,
       found: false,

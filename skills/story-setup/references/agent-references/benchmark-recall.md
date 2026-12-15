@@ -33,4 +33,4 @@
 ## 三、多本对标预算（≥2 本）
 
 - **主对标**独占文风与原文例段；**副对标**（辅 ＞ 参考）不读其 `文风.md` 与原文，只借 1–2 条结构或桥段灵感并入「情绪与节奏召回」。
-- 已部署 `story-explorer` 可一次召回 `benchmark_style_load`；遇 `missing_primary_contract` 停下补拆，遇 `benchmark_book_missing` 核对书名不私自换书。
+- 已部署 `story-explorer` 可查 `benchmark_style_load`，同样核对文风借用；遇 `missing_primary_contract` 停下补拆，遇 `benchmark_book_missing` 核对书名不私自换书。
