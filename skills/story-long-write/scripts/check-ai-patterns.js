@@ -18,7 +18,7 @@ Detect high-risk AI-flavor prose patterns that need human rewrite:
   - 套式反应细节 (指尖/指节/目光等无功能微动作与「平静得像在念」式语气比喻成片)
   - 抽象总结复读 (命运/棋局/这一刻终于明白/才刚刚开始，AI 结尾腔)
   - 套词密度过高 (仿佛/一丝/深吸一口气/平静无波等禁用词聚集)
-  - 比喻密度过高 (像/好像/仿佛/如同等比喻标记成片复现)
+  - 比喻密度过高 (像/仿佛/如同等比喻标记成片复现)
   - 解释链密度过高 (知道/明白/这意味着/必须/需要等判断链聚集)
   - 系统公告公文腔过密 (方括号系统/规则行里硬规则词聚集)
   - 过度精炼短段 (长文本里短叙述段过密且自然连接偏少)
@@ -157,7 +157,7 @@ const DIALECTIC_HEDGING_STRONG_PATTERN = /换言之|(?:从|在)?某种程度上(
 const DIALECTIC_HEDGING_PAIR_PATTERN = /与其说[^。！？!?\n]{1,24}(?:倒)?不如说|一方面[^。！？!?\n]{1,30}另一方面/g;
 
 // 比喻密度：单个生活化比喻可服务画面；“像/像是/仿佛/如同”成片复现时，
-// 容易变成 AI 式修辞堆叠。排除推测副词“好像”，只做 advisory，修法是删到必要数量并回到具体画面，
+// 容易变成 AI 式修辞堆叠。“好像”可表推测也可表明喻，留给通读复核，只做 advisory，修法是删到必要数量并回到具体画面，
 // 不是把“像”换成另一组比喻词。
 const METAPHOR_MARKER_PATTERN = /(?<!好)像是|仿佛|宛如|如同|犹如|(?<![不好头图画影录摄肖])像(?![头像素样话])/g;
 const METAPHOR_COMPOUND_NOUN_PATTERN = /遗像|炭精像|画像|雕像|铜像|佛像|塑像|神像|头像|人像|肖像|蜡像|录像|影像|偶像|假像|表像|现象|印象|迹象|气象|星象|万象/g;
@@ -916,12 +916,13 @@ function scanProsePatterns(proseLines, mode = 'long', scale = 1) {
     findings.push(...findIdlePropDecorationTic(proseLines, mode));
   }
   findings.push(...findEllipsisDensityTic(proseLines));
-  findings.push(...findExclamationDensityTic(proseLines, mode));
+  const outsidePanels = maskClosedPanels(proseLines);
+  findings.push(...findExclamationDensityTic(outsidePanels, mode));
   findings.push(...findDramaticClicheTic(proseLines, mode, scale));
-  findings.push(...findRomanceClicheTic(proseLines));
+  findings.push(...findRomanceClicheTic(outsidePanels));
   findings.push(...findShortPlasticReactionTic(proseLines, mode, scale));
   findings.push(...findStaccatoParagraphTic(proseLines, mode));
-  findings.push(...findDialecticHedgingTic(proseLines));
+  findings.push(...findDialecticHedgingTic(outsidePanels));
   return findings;
 }
 
@@ -1403,8 +1404,7 @@ function findExclamationDensityTic(proseLines, mode = 'long') {
       activeCloseQuote = null;
       continue;
     }
-    const totalText = trimmed.replace(/【[^】\n]*】/g, '');
-    totalChars += visibleLength(totalText);
+    totalChars += visibleLength(trimmed);
 
     let working = trimmed;
     if (activeCloseQuote) {
@@ -1438,10 +1438,10 @@ function findExclamationDensityTic(proseLines, mode = 'long') {
     }
 
     EXCLAMATION_PATTERN.lastIndex = 0;
-    while ((m = EXCLAMATION_PATTERN.exec(totalText)) !== null) {
+    while ((m = EXCLAMATION_PATTERN.exec(trimmed)) !== null) {
       totalHits += 1;
       if (firstTotalLine === null) firstTotalLine = lineNo;
-      const sample = sentenceAround(totalText, m.index);
+      const sample = sentenceAround(trimmed, m.index);
       if (totalSamples.length < 4 && sample && !totalSamples.includes(sample)) totalSamples.push(sample);
     }
   }
@@ -1554,9 +1554,8 @@ function findRomanceClicheTic(proseLines) {
   for (const { text, lineNo } of proseLines) {
     const trimmed = text.trim();
     if (!trimmed || isDivider(trimmed) || isStructural(trimmed)) continue;
-    const totalText = trimmed.replace(/【[^】\n]*】/g, ' ');
-    totalChars += visibleLength(totalText);
-    const narrative = stripQuoted(totalText);
+    totalChars += visibleLength(trimmed);
+    const narrative = stripQuoted(trimmed);
     const isMonsterDevourLine = MONSTER_DEVOUR_CTX_RE.test(narrative);
 
     ROMANCE_CLICHE_NARRATION_PATTERN.lastIndex = 0;
@@ -1569,7 +1568,7 @@ function findRomanceClicheTic(proseLines) {
     }
 
     ROMANCE_CLICHE_PATERNAL_PATTERN.lastIndex = 0;
-    while ((m = ROMANCE_CLICHE_PATERNAL_PATTERN.exec(totalText)) !== null) {
+    while ((m = ROMANCE_CLICHE_PATERNAL_PATTERN.exec(trimmed)) !== null) {
       const cleanMatch = m[0].replace(/^[“「『"：:\s]+/, '');
       hits += 1;
       if (firstLine === null) firstLine = lineNo;
@@ -1903,7 +1902,7 @@ function findClicheDensityTic(proseLines) {
   }];
 }
 
-// 比喻密度：统计引号外叙述中“像/好像/仿佛/如同”等比喻标记。
+// 比喻密度：统计引号外叙述中“像/仿佛/如同”等比喻标记。
 // 单个比喻不是问题；高密度成片时才提示，避免把文本改成另一种修辞模板。
 function findMetaphorDensityTic(proseLines, mode = 'long') {
   let hits = 0;
@@ -2357,6 +2356,36 @@ function isDivider(trimmed) {
 function isStructural(trimmed) {
   return /^(#{1,6}(?:\s|\d)|>\s?|[-*+]\s|\d+[.)](?:\s|$)|\|)/.test(trimmed)
     || /^第\s*[零〇一二三四五六七八九十百千万两\d]+\s*[章节回](?:$|[\s_：:——\-]+[^\n；;]{0,36}$)/.test(trimmed);
+}
+
+// 只给排除面板的规则使用。等长遮罩保留对应行列，碰到结构边界或新开括号时丢弃未闭合起点。
+function maskClosedPanels(lines) {
+  if (!lines.some(({ text }) => text.includes('【'))) return lines;
+  const masked = lines.map(({ text, lineNo }) => ({ text, lineNo }));
+  let open = null;
+  for (let row = 0; row < lines.length; row += 1) {
+    const { text, lineNo } = lines[row];
+    const trimmed = text.trim();
+    if (row > 0 && lineNo !== lines[row - 1].lineNo + 1) open = null;
+    if (isStructural(trimmed) || isDivider(trimmed)) {
+      open = null;
+      continue;
+    }
+    for (const match of text.matchAll(/[【】]/g)) {
+      if (match[0] === '【') {
+        open = { row, column: match.index };
+      } else if (open) {
+        for (let line = open.row; line <= row; line += 1) {
+          const original = masked[line].text;
+          const start = line === open.row ? open.column : 0;
+          const end = line === row ? match.index + 1 : original.length;
+          masked[line].text = original.slice(0, start) + ' '.repeat(end - start) + original.slice(end);
+        }
+        open = null;
+      }
+    }
+  }
+  return masked;
 }
 
 // 去掉成对引号内的片段（台词/系统播报），只留引号外叙述。碎句号判定用：纯对话/弹幕成片短句

@@ -77,7 +77,7 @@ maxTurns: 30
 明确安排主会话或独立审查者负责语义去味/最终扫描时，写手只做编排、内容覆盖和格式自检；未分配时执行下列自检：
 1. **覆盖自检（长篇写作必做，审查与去味不做）**：细纲每个情节点至少落地一次，漏即补；逐点记下落在哪一场随交付返回。
 2. **对话与文风自检**：按 `story-setup/references/agent-references/flow-drafting.md`「正文笔法与竖屏网感」与书级文风（`设定/文风.md` 或对标切片）核对口语因果、短对话快推、不堆材质空镜摆设与标点节奏，避免大段文字墙、纯动作碎句与机械复读。
-3. **确定性扫描归主会话**：长篇由主会话一次 `chapter check --fix-punctuation` 跑完 `check-ai-patterns.js --check` 等检测，写手不重复跑。仅当调用方传入脚本路径且未安排主会话扫描时（短篇、独立改写），按传入路径运行 `check-ai-patterns.js --check --mode=auto --fail-on=review_required <正文>` 与 `check-outline-copy.js <正文>`：review_required 优先改写，确需保留须附理由，advisory 与细纲重合只列进摘要；node 不可用如实报告。
+3. **确定性扫描归主会话**：长篇由主会话一次 `chapter check --fix-punctuation` 跑完 `check-ai-patterns.js --check` 等检测，写手不重复跑。仅当调用方传入脚本路径且未安排主会话扫描时（短篇、独立改写），用调用方给定的检测模式运行 `check-ai-patterns.js --check --mode=MODE --fail-on=review_required <正文>` 与 `check-outline-copy.js <正文>`（未传模式按任务篇幅，短篇一律填 `short`，含独立文件或非标准文件名，长篇填 `long`）：review_required 优先改写，确需保留须附理由，advisory 与细纲重合只列进摘要；node 不可用如实报告。
 
 ## 文风优先级
 

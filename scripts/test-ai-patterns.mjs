@@ -2126,3 +2126,55 @@ test("panel text cannot inflate romance density", () => {
   const file = writeFixture("romance-panel.md", "她关了手机。\n【甲：小女人】【乙：香香软软】【丙：小白兔】");
   assert.equal(runDetector(["--json", file]).json().findings.some((f) => f.type === "romance-cliche-tic"), false);
 });
+
+test("panel layout does not change exclamation, romance or dialectic findings", () => {
+  const types = new Set(["exclamation-density-tic", "romance-cliche-tic", "dialectic-hedging-tic"]);
+  const panel = ["【系统提示", "女人，你先等等！小白兔！香香软软！",
+    "不可否认的是！" + "换言之！".repeat(35), "】"];
+  for (const separator of ["", "\n", "\r\n"]) {
+    const file = writeFixture("closed-panel.md", "她关了手机。\n" + panel.join(separator) + "\n她收好了钥匙。\n");
+    const { findings } = runDetector(["--json", file]).json();
+    assert.deepEqual(findings.filter((f) => types.has(f.type)), []);
+  }
+});
+
+test("panel masking preserves following text, whitelist and structural boundaries", () => {
+  const lines = [
+    "【播报",
+    "换言之，车已经来了。",
+    "】女人，你过来。",
+    "【漏写了收尾",
+    "换言之，他已经走了。",
+    "【下一条播报：换言之，已经到了。】",
+    "【另一个未闭合的播报",
+    "## 第二节",
+    "换言之，他并未答应。",
+    "】",
+    "【仍未闭合",
+    "```text",
+    "】",
+    "```",
+    "某种程度上，他还在试探。",
+  ];
+  fs.mkdirSync(path.join(tmpDir, "panel-boundaries"));
+  const file = writeFixture("panel-boundaries/正文.md", lines.join("\n"));
+  fs.writeFileSync(path.join(path.dirname(file), ".deslop-whitelist"), "某种程度上\n");
+  const { findings } = runDetector(["--json", file]).json();
+  assert.equal(findings.find((f) => f.type === "romance-cliche-tic").line, 3);
+  const dialectic = findings.find((f) => f.type === "dialectic-hedging-tic");
+  assert.equal(dialectic.line, 5);
+  assert.match(dialectic.message, /2 处/);
+});
+
+test("explicit short mode applies short-story thresholds to standalone and renamed manuscripts", () => {
+  const lines = [
+    "他不是心软，而是怕曝光。",
+    "那不是巧合，而是有人设局。",
+    "门口站的不是她弟弟，而是她父亲。",
+  ];
+  for (const name of ["正文.md", "参赛稿.txt"]) {
+    const file = writeFixture(name, lines);
+    assert.equal(runDetector(["--mode=auto", "--fail-on=review_required", file]).status, 1);
+    assert.equal(runDetector(["--mode=short", "--fail-on=review_required", file]).status, 0);
+  }
+});
