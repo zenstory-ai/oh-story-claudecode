@@ -72,8 +72,8 @@
     },
     {
       "path": "skills/story-long-write/references/flow-drafting.md",
-      "budget": 4400,
-      "why": "长篇单章与日更调度、正文竖屏网感笔法（合并原 workflow-chapter/workflow-daily/writing-craft/long-format/style-combat-face/dialogue-mastery）。"
+      "budget": 4450,
+      "why": "长篇单章与日更调度、正文竖屏网感笔法（合并原 workflow-chapter/workflow-daily/writing-craft/long-format/style-combat-face/dialogue-mastery）。2026-12-15 段落节奏改写为与 storyctl 段落检查一致的段均与短段占比口径（+约 30 字）。"
     },
     {
       "path": "skills/story-long-write/references/flow-revision.md",
@@ -98,7 +98,7 @@
     {
       "path": "skills/story-long-write/references/genre-styles/传统玄幻仙侠.md",
       "budget": 5550,
-      "why": "长篇 22 流派包「传统玄幻仙侠」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
+      "why": "长篇 38 流派包「传统玄幻仙侠」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
     },
     {
       "path": "skills/story-long-write/references/genre-styles/刑侦探案悬疑.md",
@@ -108,12 +108,12 @@
     {
       "path": "skills/story-long-write/references/genre-styles/动漫男频衍生.md",
       "budget": 5550,
-      "why": "长篇 22 流派包「动漫男频衍生」（2026-11-26 新增，覆盖番茄男频衍生/同人/搜打撤/四合院）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
+      "why": "长篇 38 流派包「动漫男频衍生」（2026-11-26 新增，覆盖番茄男频衍生/同人/搜打撤/四合院）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
     },
     {
       "path": "skills/story-long-write/references/genre-styles/历史架空权谋.md",
       "budget": 5400,
-      "why": "长篇 22 流派包「历史架空权谋」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
+      "why": "长篇 38 流派包「历史架空权谋」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
     },
     {
       "path": "skills/story-long-write/references/genre-styles/历史脑洞天幕.md",
@@ -123,17 +123,17 @@
     {
       "path": "skills/story-long-write/references/genre-styles/双男主.md",
       "budget": 5150,
-      "why": "长篇 22 流派包「双男主」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
+      "why": "长篇 38 流派包「双男主」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
     },
     {
       "path": "skills/story-long-write/references/genre-styles/古代种田经商.md",
       "budget": 5400,
-      "why": "长篇 22 流派包「古代种田经商」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
+      "why": "长篇 38 流派包「古代种田经商」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
     },
     {
       "path": "skills/story-long-write/references/genre-styles/古言宅斗重生.md",
       "budget": 5750,
-      "why": "长篇 22 流派包「古言宅斗重生」（含后宫位分+朝堂权谋女帝双轨及示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
+      "why": "长篇 38 流派包「古言宅斗重生」（含后宫位分+朝堂权谋女帝双轨及示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
     },
     {
       "path": "skills/story-long-write/references/genre-styles/古言脑洞穿书.md",
@@ -143,12 +143,12 @@
     {
       "path": "skills/story-long-write/references/genre-styles/女频年代军婚.md",
       "budget": 5550,
-      "why": "长篇 22 流派包「女频年代军婚」（2026-11-26 从年代种田拆出，专精 60–80s 年代随军/海岛家属院/大院知青）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
+      "why": "长篇 38 流派包「女频年代军婚」（2026-11-26 从年代种田拆出，专精 60–80s 年代随军/海岛家属院/大院知青）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
     },
     {
       "path": "skills/story-long-write/references/genre-styles/女频末世天灾囤货.md",
       "budget": 5500,
-      "why": "长篇 22 流派包「女频末世天灾囤货」（2026-11-26 新增，专精女频天灾空间囤货/安全屋美食反差/反杀道德绑架）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
+      "why": "长篇 38 流派包「女频末世天灾囤货」（2026-11-26 新增，专精女频天灾空间囤货/安全屋美食反差/反杀道德绑架）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
     },
     {
       "path": "skills/story-long-write/references/genre-styles/女频马甲星光.md",
@@ -158,7 +158,7 @@
     {
       "path": "skills/story-long-write/references/genre-styles/官场商战职场.md",
       "budget": 5550,
-      "why": "长篇 22 流派包「官场商战职场」（2026-11-26 新增，覆盖官场仕途/商战博弈/职场规则）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
+      "why": "长篇 38 流派包「官场商战职场」（2026-11-26 新增，覆盖官场仕途/商战博弈/职场规则）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
     },
     {
       "path": "skills/story-long-write/references/genre-styles/家族宗门修仙.md",
@@ -168,7 +168,7 @@
     {
       "path": "skills/story-long-write/references/genre-styles/幻想言情仙侠.md",
       "budget": 5350,
-      "why": "长篇 22 流派包「幻想言情仙侠」（2026-11-26 新增，覆盖女频玄幻仙侠/神女迪化/玄学直播）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
+      "why": "长篇 38 流派包「幻想言情仙侠」（2026-11-26 新增，覆盖女频玄幻仙侠/神女迪化/玄学直播）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
     },
     {
       "path": "skills/story-long-write/references/genre-styles/御兽全民转职.md",
@@ -183,7 +183,7 @@
     {
       "path": "skills/story-long-write/references/genre-styles/悬疑灵异.md",
       "budget": 5800,
-      "why": "长篇 22 流派包「悬疑灵异」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
+      "why": "长篇 38 流派包「悬疑灵异」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
     },
     {
       "path": "skills/story-long-write/references/genre-styles/抗战谍战军事.md",
@@ -193,7 +193,7 @@
     {
       "path": "skills/story-long-write/references/genre-styles/末世规则科幻.md",
       "budget": 5600,
-      "why": "长篇 22 流派包「末世规则科幻」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
+      "why": "长篇 38 流派包「末世规则科幻」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
     },
     {
       "path": "skills/story-long-write/references/genre-styles/游戏电竞体育.md",
@@ -208,17 +208,17 @@
     {
       "path": "skills/story-long-write/references/genre-styles/玄幻脑洞反套路.md",
       "budget": 5500,
-      "why": "长篇 22 流派包「玄幻脑洞反套路」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
+      "why": "长篇 38 流派包「玄幻脑洞反套路」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
     },
     {
       "path": "skills/story-long-write/references/genre-styles/现言脑洞吃瓜.md",
       "budget": 5400,
-      "why": "长篇 22 流派包「现言脑洞吃瓜」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
+      "why": "长篇 38 流派包「现言脑洞吃瓜」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
     },
     {
       "path": "skills/story-long-write/references/genre-styles/男频年代乡村.md",
       "budget": 5550,
-      "why": "长篇 22 流派包「男频年代乡村」（2026-11-26 新增，覆盖男频年代护妻/赶山打猎/赶海致富/98创业）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
+      "why": "长篇 38 流派包「男频年代乡村」（2026-11-26 新增，覆盖男频年代护妻/赶山打猎/赶海致富/98创业）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
     },
     {
       "path": "skills/story-long-write/references/genre-styles/男频文娱华娱.md",
@@ -243,7 +243,7 @@
     {
       "path": "skills/story-long-write/references/genre-styles/西方奇幻领主.md",
       "budget": 5650,
-      "why": "长篇 22 流派包「西方奇幻领主」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
+      "why": "长篇 38 流派包「西方奇幻领主」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
     },
     {
       "path": "skills/story-long-write/references/genre-styles/诸天万界穿梭.md",
@@ -253,22 +253,22 @@
     {
       "path": "skills/story-long-write/references/genre-styles/豪门虐恋追妻.md",
       "budget": 5600,
-      "why": "长篇 22 流派包「豪门虐恋追妻」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
+      "why": "长篇 38 流派包「豪门虐恋追妻」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
     },
     {
       "path": "skills/story-long-write/references/genre-styles/通用长篇.md",
       "budget": 3850,
-      "why": "长篇 22 流派包「通用长篇」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
+      "why": "长篇 38 流派包「通用长篇」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
     },
     {
       "path": "skills/story-long-write/references/genre-styles/都市日常神豪.md",
       "budget": 5350,
-      "why": "长篇 22 流派包「都市日常神豪」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
+      "why": "长篇 38 流派包「都市日常神豪」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
     },
     {
       "path": "skills/story-long-write/references/genre-styles/都市脑洞系统.md",
       "budget": 5400,
-      "why": "长篇 22 流派包「都市脑洞系统」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
+      "why": "长篇 38 流派包「都市脑洞系统」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
     },
     {
       "path": "skills/story-long-write/references/genre-styles/都市高手修真.md",
@@ -278,12 +278,12 @@
     {
       "path": "skills/story-long-write/references/genre-styles/都市高武异能.md",
       "budget": 5250,
-      "why": "长篇 22 流派包「都市高武异能」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
+      "why": "长篇 38 流派包「都市高武异能」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
     },
     {
       "path": "skills/story-long-write/references/genre-styles/青春校园甜宠.md",
       "budget": 5600,
-      "why": "长篇 22 流派包「青春校园甜宠」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
+      "why": "长篇 38 流派包「青春校园甜宠」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
     },
     {
       "path": "skills/story-short-write/SKILL.md",
@@ -303,7 +303,7 @@
     {
       "path": "skills/story-short-write/references/genre-styles/世情打脸.md",
       "budget": 5050,
-      "why": "短篇 14 流派包「世情打脸」（含导语公式、付费卡点、核心招式与真网感切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，按篇只读命中 1 份）"
+      "why": "短篇 24 流派包「世情打脸」（含导语公式、付费卡点、核心招式与真网感切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，按篇只读命中 1 份）"
     },
     {
       "path": "skills/story-short-write/references/genre-styles/亲情温情救赎.md",
@@ -313,12 +313,12 @@
     {
       "path": "skills/story-short-write/references/genre-styles/仙侠奇幻.md",
       "budget": 5400,
-      "why": "短篇 14 流派包「仙侠奇幻」（2026-11-26 新增，覆盖仙侠追夫/宗门火葬场/末世规则货币/都市玄学/非人视角）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，按篇只读命中 1 份）"
+      "why": "短篇 24 流派包「仙侠奇幻」（2026-11-26 新增，覆盖女频仙侠退宗清算与师门火葬场/反套路疯批仙侠与穿书/西幻与非人萌物视角）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，按篇只读命中 1 份）"
     },
     {
       "path": "skills/story-short-write/references/genre-styles/双男主.md",
       "budget": 5050,
-      "why": "短篇 14 流派包「双男主」（含导语公式、付费卡点、核心招式与真网感切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，按篇只读命中 1 份）"
+      "why": "短篇 24 流派包「双男主」（含导语公式、付费卡点、核心招式与真网感切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，按篇只读命中 1 份）"
     },
     {
       "path": "skills/story-short-write/references/genre-styles/古言情缘.md",
@@ -328,7 +328,7 @@
     {
       "path": "skills/story-short-write/references/genre-styles/复仇打脸.md",
       "budget": 5050,
-      "why": "短篇 14 流派包「复仇打脸」（含导语公式、付费卡点、核心招式与真网感切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，按篇只读命中 1 份）"
+      "why": "短篇 24 流派包「复仇打脸」（含导语公式、付费卡点、核心招式与真网感切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，按篇只读命中 1 份）"
     },
     {
       "path": "skills/story-short-write/references/genre-styles/娱乐圈明星.md",
@@ -338,22 +338,22 @@
     {
       "path": "skills/story-short-write/references/genre-styles/宅斗宫斗.md",
       "budget": 5050,
-      "why": "短篇 14 流派包「宅斗宫斗」（含导语公式、付费卡点、核心招式与真网感切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，按篇只读命中 1 份）"
+      "why": "短篇 24 流派包「宅斗宫斗」（含导语公式、付费卡点、核心招式与真网感切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，按篇只读命中 1 份）"
     },
     {
       "path": "skills/story-short-write/references/genre-styles/年代重生打脸.md",
       "budget": 5000,
-      "why": "短篇 14 流派包「年代重生打脸」（含导语公式、付费卡点、核心招式与真网感切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，按篇只读命中 1 份）"
+      "why": "短篇 24 流派包「年代重生打脸」（含导语公式、付费卡点、核心招式与真网感切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，按篇只读命中 1 份）"
     },
     {
       "path": "skills/story-short-write/references/genre-styles/总裁豪门.md",
       "budget": 5000,
-      "why": "短篇 14 流派包「总裁豪门」（含导语公式、付费卡点、核心招式与真网感切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，按篇只读命中 1 份）"
+      "why": "短篇 24 流派包「总裁豪门」（含导语公式、付费卡点、核心招式与真网感切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，按篇只读命中 1 份）"
     },
     {
       "path": "skills/story-short-write/references/genre-styles/悬疑.md",
       "budget": 5450,
-      "why": "短篇 14 流派包「悬疑」（含导语公式、付费卡点、核心招式与真网感切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，按篇只读命中 1 份）"
+      "why": "短篇 24 流派包「悬疑」（含导语公式、付费卡点、核心招式与真网感切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，按篇只读命中 1 份）"
     },
     {
       "path": "skills/story-short-write/references/genre-styles/末世重生求生.md",
@@ -363,12 +363,12 @@
     {
       "path": "skills/story-short-write/references/genre-styles/校园青春暗恋.md",
       "budget": 5300,
-      "why": "短篇 14 流派包「校园青春暗恋」（2026-11-26 新增，覆盖学霸暗恋/手语换志愿/状元顶替/教资闭环/寝室霸凌）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，按篇只读命中 1 份）"
+      "why": "短篇 24 流派包「校园青春暗恋」（2026-11-26 新增，覆盖学霸暗恋/手语换志愿/状元顶替/教资闭环/寝室霸凌）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，按篇只读命中 1 份）"
     },
     {
       "path": "skills/story-short-write/references/genre-styles/甜宠.md",
       "budget": 5050,
-      "why": "短篇 14 流派包「甜宠」（含导语公式、付费卡点、核心招式与真网感切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，按篇只读命中 1 份）"
+      "why": "短篇 24 流派包「甜宠」（含导语公式、付费卡点、核心招式与真网感切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，按篇只读命中 1 份）"
     },
     {
       "path": "skills/story-short-write/references/genre-styles/男频历史架空.md",
@@ -383,7 +383,7 @@
     {
       "path": "skills/story-short-write/references/genre-styles/男频都市反杀.md",
       "budget": 5050,
-      "why": "短篇 14 流派包「男频都市反杀」（含导语公式、付费卡点、核心招式与真网感切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，按篇只读命中 1 份）"
+      "why": "短篇 24 流派包「男频都市反杀」（含导语公式、付费卡点、核心招式与真网感切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，按篇只读命中 1 份）"
     },
     {
       "path": "skills/story-short-write/references/genre-styles/男频重生校园.md",
@@ -398,7 +398,7 @@
     {
       "path": "skills/story-short-write/references/genre-styles/脑洞设定流.md",
       "budget": 5250,
-      "why": "短篇 14 流派包「脑洞设定流」（含导语公式、付费卡点、核心招式与真网感切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，按篇只读命中 1 份）"
+      "why": "短篇 24 流派包「脑洞设定流」（含导语公式、付费卡点、核心招式与真网感切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，按篇只读命中 1 份）"
     },
     {
       "path": "skills/story-short-write/references/genre-styles/规则民俗怪谈.md",
@@ -408,12 +408,12 @@
     {
       "path": "skills/story-short-write/references/genre-styles/追妻火葬场.md",
       "budget": 5150,
-      "why": "短篇 14 流派包「追妻火葬场」（含导语公式、付费卡点、核心招式与真网感切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，按篇只读命中 1 份）"
+      "why": "短篇 24 流派包「追妻火葬场」（含导语公式、付费卡点、核心招式与真网感切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，按篇只读命中 1 份）"
     },
     {
       "path": "skills/story-short-write/references/genre-styles/通用短篇.md",
       "budget": 4000,
-      "why": "短篇 14 流派包「通用短篇」（含导语公式、付费卡点、核心招式与真网感切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，按篇只读命中 1 份）"
+      "why": "短篇 24 流派包「通用短篇」（含导语公式、付费卡点、核心招式与真网感切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，按篇只读命中 1 份）"
     },
     {
       "path": "skills/story-short-write/references/genre-styles/都市玄学奇幻.md",
@@ -433,7 +433,7 @@
     {
       "path": "skills/story-deslop/references/banned-words.md",
       "budget": 1650,
-      "why": "2026-12-14 基于 1,510 篇语料将 Tier 1 拆分为 Tier 1A 高纯度指纹与 Tier 1B 语境前提项，防误杀亲情/古言正常词。"
+      "why": "2026-12-14 基于 1,510 篇语料将 Tier 1 拆分为 Tier 1A 优先复核的模板表达（单词不能证明写作来源）与 Tier 1B 语境前提项，防误杀亲情/古言正常词。"
     },
     {
       "path": "skills/story-deslop/references/short-deslop.md",

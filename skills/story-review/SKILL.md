@@ -6,7 +6,7 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
 ---
 # story-review：多视角总编审稿（只诊不改）
 
-> 版本：先读项目根 `.story-deployed` 的 `agents_version`。与本版 `agents_version: 47` 不一致时（缺失/非整数/小于或大于 47）**照常按当前宿主角色来源检查并 spawn**，只在「这次怎么审的」用一句白话提示更新（小于 47 提示跑 `/story-setup` 后新开会话，ZCode 先更新插件；大于 47 额外提示先更新 oh-story-claudecode，勿旧版降级覆盖）。版本提示不触发降级。
+> 版本：先读项目根 `.story-deployed` 的 `agents_version`。与本版 `agents_version: 48` 不一致时（缺失/非整数/小于或大于 48）**照常按当前宿主角色来源检查并 spawn**，只在「这次怎么审的」用一句白话提示更新（小于 48 提示跑 `/story-setup` 后新开会话，ZCode 先更新插件；大于 48 额外提示先更新 oh-story-claudecode，勿旧版降级覆盖）。版本提示不触发降级。
 
 **定位**：查「故事好不好看、逻不逻辑、留不留人、设不设崩」——专审商业毒点、首屏滑走、卖点节奏钩子、人物 OOC/CP 张力、跨章事实与伏笔一致性；只给诊断和最小修改方向，不动正文（可修订长篇追踪）。**表层文字、AI 腔、标点与竖屏排版归 `/story-deslop`，本 skill 不做表层文字 S1–S4 定级。** **黄金顺序**：先 `/story-review` 定剧情与逻辑，再 `/story-deslop` 磨文笔去 AI 味。
 
@@ -56,7 +56,7 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
 参考文件不可读时必须用本节并在「这次怎么审的」注明按内置标准审。
 
 通用网文内容 rubric：
-- 商业毒点一票否决：主角无端降智吃闷亏、圣母放过死敌、开篇 300 字抛 5+ 专有名词认知过载、简介/导语预期诈骗、配角抢走核心高光或决策权，命中即 S1/S2。
+- 商业毒点一票否决：主角无端降智吃闷亏、圣母放过死敌、开篇成段灌设定术语、人名地名不挂处境致认知过载、简介/导语预期诈骗、配角抢走核心高光或决策权，命中即 S1/S2。
 - 首屏 150 字滑走测试（仅开篇/前 3 章或导语）：前 150 字立住具体人物、处境与异常/危机/赌注（经典爆款切口有冲突即通过）；空泛灌水、静态简历/设定墙或短篇导语重演判 S2/S3。
 - 核心卖点：围绕明确卖点推进，缺卖点至少 S2。
 - 冲突推进：有真实阻碍、私心反咬、代价或信息推进（日常/蓄力/过渡章按章定位判）；纯闲聊或零阻力走过场/反派降智送人头至少 S2。
@@ -98,7 +98,7 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
    node scripts/check-degeneration.js --check --fail-on=blocking <正文文件...>
    node scripts/check-ai-patterns.js --summary --mode=auto <正文文件...>
    ```
-   - `check-degeneration.js` 命中的 blocking 硬退化（逐行/长句复读、截断、乱码/占位/拒绝语、正文粗体残留、tier1 工程词）独立列入「必须改」，优先于条数限制；有硬退化不得判「可以发」。脚本报错或正文不可读须列明未检范围，不得当作零命中；
+   - `check-degeneration.js` 命中的 blocking 硬退化（逐行/长句复读、截断、乱码/占位/拒绝语、正文粗体残留、tier1 工程词）逐条排在「必须改」最前，不计入条数上限；有硬退化不得判「可以发」。脚本报错或正文不可读须列明未检范围，不得当作零命中；
    - `check-ai-patterns.js --summary` 仅提取计数并在报告末尾附 1 行白话提示「文字检查有 N 条提示，剧情定稿后可跑 `/story-deslop`」，**不再对表层文字/标点/排版做 S1–S4 定级**；
    - `story-review` 不改正文、设定或大纲；仅 full/lean 追踪维护可动 `追踪/`，分批可写 **.story-review/state.md**。
 

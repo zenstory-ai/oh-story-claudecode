@@ -52,6 +52,7 @@ node scripts/check-ai-patterns.js --check --mode=auto --fail-on=review_required 
 ## 相关
 
 - 触发：`/story-deslop`、`/去AI味`，或直接说“这篇太 AI 了”。
-- 长短篇写作与审稿使用同源的表达、用笔和故事方法；章末定点修改与独立完整诊断各按本次范围执行。
+- 长短篇写作与去 AI 味使用同一套表达、用笔和故事方法；章末定点修改与独立完整诊断各按本次范围执行。
+- `/story-review` 审剧情、人物和逻辑，不给文字表层打分，只在报告末尾提示文字检查条数；剧情定稿后再用 `/story-deslop` 磨文笔。
 - 站点上的改稿示例（前后对照）：https://zenstory.ai/zh/oh-story/revise-ai-prose
 - 仓库地址：https://github.com/zenstory-ai/oh-story-claudecode（原 `worldwonderer/oh-story-claudecode`，旧链接自动跳转）

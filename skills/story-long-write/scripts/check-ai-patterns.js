@@ -151,10 +151,16 @@ const CLICHE_PATTERNS = [
 const CLICHE_DENSITY_MIN_HITS = 8;
 const CLICHE_DENSITY_PER_KILO = 12;
 
-// 辩证腔与论文过渡（2025-2026 真 AI 味盲区补漏，advisory only；1,510 篇样本中的提示率不代表误报率）：
-// 「换言之 / 某种程度上 / 不可否认的是」单次即提示；「与其说…不如说… / 一方面…另一方面…」与上述合计 ≥2 处提示。
+// 辩证腔与论文过渡（advisory only）：「换言之 / 某种程度上 / 不可否认的是 / 与其说…不如说… / 一方面…另一方面…」
+// 引号外合计 ≥2 处才提示；真人叙述偶用 1 处属正常。校准：七猫 1,653 章 + 番茄 600 章长篇 0.00%，
+// 黑岩/点众/七猫短篇 600 篇 0.17%。
 const DIALECTIC_HEDGING_STRONG_PATTERN = /换言之|(?:从|在)?某种程度上(?:来说|而言|来讲)?|不可否认的是/g;
 const DIALECTIC_HEDGING_PAIR_PATTERN = /与其说[^。！？!?\n]{1,24}(?:倒)?不如说|一方面[^。！？!?\n]{1,30}另一方面/g;
+const DIALECTIC_HEDGING_MIN_HITS = 2;
+
+// 跨行【】面板最多跨 PANEL_MAX_FILLED_LINES 个非空行（含首尾行）。抽样黑岩/番茄/七猫真人语料约 1.7 万章/篇，
+// 最长的跨行面板（整封书信、系统属性表）为 24 个非空行。
+const PANEL_MAX_FILLED_LINES = 40;
 
 // 比喻密度：单个生活化比喻可服务画面；“像/像是/仿佛/如同”成片复现时，
 // 容易变成 AI 式修辞堆叠。“好像”可表推测也可表明喻，留给通读复核，只做 advisory，修法是删到必要数量并回到具体画面，
@@ -1669,8 +1675,7 @@ function findShortPlasticReactionTic(proseLines, mode = 'long', scale = 1) {
 }
 
 function findDialecticHedgingTic(proseLines) {
-  let strongHits = 0;
-  let pairHits = 0;
+  let totalHits = 0;
   let firstLine = null;
   const samples = [];
 
@@ -1678,27 +1683,17 @@ function findDialecticHedgingTic(proseLines) {
     const trimmed = text.trim();
     if (!trimmed || isDivider(trimmed) || isStructural(trimmed)) continue;
     const narrative = stripQuoted(trimmed);
-
-    DIALECTIC_HEDGING_STRONG_PATTERN.lastIndex = 0;
-    let m;
-    while ((m = DIALECTIC_HEDGING_STRONG_PATTERN.exec(narrative)) !== null) {
-      strongHits += 1;
-      if (firstLine === null) firstLine = lineNo;
-      const sample = compact(m[0]);
-      if (samples.length < 6 && !samples.includes(sample)) samples.push(sample);
-    }
-
-    DIALECTIC_HEDGING_PAIR_PATTERN.lastIndex = 0;
-    while ((m = DIALECTIC_HEDGING_PAIR_PATTERN.exec(narrative)) !== null) {
-      pairHits += 1;
-      if (firstLine === null) firstLine = lineNo;
-      const sample = compact(m[0]);
-      if (samples.length < 6 && !samples.includes(sample)) samples.push(sample);
+    for (const pattern of [DIALECTIC_HEDGING_STRONG_PATTERN, DIALECTIC_HEDGING_PAIR_PATTERN]) {
+      for (const m of narrative.matchAll(pattern)) {
+        totalHits += 1;
+        if (firstLine === null) firstLine = lineNo;
+        const sample = compact(m[0]);
+        if (samples.length < 6 && !samples.includes(sample)) samples.push(sample);
+      }
     }
   }
 
-  const totalHits = strongHits + pairHits;
-  if (strongHits < 1 && totalHits < 2) return [];
+  if (totalHits < DIALECTIC_HEDGING_MIN_HITS) return [];
   return [{
     line: firstLine,
     column: 1,
@@ -2364,20 +2359,26 @@ function maskClosedPanels(lines) {
   if (!lines.some(({ text }) => text.includes('【'))) return lines;
   const stack = [];
   const spans = [];
+  let filled = 0;
   for (let row = 0; row < lines.length; row += 1) {
     const { text, lineNo } = lines[row];
     const trimmed = text.trim();
+    if (trimmed) filled += 1;
     if (row > 0 && lineNo !== lines[row - 1].lineNo + 1) stack.length = 0;
     if (isStructural(trimmed) || isDivider(trimmed)) {
       stack.length = 0;
       continue;
     }
     if (!/[【】]/.test(text)) continue;
+    // 超过 PANEL_MAX_FILLED_LINES 个非空行仍未收口的【按漏写处理，不再和远处的】配对，避免整段叙述被吞掉。
+    let stale = 0;
+    while (stale < stack.length && filled - stack[stale].filled >= PANEL_MAX_FILLED_LINES) stale += 1;
+    if (stale) stack.splice(0, stale);
     // 两段对白里各自提到的单个括号不能跨行配成面板。
     const visible = maskQuoted(text, DIALOGUE_SOURCES);
     for (const match of visible.matchAll(/[【】]/g)) {
       if (match[0] === '【') {
-        stack.push({ row, column: match.index, prior: spans.length });
+        stack.push({ row, column: match.index, prior: spans.length, filled });
       } else if (stack.length) {
         const open = stack.pop();
         spans.length = open.prior; // 完整外层已覆盖其中所有闭合子区间。

@@ -69,7 +69,8 @@ const META_TIER2_RE = /第[一二三四五六七八九十百千万两0-9]+章|�
 const BOOK_WORLD_CTX_RE = /穿书|快穿|穿成|原书|原著|原剧情|话本|攻略|弹幕|系统|剧本|炮灰|救赎任务|暴君|霸总|甜宠文|虐文|爽文|书里/;
 const BOOK_WORLD_EXEMPT_META_RE = /^(?:主角|反派|男主|女主|读者|第[零〇一二三四五六七八九十百千万两0-9]+章)$/;
 // 日常现实语境里的「主角/反派/读者」（如今晚的主角、庆功宴主角、大戏缺了主角、闹剧的主角、读者现场提问互动）属正常中文，不报 meta-leak。
-const REAL_WORLD_ROLE_PREFIX_RE = /(?:今晚|今夜|今天|今日|全场|聚会|宴会|庆功宴|拍卖会|婚礼|寿宴|话题|热搜|绯闻|八卦|传闻|新闻|报道|采访|镜头|舞台|电影|短剧|戏剧|闹剧|剧组|演戏|拍戏|戏里|故事|小说|世界|众星捧月|上面|绝对|真正|唯一|换个|当个|成了|成为|就是)[^，。！？!?\n]{0,8}$/;
+// 角色拿别人家的主角比自己（人家主角穿越都自带主角模板）或同句谈主角光环/模板，也属故事内吐槽。
+const REAL_WORLD_ROLE_PREFIX_RE = /(?:人家|别人|别家|今晚|今夜|今天|今日|全场|聚会|宴会|庆功宴|拍卖会|婚礼|寿宴|话题|热搜|绯闻|八卦|传闻|新闻|报道|采访|镜头|舞台|电影|短剧|戏剧|闹剧|剧组|演戏|拍戏|戏里|故事|小说|世界|众星捧月|上面|绝对|真正|唯一|换个|当个|成了|成为|就是)[^，。！？!?\n]{0,8}$/;
 const REAL_WORLD_ROLE_SUFFIX_RE = /^(?:光环|模板|待遇|戏份|人设|女二|男二|角色|演出|演技|戏|正是)/;
 
 function isRealWorldRole(text, index, word) {
@@ -80,7 +81,8 @@ function isRealWorldRole(text, index, word) {
   }
   return REAL_WORLD_ROLE_PREFIX_RE.test(before)
     || (word === '主角' && /大戏[^。！？!?\n]{0,10}$/.test(before))
-    || ((word === '主角' || word === '反派') && REAL_WORLD_ROLE_SUFFIX_RE.test(after));
+    || ((word === '主角' || word === '反派')
+      && (REAL_WORLD_ROLE_SUFFIX_RE.test(after) || /^[^，,；;。！？!?\n]{0,16}(?:主角|反派)(?:光环|模板)/.test(after)));
 }
 
 const CHAPTER_HEADING_PREFIX_RE = /^第\s*[零〇一二三四五六七八九十百千万两0-9]+\s*[章节回]/;

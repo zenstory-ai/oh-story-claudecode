@@ -887,12 +887,12 @@ test('写后跨章连续性与硬伤自检注入、长篇按显式约定调整�
     const { book } = makeLongFixture(path.join(tmp, 'fast'), { sameGenre: true, legacy: false });
     const bwpFast = runNode(LONG_WRITER, ['--project', book, '--chapter', '1']);
     assert.equal(bwpFast.status, 0, bwpFast.stderr);
-    assert.match(bwpFast.stdout, /多数段落 1–2 句、多用 20–35 字短段/);
+    assert.match(bwpFast.stdout, /多数段落 1–2 句、段均 25–33 字、三十字以内短段过半/);
     assert.match(bwpFast.stdout, /写完必核跨章连续性与硬伤/);
     assert.match(bwpFast.stdout, /时间线天数算术对得上/);
     assert.match(bwpFast.stdout, /地域\/时代\/行业常识一致/);
 
-    // 主会话选定舒展后放宽至 30–45 字
+    // 主会话选定舒展后放宽到段均 40 字
     const { book: hoardBook } = makeLongFixture(path.join(tmp, 'hoard'), { sameGenre: true, legacy: false });
     const profilePath = path.join(hoardBook, '设定', '题材定位.md');
     fs.writeFileSync(
@@ -902,11 +902,11 @@ test('写后跨章连续性与硬伤自检注入、长篇按显式约定调整�
     );
     const before = runNode(LONG_WRITER, ['--project', hoardBook, '--chapter', '1']);
     assert.equal(before.status, 0, before.stderr);
-    assert.doesNotMatch(before.stdout, /30–45 字/);
+    assert.doesNotMatch(before.stdout, /段均可到 40 字/);
     fs.appendFileSync(profilePath, '\n- 段落节奏：舒展\n');
     const bwpHoard = runNode(LONG_WRITER, ['--project', hoardBook, '--chapter', '1']);
     assert.equal(bwpHoard.status, 0, bwpHoard.stderr);
-    assert.match(bwpHoard.stdout, /30–45 字/);
+    assert.match(bwpHoard.stdout, /段均可到 40 字/);
 
     // storyctl.paragraphRhythm: 长篇重段给非阻塞行号提醒，舒展放宽阈值
     const storyctlMod = await import(path.join(REPO_ROOT, 'skills/story-long-write/scripts/storyctl.js'));

@@ -17,7 +17,7 @@
 
 const fs = require('fs')
 const path = require('path')
-const { listGenrePacks, readGenreSelection, findGenrePack } = require('./slice-genre-pack.js')
+const { listGenrePacks, resolveGenreSelection } = require('./slice-genre-pack.js')
 
 // 小节大纲按列名找列，不按位置：新旧列名都认，老书的 小节大纲.md 不迁移也能继续写。
 // 第一个名字是现行列名（SKILL.md 的小节大纲模板），其余是旧名。
@@ -133,15 +133,14 @@ function verify(projectDir, options = {}) {
   ))
 
   // 正文选包只接收已选的正式包名或该包的精确相对路径。
-  const genreValue = readGenreSelection(settings)
   const genrePacks = listGenrePacks()
   const genreNames = genrePacks.map((pack) => pack.name)
-  const genreSelection = findGenrePack(genreValue, genrePacks)
-  const pendingImport = isImportedSettings && genreValue === '[待补充]'
-  const genreOk = Boolean(genreSelection) || pendingImport
-  const genreEvidence = genreSelection ? `题材：${genreSelection.pack.name}`
+  const genreSelection = resolveGenreSelection(settings, genrePacks)
+  const pendingImport = isImportedSettings && genreSelection.value === '[待补充]'
+  const genreOk = genreSelection.ok || pendingImport
+  const genreEvidence = genreSelection.ok ? `题材：${genreSelection.pack.name}`
     : pendingImport ? '导入短篇题材暂标 [待补充]，续写构思须重选正式包名'
-    : `题材「${genreValue || '未填写或写了多项'}」需要重选，请填写一个正式题材包名。`
+    : `题材需要重选：${genreSelection.message}请填写一个正式题材包名。`
   checks.push(makeCheck(
     'phase2.genre-reference-declared',
     genreOk,

@@ -382,11 +382,22 @@ describe("check-degeneration.js", () => {
       "这场闹剧的主角是刘美丽和人力总监赵刚。",
       "画展临时改成读者现场提问互动。",
       "她学着短剧反派女二的表情翻了个白眼，往后文远侯府才不会被牵连。",
+      "人家主角穿越都自带着主角模板，他只分到一把锄头。",
     ]);
     assert.equal(
       runDetector(["--json", metaClean]).json().findings.filter((x) => x.type === "meta-leak").length,
       0,
       "bare chapter heading + quoted/everyday 主角/反派 must be exempt"
+    );
+
+    const clauseLeak = writeFixture("meta-clause-leak.md", [
+      "他站在院子里。",
+      "主角穿越到了古代，获得了主角光环。",
+    ]);
+    assert.equal(
+      runDetector(["--json", clauseLeak]).json().findings.filter((x) => x.type === "meta-leak").length,
+      1,
+      "a later 主角光环 in another clause must not exempt a narration leak"
     );
 
     const sysCtx = writeFixture("meta-sys-ctx.md", [
@@ -525,7 +536,8 @@ test("a real-world event exempts only the role mentioned in that event", () => {
     "主角是为了推动情节才进门的。",
     "读者现场提问。反派需要在这里出场。",
     "今晚的主角走了，读者要到最后才知道。",
+    "主角穿越到了古代，看着破庙发呆。",
   ]);
   const hits = runDetector(["--json", file]).json().findings.filter((x) => x.type === "meta-leak");
-  assert.deepEqual(hits.map((x) => x.line), [1, 2, 3]);
+  assert.deepEqual(hits.map((x) => x.line), [1, 2, 3, 4]);
 });
