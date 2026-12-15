@@ -1437,6 +1437,20 @@ class Round21RegressionTests(unittest.TestCase):
                 self.assertNotIn('不得从深度拆解带回原句', result.stdout)
                 self.assertNotIn('不得从深度拆解带回原句', self.build_ok())
 
+    def test_long_structure_keeps_actions_without_quoted_dialogue(self):
+        self.set_profile('悬疑', main_bench='灯塔', extra='- 题材参考包：悬疑灵异')
+        self.put('对标/灯塔/章节/第1章_深度拆解.md',
+                 '- **反应层**：\n| 层级 | 角色 | 反应 |\n|---|---|---|\n| 质疑 | 水手 | 退开“逐字反应” |\n')
+        self.put('对标/灯塔/拆文报告.md', '## 不建议模仿\n- 连续重复「逐字避坑」压过动作。\n')
+        result = run_node(SCRIPTS / 'recall_long_benchmark.js', '--project', self.book, '--stage', 'draft', '--json')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for text in [self.build_ok(), result.stdout]:
+            self.assertIn('退开', text)
+            self.assertIn('压过动作', text)
+            self.assertNotIn('逐字反应', text)
+            self.assertNotIn('逐字避坑', text)
+        self.assertNotIn('逐字避坑', self.brief_text('world'))
+
     def test_paragraph_rhythm_requires_explicit_decision(self):
         for mode, relaxed in [('', False), ('舒展', True), ('不要舒展', False)]:
             self.set_profile('神豪 / 末世囤货', extra=f'- 题材参考包：古代种田经商\n- 段落节奏：{mode}')
@@ -2161,7 +2175,7 @@ console.log('V5_SLICE_UNIT_OK');
         original_report = read_text(report_path)
         write_text(report_path, original_report + '\n### B. 开头分析\n'
                    '**导语 / 前 3 句原文**：开篇逐字引用。\n'
-                   '| 项目 | 分析 |\n|---|---|\n| 开场冲突 | 直接亮出争议凭证 |\n| 原文证据 | 「手法外的逐字证据」 |\n'
+                   '| 项目 | 分析 |\n|---|---|\n| 开场冲突 | 直接亮出争议凭证 |\n| 首冲突与首对话 | 先摊牌「不得照搬的对白」再离开 |\n| 原文证据 | 「手法外的逐字证据」 |\n'
                    '| 叙述口吻与情绪抓力 | 叙述口吻原句。 |\n'
                    '### C. 结尾分析\n**最后一段**：结尾逐字引用。\n| 原文证据 | 分析 |\n|---|---|\n| 手法外的逐字证据 | 结局呼应 |\n')
         # 专包标签相同，无明确登记也不能借对标原文、对白和文风。
@@ -2177,13 +2191,14 @@ console.log('V5_SLICE_UNIT_OK');
         self.assertIsNone(revise_unchecked['voice_targets'])
         for stage in ['plan', 'opening', 'revise']:
             structure = json.dumps(self.recall_short(short_dir, stage), ensure_ascii=False)
-            for quote in ['开篇逐字引用', '叙述口吻原句', '结尾逐字引用', '手法外的逐字证据', '严禁中段配角姓氏前后漂移']:
+            for quote in ['开篇逐字引用', '叙述口吻原句', '结尾逐字引用', '手法外的逐字证据', '不得照搬的对白', '严禁中段配角姓氏前后漂移']:
                 self.assertNotIn(quote, structure)
         write_text(report_path, original_report)
         for example in [
             '## 构思要点\n- 题材：追妻火葬场\n',
             registered.replace('主要参考 / 顺带参考', '未指定用途'),
             registered.replace('### 参考的书', '### 参考的书\n- 不参考'),
+            registered.replace('### 参考的书', '### 参考的书\n  - 不参考   '),
             registered.replace('主要参考 | 同题材 |', '未指定 | 同题材 |'),
             registered.replace('| 前夫跪求复婚那天 | 主要参考 | 同题材 | 节奏与语感 |',
                                '<!--\n| 前夫跪求复婚那天 | 主要参考 | 同题材 | 节奏与语感 |\n-->'),

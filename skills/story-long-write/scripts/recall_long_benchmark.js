@@ -42,6 +42,7 @@ const {
   isFile,
   isDir,
   readText,
+  readBenchmarkStructure,
   escapeRegExp,
   isPlaceholder,
   cleanOne,
@@ -208,7 +209,7 @@ function parsePlotUnitCardDetail(benchDir, unitFile) {
   const plotDir = path.resolve(benchDir, '剧情');
   const candidate = path.resolve(plotDir, cleaned.endsWith('.md') ? cleaned : `${cleaned}.md`);
   if (!candidate.startsWith(`${plotDir}${path.sep}`)) return null;
-  const text = readText(candidate);
+  const text = readBenchmarkStructure(candidate);
   if (!text) return null;
 
   const fields = parseKvTable(text);
@@ -350,11 +351,11 @@ function buildUnitMatchEvaluation(pickedEntries, projectCtx, chapters) {
 }
 
 function extractL1Skeleton(benchDir) {
-  const overviewText = readText(path.join(benchDir, '概要.md')) || '';
-  const storylineText = readText(path.join(benchDir, '剧情', '故事线.md')) || '';
-  const rhythmText = readText(path.join(benchDir, '剧情', '节奏.md')) || '';
-  const fullReportText = readText(path.join(benchDir, '拆文报告.md')) || '';
-  const previewReportText = readText(path.join(benchDir, '快速预览.md')) || '';
+  const overviewText = readBenchmarkStructure(path.join(benchDir, '概要.md')) || '';
+  const storylineText = readBenchmarkStructure(path.join(benchDir, '剧情', '故事线.md')) || '';
+  const rhythmText = readBenchmarkStructure(path.join(benchDir, '剧情', '节奏.md')) || '';
+  const fullReportText = readBenchmarkStructure(path.join(benchDir, '拆文报告.md')) || '';
+  const previewReportText = readBenchmarkStructure(path.join(benchDir, '快速预览.md')) || '';
   const reportText = fullReportText || previewReportText;
 
   // 概要.md：分卷表 + 总章数/总字数
@@ -464,8 +465,8 @@ function extractL1Skeleton(benchDir) {
 
 function extractL2Opening(benchDir, chapters = [1, 3], l1Data = null) {
   const l1 = l1Data || extractL1Skeleton(benchDir);
-  const previewText = readText(path.join(benchDir, '快速预览.md')) || '';
-  const ch1Text = readText(path.join(benchDir, '章节', '第1章_深度拆解.md')) || '';
+  const previewText = readBenchmarkStructure(path.join(benchDir, '快速预览.md')) || '';
+  const ch1Text = readBenchmarkStructure(path.join(benchDir, '章节', '第1章_深度拆解.md')) || '';
 
   let hookModel =
     extractLabeledLine(ch1Text, ['开篇情绪走法', '开篇核心梗情绪模型', '核心梗情绪模型']) ||
@@ -549,7 +550,7 @@ function extractL4Assets(benchDir) {
       .filter((f) => f.endsWith('.md') && f !== '角色关系.md')
       .sort();
     for (const f of files) {
-      const text = readText(path.join(roleDir, f));
+      const text = readBenchmarkStructure(path.join(roleDir, f));
       if (!text) continue;
       const kv = parseKvTable(text);
       const rolePos = pickField(kv, /^定位$|角色定位/);
@@ -579,7 +580,7 @@ function extractL4Assets(benchDir) {
   }
 
   // 2. 角色/角色关系.md 明暗关系张力
-  const relText = readText(path.join(benchDir, '角色', '角色关系.md')) || '';
+  const relText = readBenchmarkStructure(path.join(benchDir, '角色', '角色关系.md')) || '';
   const relRows = [];
   for (const { header, rows } of parseMarkdownTables(relText)) {
     if (header.length >= 5 && /主体|关系/.test(header.join(''))) {
@@ -630,7 +631,7 @@ function extractL4Assets(benchDir) {
   relRows.sort((a, b) => b.diff - a.diff);
 
   // 3. 设定/世界观/金手指.md
-  const cheatText = readText(path.join(benchDir, '设定', '世界观', '金手指.md')) || '';
+  const cheatText = readBenchmarkStructure(path.join(benchDir, '设定', '世界观', '金手指.md')) || '';
   let goldenFinger = [];
   if (cheatText && !/无明显金手指/.test(cheatText)) {
     const kvLines = formatTableCompact(cheatText, 5, 130);
@@ -648,7 +649,7 @@ function extractL4Assets(benchDir) {
     ['设定/世界观/力量体系.md', '力量/升级体系'],
     ['设定/世界观/背景设定.md', '世界观规则'],
   ]) {
-    const raw = readText(path.join(benchDir, rel));
+    const raw = readBenchmarkStructure(path.join(benchDir, rel));
     if (!raw || /无特殊世界观设定/.test(raw)) continue;
     const tLines = formatTableCompact(raw, 4, 120);
     if (tLines.length) {
@@ -837,7 +838,7 @@ function buildStagePayload(stage, primary, secondaries, opts = {}) {
   if (stage === 'volume') {
     const l1 = extractL1Skeleton(primary.dir);
     const { chains, units } = parseBenchmarkPlotCatalog(primary.dir);
-    const emText = readText(path.join(primary.dir, '剧情', '情绪模块.md')) || '';
+    const emText = readBenchmarkStructure(path.join(primary.dir, '剧情', '情绪模块.md')) || '';
     const emHeaders = [...emText.matchAll(/^###\s+(EM-\d+[^\n]*)$/gm)].map((m) => m[1].trim()).slice(0, 6);
     const engineRows = formatTableCompact(extractMarkdownSection(emText, /^读者需求/), 3, 110);
     return {

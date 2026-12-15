@@ -117,7 +117,9 @@ function parseBenchmarkTable(settingsText) {
   const body = secMatch[1];
   const primaries = [];
   const secondaries = [];
-  let disabled = /^(?:[-*+]\s*)?(?:(?:主?对标书?|参考的书)[：:]\s*)?(?:无|不用|不对标|没有|不参考)(?:$|[，,。；;（(])/m.test(body);
+  let disabled = body.split('\n').some((line) =>
+    /^(?:[-*+]\s*)?(?:(?:主?对标书?|参考的书)[：:]\s*)?(?:无|不用|不对标|没有|不参考)(?:$|[，,。；;（(])/.test(line.trim()),
+  );
   for (const { header, rows } of parseMarkdownTables(body)) {
     const title = header.indexOf('书名');
     const role = header.indexOf('主要参考 / 顺带参考');
@@ -165,6 +167,7 @@ function locateBenchmarkDir(projectDir, explicitBenchmark) {
     return null;
   };
 
+  if (disabled) return { primary: null, secondaries: [], disabled: true };
   if (explicitBenchmark) {
     const cleanName = explicitBenchmark.replace(/^《+|》+$/g, '').trim();
     const asPath = path.resolve(explicitBenchmark);
@@ -174,7 +177,6 @@ function locateBenchmarkDir(projectDir, explicitBenchmark) {
     const registered = registeredDir && fs.realpathSync(registeredDir) === fs.realpathSync(dir) ? regPrimary : null;
     return { primary: { ...registered, dir, name: registered ? registered.name : path.basename(dir) }, secondaries: [] };
   }
-  if (disabled) return { primary: null, secondaries: [], disabled: true };
 
   let primary = null;
   if (regPrimary) {
@@ -453,9 +455,13 @@ function resolveSameGenre(primary) {
   return null;
 }
 
+function withoutQuotedText(text) {
+  return text.replace(/“[^“”\n]*”|「[^「」\n]*」|『[^『』\n]*』|"[^"\n]*"/g, '…');
+}
+
 // 拆文报告中的引文栏与风格评语也不能绕过显式许可。
 function reportStructureOnly(report) {
-  return report.split('\n').filter((line) => !/^\s*(?:>|(?:[-*+]\s+)?\*{0,2}(?:导语\s*\/\s*前\s*\d+\s*句原文|最后一段|原文引用)\*{0,2}\s*[：:]|\|\s*(?:叙述口吻与情绪抓力|记忆点|传播欲与收束完整性)\s*\|)/.test(line))
+  return withoutQuotedText(report).split('\n').filter((line) => !/^\s*(?:>|(?:[-*+]\s+)?\*{0,2}(?:导语\s*\/\s*前\s*\d+\s*句原文|最后一段|原文引用)\*{0,2}\s*[：:]|\|\s*(?:叙述口吻与情绪抓力|记忆点|传播欲与收束完整性)\s*\|)/.test(line))
     .map((line) => line.replace(/[，,]\s*原句[：:][^|]*/g, ''))
     .join('\n');
 }
@@ -900,7 +906,7 @@ function buildPlanPayload(primary, secondaries, projectSettingsText = '') {
   const meta = parseMeta(primary.dir);
   const fullReport = readUtf8(path.join(primary.dir, '拆文报告.md')) || '';
   const craft = readUtf8(path.join(primary.dir, '写作手法.md')) || '';
-  const nodes = readUtf8(path.join(primary.dir, '情节节点.md')) || '';
+  const nodes = withoutQuotedText(readUtf8(path.join(primary.dir, '情节节点.md')) || '');
 
   const genreDetected = (meta && meta.genre_detected) || '';
   const sameGenre = resolveSameGenre(primary);
@@ -1010,7 +1016,7 @@ function buildDraftPayload(primary, stage) {
   const meta = parseMeta(primary.dir);
   const craft = readUtf8(path.join(primary.dir, '写作手法.md')) || '';
   const fullReport = readUtf8(path.join(primary.dir, '拆文报告.md')) || '';
-  const nodes = readUtf8(path.join(primary.dir, '情节节点.md')) || '';
+  const nodes = withoutQuotedText(readUtf8(path.join(primary.dir, '情节节点.md')) || '');
 
   const genreDetected = (meta && meta.genre_detected) || '';
   const sameGenre = resolveSameGenre(primary) === true;
@@ -1059,7 +1065,7 @@ function buildDraftPayload(primary, stage) {
     same_genre: sameGenre,
     use_benchmark_slice: Boolean(sameGenre && matchedSlice && matchedSlice.text),
     slice: sameGenre ? matchedSlice : null,
-    rhythm_hint: !sameGenre && matchedSlice ? matchedSlice.rhythm_note : null,
+    rhythm_hint: !sameGenre && matchedSlice ? withoutQuotedText(matchedSlice.rhythm_note || '') : null,
     voice_targets: voiceTargets || null,
     stage_focus: stageFocus || null,
     stage_plot_units: stageUnits,

@@ -36,6 +36,7 @@ const {
   isDir,
   pad3,
   readText,
+  readBenchmarkStructure,
   escapeRegExp,
   cleanOne,
   extractMarkdownSection,
@@ -432,8 +433,8 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
   const crossInfo = isPrimaryBenchmarkCrossGenre(project, primary);
   const blocks = [];
   const pinnedTailBlocks = [];
-  const fullReportText = readText(path.join(primary.dir, '拆文报告.md')) || '';
-  const previewReportText = readText(path.join(primary.dir, '快速预览.md')) || '';
+  const fullReportText = readBenchmarkStructure(path.join(primary.dir, '拆文报告.md')) || '';
+  const previewReportText = readBenchmarkStructure(path.join(primary.dir, '快速预览.md')) || '';
   const reportText = fullReportText || previewReportText;
   const reportSourceLabel = fullReportText ? '拆文报告.md' : '快速预览.md';
   const avoidLines = cleanBulletLines(extractMarkdownSection(reportText, /^不建议模仿/), 3).map(cleanOne).filter(Boolean);
@@ -442,7 +443,7 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
     const l1 = extractL1Skeleton(primary.dir);
     const l2 = extractL2Opening(primary.dir, [1, 3], l1);
     const l4 = extractL4Assets(primary.dir);
-    const storylineText = readText(path.join(primary.dir, '剧情', '故事线.md')) || '';
+    const storylineText = readBenchmarkStructure(path.join(primary.dir, '剧情', '故事线.md')) || '';
     const frameworkSec =
       extractMarkdownSection(storylineText, /^(?:故事框架|宏观骨架|宏观框架|总骨架)/) || storylineText;
     const frameworkLines = formatTableCompact(frameworkSec, 6, 150);
@@ -545,7 +546,7 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
     if (l1.storylines.length) {
       blocks.push(`### 多线交织结构参考（剧情/故事线.md）\n${l1.storylines.slice(0, 4).join('\n')}`);
     }
-    const rhythmText = readText(path.join(primary.dir, '剧情', '节奏.md')) || '';
+    const rhythmText = readBenchmarkStructure(path.join(primary.dir, '剧情', '节奏.md')) || '';
     const overview = cleanBulletLines(extractMarkdownSection(rhythmText, /^全书情绪节奏总览/), 4).map(cleanOne).filter(Boolean);
     const loops = cleanBulletLines(extractMarkdownSection(rhythmText, /^循环单元/), 4).map(cleanOne).filter(Boolean);
     const burst = cleanBulletLines(extractMarkdownSection(rhythmText, /^爆发节奏总结/), 2).map(cleanOne).filter(Boolean);
@@ -578,7 +579,7 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
       });
       blocks.push(`### 剧情单元总览（剧情/README.md）\n${unitLines.join('\n')}`);
     }
-    const emText = readText(path.join(primary.dir, '剧情', '情绪模块.md')) || '';
+    const emText = readBenchmarkStructure(path.join(primary.dir, '剧情', '情绪模块.md')) || '';
     const emHeaders = [...emText.matchAll(/^###\s+(EM-\d+[^\n]*)$/gm)].map((m) => m[1].trim()).slice(0, 6);
     const engineRows = formatTableCompact(extractMarkdownSection(emText, /^读者需求/), 3, 110);
     if (engineRows.length || emHeaders.length) {

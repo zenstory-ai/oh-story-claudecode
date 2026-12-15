@@ -31,6 +31,7 @@ const {
   pad3,
   chapterWorkDir,
   readText,
+  readBenchmarkStructure,
   stripHtmlComments,
   readProfile,
   profileChoice,
@@ -825,7 +826,7 @@ function extractBenchmarkGuardrails(benchDir, styleText, outlineToneHint = '', o
   let avoidBlock = extractMarkdownSection(styleText, /^不建议模仿/);
   if (!avoidBlock && benchDir) {
     const reportText =
-      readText(path.join(benchDir, '拆文报告.md')) || readText(path.join(benchDir, '快速预览.md'));
+      readBenchmarkStructure(path.join(benchDir, '拆文报告.md')) || readBenchmarkStructure(path.join(benchDir, '快速预览.md'));
     avoidBlock = extractMarkdownSection(reportText, /^不建议模仿/);
   }
   const cleanOne = (l) => l.replace(/^[-*+\d.)、\s]+/, '').replace(/\*\*/g, '').replace(/[；。;]+$/, '').trim();
@@ -938,7 +939,7 @@ function extractBenchmarkSceneProgression(benchmarkDir, options = {}) {
         ? opts.limit
         : null;
   const rhPath = path.join(benchmarkDir, '剧情', '节奏.md');
-  const rhText = readText(rhPath);
+  const rhText = readBenchmarkStructure(rhPath);
   if (!rhText) return [];
   const spSec = extractMarkdownSection(rhText, /^核心场面信息展开(?:\s|$|（|\()/);
   if (!spSec) return [];
@@ -968,7 +969,7 @@ function extractBenchmarkPlotRecall(benchDir, chapter, outlineHint, options = {}
   const linkedRhythmIds = new Set();
 
   const emPath = path.join(benchDir, '剧情', '情绪模块.md');
-  const emText = readText(emPath);
+  const emText = readBenchmarkStructure(emPath);
   if (emText) {
     const cards = [];
     const lines = emText.split(/\r?\n/);
@@ -1018,7 +1019,7 @@ function extractBenchmarkPlotRecall(benchDir, chapter, outlineHint, options = {}
   }
 
   const rhPath = path.join(benchDir, '剧情', '节奏.md');
-  const rhText = readText(rhPath);
+  const rhText = readBenchmarkStructure(rhPath);
   if (rhText) {
     const rhRows = [];
     const trRows = [];
@@ -1126,7 +1127,7 @@ function extractGoldenChapterBenchmark(benchDir, chapter) {
   let deepText = null;
   let usedChapter = chapter;
   for (let i = 0; i < candidates.length; i += 1) {
-    const t = readText(candidates[i]);
+    const t = readBenchmarkStructure(candidates[i]);
     if (t && substantive(t)) {
       deepText = t;
       usedChapter = i === 0 ? chapter : 1;

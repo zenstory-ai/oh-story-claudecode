@@ -64,6 +64,12 @@ function readText(filePath) {
   }
 }
 
+// 对标结构材料只保留动作与分析。获准使用的文风样本走独立入口。
+function readBenchmarkStructure(filePath) {
+  const text = readText(filePath);
+  return text && text.replace(/“[^“”\n]*”|「[^「」\n]*」|『[^『』\n]*』|"[^"\n]*"/g, '…');
+}
+
 function stripHtmlComments(text) {
   const src = text || '';
   let out = '';
@@ -285,6 +291,7 @@ module.exports = {
   pad3,
   chapterWorkDir,
   readText,
+  readBenchmarkStructure,
   stripHtmlComments,
   readProfile,
   profileChoice,
