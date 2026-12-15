@@ -407,16 +407,16 @@ class PipelineTests(unittest.TestCase):
         self.assertIn('——— 语感锚点切片', result.stdout)
         # 最长匹配优先与 20 流派精确路由：
         # 「玄幻言情」「仙侠言情」独立进 幻想言情仙侠.md，不再落进古言或被短别名「玄幻/仙侠」抢走；
-        # 「都市种田」「西方奇幻 / 领主种田」「男频乡村 / 赶山打猎」不被女频 年代种田经商.md 抢走；
+        # 「都市种田」「西方奇幻 / 领主种田」「男频乡村 / 赶山打猎」不被女频 古代种田经商.md 抢走；
         # 「古代情缘 / 先婚后爱」「民国旧影 / 督军府宅斗」稳落 古言宅斗重生.md，不串入现代豪门或男频谍战。
         for line, main, loser in [('玄幻言情', '幻想言情仙侠.md', '传统玄幻仙侠.md'),
                                   ('玄幻言情', '幻想言情仙侠.md', '古言宅斗重生.md'),
                                   ('仙侠言情', '幻想言情仙侠.md', '传统玄幻仙侠.md'),
-                                  ('都市种田', '男频年代乡村.md', '年代种田经商.md'),
-                                  ('西方奇幻 / 领主种田', '西幻游戏同人.md', '年代种田经商.md'),
+                                  ('都市种田', '男频年代乡村.md', '古代种田经商.md'),
+                                  ('西方奇幻 / 领主种田', '西方奇幻领主.md', '古代种田经商.md'),
                                   ('古代情缘 / 先婚后爱', '古言宅斗重生.md', '豪门虐恋追妻.md'),
                                   ('都市高手 / 强者回归', '都市高手修真.md', '都市高武异能.md'),
-                                  ('男频乡村 / 赶山打猎', '男频年代乡村.md', '年代种田经商.md'),
+                                  ('男频乡村 / 赶山打猎', '男频年代乡村.md', '古代种田经商.md'),
                                   ('民国旧影 / 督军府宅斗', '古言宅斗重生.md', '历史架空权谋.md'),
                                   ('传统玄幻 · 玄幻言情', '传统玄幻仙侠.md', None)]:
             with self.subTest(genre=line, loser=loser):
@@ -430,9 +430,9 @@ class PipelineTests(unittest.TestCase):
         # 高频细分别名与 4 个新增流派包可精确命中。
         for alias, expected in [('异能', '都市高武异能.md'), ('虐恋', '豪门虐恋追妻.md'),
                                 ('商战', '官场商战职场.md'), ('官场', '官场商战职场.md'),
-                                ('种田经商', '年代种田经商.md'), ('赶海', '男频年代乡村.md'),
+                                ('种田经商', '古代种田经商.md'), ('赶海', '男频年代乡村.md'),
                                 ('动漫衍生', '动漫男频衍生.md'), ('玄学直播', '幻想言情仙侠.md'),
-                                ('校园', '青春甜宠文娱.md'), ('轻小说', '西幻游戏同人.md')]:
+                                ('校园', '青春校园甜宠.md'), ('轻小说', '西方奇幻领主.md')]:
             with self.subTest(alias=alias):
                 self.put('设定/题材定位.md', f'# 题材定位\n- 题材类型：{alias}\n')
                 self.assertIn(f"主题材 {cards / expected}", self.build().stdout)
@@ -1061,7 +1061,7 @@ class PipelineTests(unittest.TestCase):
                     seen_aliases[name] = fp.name
 
         phase2_script = ROOT / 'skills/story-short-write/scripts/check-phase2-contract.js'
-        for short_genre in ('校园青春暗恋', '仙侠奇幻末世', '规则民俗怪谈', '古言情缘', '职场行业反杀'):
+        for short_genre in ('校园青春暗恋', '仙侠奇幻', '规则民俗怪谈', '古言情缘', '职场行业反杀'):
             short_dir = self.book.parent / f'short-{short_genre}'
             short_dir.mkdir(parents=True, exist_ok=True)
             (short_dir / '设定.md').write_text(
@@ -1490,9 +1490,9 @@ class Round21RegressionTests(unittest.TestCase):
         self.assertIsNone(re.search(r'---\s*\n\s*---', self.brief_text('outline', '--chapters', '1-2')))
 
     def test_campaign4_routing_corrupt_state_slices_and_outline_contracts(self):
-        # 1) 西幻游戏同人.md 纳入 MALE_GENRE_CARDS（西方奇幻 + 玄幻 不被传统玄幻抢主包）
+        # 1) 西方奇幻领主.md 纳入 MALE_GENRE_CARDS（西方奇幻 + 玄幻 不被传统玄幻抢主包）
         self.set_profile('西方奇幻 / 玄幻', '男频')
-        self.assertIn('主流派包：agent-references/genre-styles/西幻游戏同人.md', self.build_ok(1))
+        self.assertIn('主流派包：agent-references/genre-styles/西方奇幻领主.md', self.build_ok(1))
 
         # 2) 刑侦探案悬疑.md / 悬疑灵异.md 均为双频 tier=1（女频 现代悬疑 / 甜宠 稳落刑侦探案悬疑，悬疑灵异 / 甜宠 稳落悬疑灵异）
         self.set_profile('现代悬疑 / 甜宠', '女频')
@@ -1508,7 +1508,7 @@ class Round21RegressionTests(unittest.TestCase):
         self.set_profile('双男主 / 甜宠 / 娱乐圈', '女频')
         bl_out = self.build_ok(1)
         self.assertIn('主流派包：agent-references/genre-styles/双男主.md', bl_out)
-        self.assertNotIn('青春甜宠文娱.md', bl_out)
+        self.assertNotIn('青春校园甜宠.md', bl_out)
 
         # 5) 设定/文风.md 无二级子标题但有 ```text 代码块时仍可抽取语感切片
         self.put('设定/文风.md', '# 本书文风\n\n```text\n雨声砸在石阶上，他把铁匣扣死，只回了一个字：“走。”\n```\n')
@@ -1543,7 +1543,8 @@ class Round21RegressionTests(unittest.TestCase):
         cp = run_node(SCRIPTS / 'check-outline-copy.js', ch1)
         self.assertEqual(cp.returncode, 0, cp.stdout + cp.stderr)
 
-        # 9) Wave 5 + 62包拆分路由回归：男频 明星娱乐 进 男频文娱华娱.md、热血校园 进 男频重生青春.md、网游电竞 进 游戏电竞体育.md；
+        # 9) Wave 5 + 62包拆分与PR1路由回归：男频 明星娱乐/热血校园/网游电竞、番茄女频 科幻末世/种田/女频衍生/双女主、
+        # 年代创业不误落军婚、四合院不串军婚副卡、都市体制内熟男熟女现实职场婚恋优先职场婚恋现实、古言权谋破案/回到2000高三/赛博朋克；
         # 严格 BL 词表防 宿敌/纯爱 误劫男频或女频常规书。
         for genre, reader, expected_main, forbidden in [
             ('都市 / 明星娱乐', '男频', '男频文娱华娱.md', '通用长篇.md'),
@@ -1554,6 +1555,16 @@ class Round21RegressionTests(unittest.TestCase):
             ('古代情缘 / 宿敌 / 纯爱', '女频', '古言宅斗重生.md', '双男主.md'),
             ('纯爱', '大众', '双男主.md', '通用长篇.md'),
             ('ABO / 权谋', '女频', '双男主.md', '古言宅斗重生.md'),
+            ('科幻末世', '女频', '女频末世天灾囤货.md', '通用长篇.md'),
+            ('种田', '女频', '古代种田经商.md', '通用长篇.md'),
+            ('女频衍生', '女频', '古言宅斗重生.md', '通用长篇.md'),
+            ('双女主', '女频', '女频末世天灾囤货.md', '通用长篇.md'),
+            ('重生九零年代创业', '', '男频年代乡村.md', '女频年代军婚.md'),
+            ('四合院年代衍生同人', '', '动漫男频衍生.md', '女频年代军婚.md'),
+            ('都市体制内熟男熟女现实职场婚恋', '', '职场婚恋现实.md', '通用长篇.md'),
+            ('古言权谋破案', '', '刑侦探案悬疑.md', '通用长篇.md'),
+            ('重生回到2000年高三追青梅创业', '', '男频重生青春.md', '通用长篇.md'),
+            ('赛博朋克义体财阀机械飞升', '', '末世规则科幻.md', '通用长篇.md'),
         ]:
             with self.subTest(genre=genre, reader=reader):
                 self.set_profile(genre, reader)
@@ -2557,7 +2568,7 @@ console.log('V5_SLICE_UNIT_OK');
         self.assertIn('章名中位 4 字｜逗号二分占比 3.3%', o_body)
         # 3) 跨题材隔离：切成本书为「甜宠文娱」后，不得注入历史权谋标杆的竖屏节奏基线或章名基线
         self.put('设定/题材定位.md', (
-            '# 题材定位\n- 题材类型：青春甜宠文娱\n- 目标读者：女频\n\n## 对标登记\n'
+            '# 题材定位\n- 题材类型：青春校园甜宠\n- 目标读者：女频\n\n## 对标登记\n'
             '| 书名 | 题材类型 | 强度 | 用途 |\n|---|---|---|---|\n| 人类爆款标杆 | 历史架空权谋 | 主对标 | 仅借反转骨架 |\n'
         ))
         self.assertNotIn('对标节奏参考：', self.build_ok(1))

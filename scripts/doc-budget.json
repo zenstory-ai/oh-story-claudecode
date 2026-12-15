@@ -126,6 +126,11 @@
       "why": "长篇 22 流派包「双男主」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
     },
     {
+      "path": "skills/story-long-write/references/genre-styles/古代种田经商.md",
+      "budget": 5400,
+      "why": "长篇 22 流派包「古代种田经商」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
+    },
+    {
       "path": "skills/story-long-write/references/genre-styles/古言宅斗重生.md",
       "budget": 5750,
       "why": "长篇 22 流派包「古言宅斗重生」（含后宫位分+朝堂权谋女帝双轨及示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
@@ -159,11 +164,6 @@
       "path": "skills/story-long-write/references/genre-styles/家族宗门修仙.md",
       "budget": 5500,
       "why": "长篇 38 流派包「家族宗门修仙」（2026-12-13 扩容新增并深修，按书只读命中 1 份，长篇按节分读实际仅加载 1–3 节或 4–5 节）。"
-    },
-    {
-      "path": "skills/story-long-write/references/genre-styles/年代种田经商.md",
-      "budget": 5400,
-      "why": "长篇 22 流派包「年代种田经商」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
     },
     {
       "path": "skills/story-long-write/references/genre-styles/幻想言情仙侠.md",
@@ -211,9 +211,9 @@
       "why": "长篇 22 流派包「玄幻脑洞反套路」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
     },
     {
-      "path": "skills/story-long-write/references/genre-styles/现言脑洞快穿.md",
+      "path": "skills/story-long-write/references/genre-styles/现言脑洞吃瓜.md",
       "budget": 5400,
-      "why": "长篇 22 流派包「现言脑洞快穿」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
+      "why": "长篇 22 流派包「现言脑洞吃瓜」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
     },
     {
       "path": "skills/story-long-write/references/genre-styles/男频年代乡村.md",
@@ -241,9 +241,9 @@
       "why": "长篇 38 流派包「职场婚恋现实」（2026-12-13 扩容新增并深修，按书只读命中 1 份，长篇按节分读实际仅加载 1–3 节或 4–5 节）。"
     },
     {
-      "path": "skills/story-long-write/references/genre-styles/西幻游戏同人.md",
+      "path": "skills/story-long-write/references/genre-styles/西方奇幻领主.md",
       "budget": 5650,
-      "why": "长篇 22 流派包「西幻游戏同人」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
+      "why": "长篇 22 流派包「西方奇幻领主」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
     },
     {
       "path": "skills/story-long-write/references/genre-styles/诸天万界穿梭.md",
@@ -281,9 +281,9 @@
       "why": "长篇 22 流派包「都市高武异能」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
     },
     {
-      "path": "skills/story-long-write/references/genre-styles/青春甜宠文娱.md",
+      "path": "skills/story-long-write/references/genre-styles/青春校园甜宠.md",
       "budget": 5600,
-      "why": "长篇 22 流派包「青春甜宠文娱」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
+      "why": "长篇 22 流派包「青春校园甜宠」（按书只读命中 1 份，含 2–3 段真网感示范切片）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，长篇按节分读实际仅加载 1–3 节或 4–5 节）"
     },
     {
       "path": "skills/story-short-write/SKILL.md",
@@ -311,9 +311,9 @@
       "why": "短篇 24 流派包「亲情温情救赎」（2026-12-13 扩容新增并深修，含导语公式、付费卡点、核心招式与真网感切片，按篇只读命中 1 份）。"
     },
     {
-      "path": "skills/story-short-write/references/genre-styles/仙侠奇幻末世.md",
+      "path": "skills/story-short-write/references/genre-styles/仙侠奇幻.md",
       "budget": 5400,
-      "why": "短篇 14 流派包「仙侠奇幻末世」（2026-11-26 新增，覆盖仙侠追夫/宗门火葬场/末世规则货币/都市玄学/非人视角）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，按篇只读命中 1 份）"
+      "why": "短篇 14 流派包「仙侠奇幻」（2026-11-26 新增，覆盖仙侠追夫/宗门火葬场/末世规则货币/都市玄学/非人视角）。（2026-11-27 扩充 11/9 类四层剧情库并结合 noveldb 实战打磨，按篇只读命中 1 份）"
     },
     {
       "path": "skills/story-short-write/references/genre-styles/双男主.md",
@@ -910,9 +910,9 @@
           "budget": 12500
         },
         {
-          "label": "仙侠奇幻末世",
+          "label": "仙侠奇幻",
           "files": [
-            "skills/story-short-write/references/genre-styles/仙侠奇幻末世.md"
+            "skills/story-short-write/references/genre-styles/仙侠奇幻.md"
           ],
           "budget": 12950
         },
@@ -1084,7 +1084,7 @@
           [
             "世情打脸",
             "亲情温情救赎",
-            "仙侠奇幻末世",
+            "仙侠奇幻",
             "双男主",
             "古言情缘",
             "复仇打脸",
@@ -1131,7 +1131,7 @@
       "files": [
         "skills/story-long-write/SKILL.md",
         "skills/story-long-write/references/flow-opening-plan.md",
-        "skills/story-long-write/references/genre-styles/悬疑灵异.md"
+        "skills/story-long-write/references/genre-styles/古言宅斗重生.md"
       ],
       "branches": [
         {
@@ -1172,7 +1172,7 @@
       "files": [
         "skills/story-long-write/SKILL.md",
         "skills/story-long-write/references/flow-outline.md",
-        "skills/story-long-write/references/genre-styles/悬疑灵异.md"
+        "skills/story-long-write/references/genre-styles/古言宅斗重生.md"
       ],
       "branches": [
         {
@@ -1213,7 +1213,7 @@
       "files": [
         "skills/story-long-write/SKILL.md",
         "skills/story-long-write/references/flow-drafting.md",
-        "skills/story-long-write/references/genre-styles/悬疑灵异.md"
+        "skills/story-long-write/references/genre-styles/古言宅斗重生.md"
       ],
       "branches": [
         {
@@ -1265,7 +1265,7 @@
         "skills/story-long-write/SKILL.md",
         "skills/story-long-write/references/flow-revision.md",
         "skills/story-long-write/references/flow-drafting.md#正文笔法与竖屏网感",
-        "skills/story-long-write/references/genre-styles/悬疑灵异.md"
+        "skills/story-long-write/references/genre-styles/古言宅斗重生.md"
       ],
       "branches": [
         {
@@ -1305,7 +1305,7 @@
       "label": "长篇开书·定设定（story-architect 任务包）",
       "agent": "skills/story-setup/references/templates/agents/story-architect.md",
       "files": [
-        "skills/story-long-write/references/genre-styles/悬疑灵异.md"
+        "skills/story-long-write/references/genre-styles/古言宅斗重生.md"
       ],
       "generated": [
         {
@@ -1337,7 +1337,7 @@
       "label": "长篇出卷纲（story-architect 任务包）",
       "agent": "skills/story-setup/references/templates/agents/story-architect.md",
       "files": [
-        "skills/story-long-write/references/genre-styles/悬疑灵异.md"
+        "skills/story-long-write/references/genre-styles/古言宅斗重生.md"
       ],
       "generated": [
         {
@@ -1369,7 +1369,7 @@
       "label": "长篇出一批细纲（story-architect 任务包）",
       "agent": "skills/story-setup/references/templates/agents/story-architect.md",
       "files": [
-        "skills/story-long-write/references/genre-styles/悬疑灵异.md"
+        "skills/story-long-write/references/genre-styles/古言宅斗重生.md"
       ],
       "generated": [
         {
@@ -1411,7 +1411,7 @@
           "files": [
             "skills/story-setup/references/agent-references/flow-opening-plan.md",
             "skills/story-setup/references/agent-references/genre-readers.md",
-            "skills/story-setup/references/agent-references/genre-styles/悬疑灵异.md"
+            "skills/story-setup/references/agent-references/genre-styles/古言宅斗重生.md"
           ],
           "budget": 20200
         },
@@ -1445,7 +1445,7 @@
           "label": "长篇常规（含最重流派包）",
           "files": [
             "skills/story-setup/references/agent-references/flow-drafting.md#正文笔法与竖屏网感",
-            "skills/story-setup/references/agent-references/genre-styles/悬疑灵异.md"
+            "skills/story-setup/references/agent-references/genre-styles/古言宅斗重生.md"
           ],
           "budget": 14700
         },

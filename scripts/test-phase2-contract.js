@@ -605,6 +605,26 @@ try {
   assert.strictEqual(strictBl.status, 0)
   assert.strictEqual(strictBl.json.pack, '双男主')
 
+  // 2b) PR 1 短篇路由回归：双男主连写与全部声明别名、防泛词劫持、男频玄幻防跨频劫持、医疗/娱乐圈/仙侠奇幻
+  for (const [input, expectedPack] of [
+    ['短篇纯爱双男主追夫', '双男主'],
+    ['强制爱', '双男主'],
+    ['死对头', '双男主'],
+    ['宿敌强强', '双男主'],
+    ['暗恋视差', '双男主'],
+    ['哄骗文学', '双男主'],
+    ['病娇攻', '双男主'],
+    ['短篇重生八零年代打脸', '年代重生打脸'],
+    ['短篇恋综黑红艺人现场打脸', '娱乐圈明星'],
+    ['短篇男频宗门退婚修仙高武', '男频玄幻高武'],
+    ['短篇医院急诊医生反杀', '职场行业反杀'],
+    ['仙侠奇幻', '仙侠奇幻'],
+  ]) {
+    const res = runSlicer(['--stage', 'plan', '--genre', input, '--json'])
+    assert.strictEqual(res.status, 0, `${input} slicer failed`)
+    assert.strictEqual(res.json.pack, expectedPack, `${input} expected ${expectedPack}, got ${res.json.pack}`)
+  }
+
   const coldGenre = runSlicer(['--stage', 'plan', '--genre', '冷门：深海考古', '--json'])
   assert.strictEqual(coldGenre.status, 0)
   assert.strictEqual(coldGenre.json.pack, '通用短篇')

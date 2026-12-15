@@ -77,6 +77,25 @@ function extractGenreFromProject(projectDir) {
   return '';
 }
 
+const STRICT_BL_TERMS = ['双男主', '耽美', 'ABO', '病娇双男主', '双男主追夫', '病娇攻'];
+const GENERIC_SHORT_TERMS = new Set(['打脸', '爽文', '反转', '重生', '逆袭', '虐恋', '甜文', '古言', '男频']);
+const MALE_SHORT_PACKS = new Set(['男频都市反杀', '男频历史架空', '男频重生校园', '男频玄幻高武']);
+const FEMALE_SHORT_PACKS = new Set(['追妻火葬场', '总裁豪门', '宅斗宫斗', '古言情缘', '甜宠', '复仇打脸', '仙侠奇幻']);
+
+function shortChannelPenalty(packName, isMaleCue, isFemaleCue) {
+  if (isMaleCue) {
+    if (MALE_SHORT_PACKS.has(packName)) return 0;
+    if (FEMALE_SHORT_PACKS.has(packName)) return 2;
+    return 1;
+  }
+  if (isFemaleCue) {
+    if (FEMALE_SHORT_PACKS.has(packName)) return 0;
+    if (MALE_SHORT_PACKS.has(packName)) return 2;
+    return 1;
+  }
+  return 0;
+}
+
 function resolveShortGenrePack(genreValue, genreDir = GENRE_DIR) {
   const packs = parseGenrePacks(genreDir);
   const fallback = packs.find((p) => p.name === '通用短篇') || packs[0] || null;
@@ -86,7 +105,7 @@ function resolveShortGenrePack(genreValue, genreDir = GENRE_DIR) {
     return { pack: fallback, matched_by: raw ? 'fallback_cold' : 'fallback_empty' };
   }
 
-  // 允许直接传相对路径（兼容 0.9.x 写法）
+  // 允许直接传相对路径
   const pathMatch = raw.match(/references\/genre-styles\/([^\s|]+\.md)/);
   if (pathMatch) {
     const byFile = packs.find((p) => p.file === pathMatch[1]);
@@ -94,15 +113,21 @@ function resolveShortGenrePack(genreValue, genreDir = GENRE_DIR) {
   }
 
   const tokens = raw.split(/[\/、,，+＋（(）)\s]+/).map((s) => s.trim()).filter(Boolean);
+  const rawLower = raw.toLowerCase();
+  const tokensLower = tokens.map((t) => t.toLowerCase());
   const hasBgCue =
     tokens.some((t) => /^(?:言情|女频|现言|古言|男频|男女)$/.test(t)) ||
     /(?:言情|女频|现言|古言)/.test(raw);
+  const isMaleCue = /男频|男视角|追夫/.test(raw) && !/女频|大女主|言情|追妻/.test(raw);
+  const isFemaleCue = /女频|大女主|言情|追妻/.test(raw) && !/男频|男视角|追夫/.test(raw);
 
-  // 与 check-phase2-contract.js 一致：双男主严判，防「言情纯爱」误路由
-  const strictBlTerms = ['双男主', '耽美', 'ABO', '病娇双男主', '双男主追夫'];
+  // 与 check-phase2-contract.js 一致：双男主严判，防「言情纯爱」误路由，同时支持连写前缀如「短篇纯爱双男主追夫」
   const blPack = packs.find((p) => p.name === '双男主');
   if (blPack) {
-    const blStrictHit = strictBlTerms.find((term) => raw === term || raw.startsWith(term) || tokens.includes(term));
+    const blStrictHit = STRICT_BL_TERMS.find((term) => {
+      const tl = term.toLowerCase();
+      return rawLower === tl || rawLower.includes(tl) || tokensLower.includes(tl);
+    });
     if (blStrictHit) return { pack: blPack, matched_by: `bl_strict:${blStrictHit}` };
     if (!hasBgCue && (raw === '纯爱' || tokens.includes('纯爱'))) {
       return { pack: blPack, matched_by: 'bl_pure_love' };
@@ -113,26 +138,117 @@ function resolveShortGenrePack(genreValue, genreDir = GENRE_DIR) {
   const exactName = packs.find((p) => p.name === raw || tokens.includes(p.name));
   if (exactName) return { pack: exactName, matched_by: 'exact_name' };
 
-  // 2. 精确别名命中
+  // 2. 精确别名命中（无 BG 频道词时允许双男主已声明别名正常命中）
+  const exactHits = [];
   for (const pack of packs) {
-    if (pack.name === '双男主') continue;
-    const hit = pack.aliases.find((alias) => raw === alias || tokens.includes(alias));
-    if (hit) return { pack, matched_by: `alias:${hit}` };
-  }
-
-  // 3. 子串命中（优先长别名，防短词误碰）
-  const candidates = [];
-  for (const pack of packs) {
-    if (pack.name === '双男主') continue;
-    for (const term of [pack.name, ...pack.aliases]) {
-      if (term.length >= 2 && (raw.includes(term) || term.includes(raw))) {
-        candidates.push({ pack, term, len: term.length });
+    if (pack.name === '双男主' && hasBgCue) continue;
+    for (const alias of pack.aliases) {
+      if (pack.name === '双男主' && alias === '纯爱' && hasBgCue) continue;
+      if (raw === alias) return { pack, matched_by: `alias:${alias}` };
+      if (tokens.includes(alias)) {
+        exactHits.push({
+          pack,
+          alias,
+          chPen: shortChannelPenalty(pack.name, isMaleCue, isFemaleCue),
+          generic: GENERIC_SHORT_TERMS.has(alias) ? 1 : 0,
+          len: alias.length,
+        });
       }
     }
   }
-  candidates.sort((a, b) => b.len - a.len);
-  if (candidates.length) {
-    return { pack: candidates[0].pack, matched_by: `substr:${candidates[0].term}` };
+  if (exactHits.length) {
+    exactHits.sort((a, b) =>
+      (a.chPen - b.chPen) ||
+      (a.generic - b.generic) ||
+      (b.len - a.len) ||
+      a.pack.name.localeCompare(b.pack.name)
+    );
+    return { pack: exactHits[0].pack, matched_by: `alias:${exactHits[0].alias}` };
+  }
+
+  // 3. 子串命中：过滤被更长词覆盖的短跨度，按同包累计覆盖长度 + 频道匹配 + 非泛词优先评分
+  const spans = [];
+  for (const pack of packs) {
+    if (pack.name === '双男主' && hasBgCue) continue;
+    const terms = new Set([pack.name, ...pack.aliases]);
+    for (const term of terms) {
+      if (pack.name === '双男主' && term === '纯爱' && hasBgCue) continue;
+      if (term.length < 2) continue;
+      const tl = term.toLowerCase();
+      let pos = 0;
+      while (pos <= rawLower.length) {
+        const idx = rawLower.indexOf(tl, pos);
+        if (idx < 0) break;
+        spans.push({ start: idx, end: idx + tl.length, pack, term, len: tl.length });
+        pos = idx + tl.length;
+      }
+    }
+  }
+
+  const keptSpans = spans.filter(
+    (s) => !spans.some((o) => o.pack !== s.pack && o.start <= s.start && s.end <= o.end && o.len > s.len)
+  );
+
+  if (keptSpans.length) {
+    const byPack = new Map();
+    for (const s of keptSpans) {
+      if (!byPack.has(s.pack.name)) {
+        byPack.set(s.pack.name, { pack: s.pack, spans: [] });
+      }
+      byPack.get(s.pack.name).spans.push(s);
+    }
+    const scored = [];
+    for (const { pack, spans: pSpans } of byPack.values()) {
+      const covered = new Set();
+      let maxLen = 0;
+      let bestTerm = pSpans[0].term;
+      let earliest = Infinity;
+      let allGeneric = true;
+      for (const s of pSpans) {
+        for (let i = s.start; i < s.end; i += 1) covered.add(i);
+        if (s.len > maxLen) {
+          maxLen = s.len;
+          bestTerm = s.term;
+        }
+        if (s.start < earliest) earliest = s.start;
+        if (!GENERIC_SHORT_TERMS.has(s.term)) allGeneric = false;
+      }
+      scored.push({
+        pack,
+        term: bestTerm,
+        chPen: shortChannelPenalty(pack.name, isMaleCue, isFemaleCue),
+        allGeneric: allGeneric ? 1 : 0,
+        coverage: covered.size,
+        maxLen,
+        earliest,
+        isFallback: pack.name === '通用短篇' ? 1 : 0,
+      });
+    }
+    scored.sort((a, b) =>
+      (a.chPen - b.chPen) ||
+      (a.allGeneric - b.allGeneric) ||
+      (b.coverage - a.coverage) ||
+      (b.maxLen - a.maxLen) ||
+      (a.earliest - b.earliest) ||
+      (a.isFallback - b.isFallback) ||
+      a.pack.name.localeCompare(b.pack.name)
+    );
+    return { pack: scored[0].pack, matched_by: `substr:${scored[0].term}` };
+  }
+
+  // 反向短词包含兜底（用户输入很短且被某个别名完整包含）
+  if (rawLower.length >= 2) {
+    const rev = [];
+    for (const pack of packs) {
+      if (pack.name === '双男主' && hasBgCue) continue;
+      for (const term of [pack.name, ...pack.aliases]) {
+        if (term.length >= 2 && term.toLowerCase().includes(rawLower)) {
+          rev.push({ pack, term, len: term.length });
+        }
+      }
+    }
+    rev.sort((a, b) => a.len - b.len || a.pack.name.localeCompare(b.pack.name));
+    if (rev.length) return { pack: rev[0].pack, matched_by: `substr:${rev[0].term}` };
   }
 
   return { pack: fallback, matched_by: 'fallback_unmatched' };

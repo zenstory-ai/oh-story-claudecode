@@ -180,10 +180,15 @@ function verify(projectDir, options = {}) {
     const tokens = genreValue.split(/[\/、,，+＋（(）)\s]+/).map((s) => s.trim()).filter(Boolean)
     const hasBgCue = tokens.some((t) => /^(?:言情|女频|现言|古言|男频|男女)$/.test(t)) ||
       /(?:言情|女频|现言|古言)/.test(genreValue)
-    const strictBlTerms = ['双男主', '耽美', 'ABO', '病娇双男主', '双男主追夫']
+    const strictBlTerms = ['双男主', '耽美', 'ABO', '病娇双男主', '双男主追夫', '病娇攻']
     const blPack = genrePacks.find((pack) => pack.name === '双男主')
+    const gvLower = genreValue.toLowerCase()
+    const tokensLower = tokens.map((t) => t.toLowerCase())
     const blStrictHit = blPack
-      ? strictBlTerms.find((term) => genreValue === term || genreValue.startsWith(term) || tokens.includes(term))
+      ? strictBlTerms.find((term) => {
+        const tl = term.toLowerCase()
+        return gvLower === tl || gvLower.includes(tl) || tokensLower.includes(tl)
+      })
       : null
     const blPureLoveHit = !blStrictHit && blPack && !hasBgCue &&
       (genreValue === '纯爱' || tokens.includes('纯爱'))
@@ -202,7 +207,9 @@ function verify(projectDir, options = {}) {
         '恶毒女配', '穿书女配', '无限流短篇', '无限流', '对照组',
       ])
       const scenePacks = new Set([
-        '校园青春暗恋', '仙侠奇幻末世', '年代重生打脸', '宅斗宫斗', '悬疑', '男频都市反杀',
+        '校园青春暗恋', '仙侠奇幻', '年代重生打脸', '宅斗宫斗', '悬疑', '男频都市反杀',
+        '古言情缘', '职场行业反杀', '男频历史架空', '亲情温情救赎', '男频重生校园',
+        '娱乐圈明星', '末世重生求生', '都市玄学奇幻', '男频玄幻高武', '规则民俗怪谈',
       ])
       const aliasMatches = []
       for (const pack of genrePacks) {

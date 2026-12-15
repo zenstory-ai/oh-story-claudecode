@@ -483,14 +483,14 @@ const DUAL_CHANNEL_GENRE_CARDS = new Set([
 ]);
 const FEMALE_GENRE_CARDS = new Set([
   '幻想言情仙侠.md', '古言宅斗重生.md', '豪门虐恋追妻.md',
-  '现言脑洞快穿.md', '年代种田经商.md', '青春甜宠文娱.md',
+  '现言脑洞吃瓜.md', '古代种田经商.md', '青春校园甜宠.md',
   '女频年代军婚.md', '女频末世天灾囤货.md',
   '古言脑洞穿书.md', '女频马甲星光.md', '职场婚恋现实.md',
 ]);
 const MALE_GENRE_CARDS = new Set([
   '传统玄幻仙侠.md', '玄幻脑洞反套路.md', '都市高武异能.md', '都市脑洞系统.md',
   '都市日常神豪.md', '历史架空权谋.md', '动漫男频衍生.md', '官场商战职场.md', '男频年代乡村.md',
-  '末世规则科幻.md', '西幻游戏同人.md',
+  '末世规则科幻.md', '西方奇幻领主.md',
   '都市高手修真.md', '男频重生青春.md', '男频文娱华娱.md', '爱国科研黑科技.md',
   '御兽全民转职.md', '家族宗门修仙.md', '历史脑洞天幕.md', '抗战谍战军事.md', '游戏电竞体育.md',
 ]);
@@ -513,6 +513,8 @@ function detectChannelAffinity(profileText, rawGenre) {
 const STRICT_BL_ALIAS_RE = /双男主|耽美|^(?:bl|abo)$/i;
 const BG_CHANNEL_CUE_RE = /言情|女频|现言|古言|男频|男女/;
 const CHANNEL_EXCLUSIVE_FALLBACK_BLOCK_RE = /年代|军婚|随军|天灾囤货|空间囤货|末世|玄幻|仙侠|宅斗|宫斗|豪门|总裁|虐恋|追妻/;
+const MALE_ERA_CUE_RE = /创业|商海|实业|乡村|打猎|赶山|赶海|四合院|发家致富/;
+const FEMALE_ERA_CUE_RE = /军婚|随军|军嫂|大院|知青|肥妻|女频|言情|女主|穿书|养崽/;
 
 function genreChannelTier(cardBasename, affinity, isStrictBl = false) {
   if (BL_GENRE_CARDS.has(cardBasename)) {
@@ -533,7 +535,7 @@ function genreChannelTier(cardBasename, affinity, isStrictBl = false) {
   return 2;
 }
 
-const UMBRELLA_ALIASES = new Set(['幻想言情', '现代言情', '古代言情']);
+const UMBRELLA_ALIASES = new Set(['幻想言情', '现代言情', '古代言情', '年代', '年代文', '种田']);
 
 function matchGenreCardsFromText(rawText, contextText = '') {
   const raw = String(rawText || '').toLowerCase().trim();
@@ -575,34 +577,71 @@ function matchGenreCardsFromText(rawText, contextText = '') {
       }
     }
   }
-  const best = new Map();
+  const byCard = new Map();
   const compareKey = (a, b) => {
-    for (let i = 0; i < 5; i += 1) {
+    for (let i = 0; i < 6; i += 1) {
       if (a[i] !== b[i]) return a[i] - b[i];
     }
-    return a[5] < b[5] ? -1 : a[5] > b[5] ? 1 : 0;
+    return a[6] < b[6] ? -1 : a[6] > b[6] ? 1 : 0;
   };
   for (const [start, end, card, level, isUmbrella, isStrictBl] of spans) {
     const dominated = spans.some(([s, e, c]) => c !== card && s <= start && end <= e && e - s > end - start);
     if (dominated) continue;
-    const base = path.basename(card);
-    const key = [genreChannelTier(base, affinity, isStrictBl), isUmbrella, start, -(end - start), rank[level] ?? 2, base];
-    if (!best.has(card) || compareKey(key, best.get(card)[0]) < 0) {
-      best.set(card, [key, level]);
+    if (!byCard.has(card)) {
+      byCard.set(card, { card, level, spans: [] });
     }
+    byCard.get(card).spans.push([start, end, isUmbrella, isStrictBl]);
   }
-  const hits = [...best.entries()]
-    .map(([card, [key, level]]) => ({ key, card, level }))
-    .sort((a, b) => compareKey(a.key, b.key));
+  const hits = [];
+  for (const { card, level, spans: cardSpans } of byCard.values()) {
+    const base = path.basename(card);
+    const covered = new Set();
+    let bestTier = Infinity;
+    let allUmbrella = 1;
+    let maxSpanLen = 0;
+    let earliestStart = Infinity;
+    for (const [start, end, isUmbrella, isStrictBl] of cardSpans) {
+      for (let i = start; i < end; i += 1) covered.add(i);
+      const tier = genreChannelTier(base, affinity, isStrictBl);
+      if (tier < bestTier) bestTier = tier;
+      if (!isUmbrella) allUmbrella = 0;
+      if (end - start > maxSpanLen) maxSpanLen = end - start;
+      if (start < earliestStart) earliestStart = start;
+    }
+    const key = [bestTier, allUmbrella, -covered.size, -maxSpanLen, earliestStart, rank[level] ?? 2, base];
+    hits.push({ key, card, level, allUmbrella });
+  }
+  hits.sort((a, b) => compareKey(a.key, b.key));
   const rawExplicitOpposite =
     (affinity === 'female' && /男频|传统玄幻/.test(raw)) ||
     (affinity === 'male' && /女频|言情/.test(raw));
   let filtered = hits.length && affinity !== 'neutral' && !rawExplicitOpposite
     ? hits.filter((h) => h.key[0] < 3)
     : hits;
+  if (!filtered.length && affinity === 'female' && hits.some((h) => path.basename(h.card) === '末世规则科幻.md')) {
+    const femaleApoc = path.join(GENRE_CARD_DIR, '女频末世天灾囤货.md');
+    if (isFile(femaleApoc)) {
+      filtered = [{ key: [1, 0, -2, -2, 0, 0, '女频末世天灾囤货.md'], card: femaleApoc, level: 'high', allUmbrella: 0 }];
+    }
+  }
   if (!filtered.length && hits.length && !CHANNEL_EXCLUSIVE_FALLBACK_BLOCK_RE.test(raw)) {
     const fallbackCandidate = hits.find((h) => !BL_GENRE_CARDS.has(path.basename(h.card)));
     if (fallbackCandidate) filtered = [fallbackCandidate];
+  }
+  // 裸「年代」「种田」等宽泛词不劫持男频年代创业，也不给男频主卡硬挂女频副卡
+  if (filtered.length && !FEMALE_ERA_CUE_RE.test(raw)) {
+    const hasMaleEraCue = MALE_ERA_CUE_RE.test(raw);
+    const primaryIsMale = MALE_GENRE_CARDS.has(path.basename(filtered[0].card));
+    if (filtered.length === 1 && path.basename(filtered[0].card) === '女频年代军婚.md' && hasMaleEraCue) {
+      const maleEra = path.join(GENRE_CARD_DIR, '男频年代乡村.md');
+      if (isFile(maleEra)) {
+        filtered = [{ key: [1, 0, -2, -2, 0, 0, '男频年代乡村.md'], card: maleEra, level: 'high', allUmbrella: 0 }];
+      }
+    } else if (filtered.length > 1 && (primaryIsMale || hasMaleEraCue)) {
+      filtered = filtered.filter((h, idx) =>
+        idx === 0 || !(FEMALE_GENRE_CARDS.has(path.basename(h.card)) && h.allUmbrella === 1)
+      );
+    }
   }
   if (filtered.length > 1 && BL_GENRE_CARDS.has(path.basename(filtered[0].card))) {
     filtered = [filtered[0], ...filtered.slice(1).filter((h) => !FEMALE_GENRE_CARDS.has(path.basename(h.card)))];
@@ -2603,7 +2642,7 @@ function build(project, chapter, report, options = {}) {
     memoryBlock += `\n${SLOT_MARK} 另有限定范围的作者记忆未代查（${named}）：适用则带 --genre／--workflow 补查后填入`;
     report.push(`作者记忆：限定范围未代查（${named}），归主会话判断是否适用`);
   }
-  const relaxedParaGenres = new Set(['女频末世天灾囤货', '年代种田经商', '都市日常神豪']);
+  const relaxedParaGenres = new Set(['女频末世天灾囤货', '古代种田经商', '都市日常神豪']);
   const rhythmGenreName =
     genreProseTechName || (matchedCards.length ? path.basename(matchedCards[0][0], '.md') : '');
   const paraRhythmRule = relaxedParaGenres.has(rhythmGenreName)

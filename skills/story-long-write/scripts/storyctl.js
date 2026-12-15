@@ -306,7 +306,7 @@ function paragraphRhythm(text, project = null) {
       const profilePath = path.join(path.resolve(String(project)), '设定', '题材定位.md');
       if (isFile(profilePath)) {
         const profile = fs.readFileSync(profilePath, 'utf8');
-        relaxedGenre = /女频末世天灾囤货|末世囤货|天灾囤货|年代种田经商|种田经商|都市日常神豪|神豪/.test(profile);
+        relaxedGenre = /女频末世天灾囤货|末世囤货|天灾囤货|古代种田经商|种田经商|都市日常神豪|神豪/.test(profile);
       }
     } catch {
       relaxedGenre = false;
