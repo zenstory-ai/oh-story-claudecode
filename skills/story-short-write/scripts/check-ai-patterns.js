@@ -5,7 +5,7 @@ const fs = require('fs');
 const { loadStyleWhitelist, maskStyleText } = require('./style-whitelist.js');
 const path = require('path');
 
-const USAGE = `Usage: node check-ai-patterns.js [--check] [--json] [--mode=auto|long|short] [--fail-on=blocking|review_required|all] [--respect-skip] <file...>
+const USAGE = `Usage: node check-ai-patterns.js [--check] [--json] [--summary] [--mode=auto|long|short] [--fail-on=blocking|review_required|all] [--respect-skip] <file...>
        node check-ai-patterns.js --list-review-classes
 
 Detect high-risk AI-flavor prose patterns that need human rewrite:
@@ -36,12 +36,13 @@ Detect high-risk AI-flavor prose patterns that need human rewrite:
   - 感叹号过密 (叙述旁白或全文 ！ 高密度咆哮标点，advisory)
   - 戏剧套词刷屏 (死寂同章重复或死寂/轰然/骤然/猛地/瞬间高密度聚集，advisory)
   - 女频油腻/言情套词聚集 (指节泛白/宠溺/喉结轻滚/眸色一暗/声音低哑/小女人聚集，豁免轻笑/低笑，advisory)
-  - 短篇塑料反应套词聚集 (--mode=short 眼底闪过一丝/瞳孔骤缩|猛地一缩|失焦/喉结滚/指节泛白/气得浑身发抖/死一般寂静合计 ≥2 处，advisory)
+  - 短篇塑料反应套词聚集 (--mode=short 眼底闪过一丝/瞳孔骤缩|猛地一缩|失焦/喉结滚/指节泛白/气得浑身发抖/死一般寂静按篇幅缩放 ≥4 处且 ≥0.6/千字，advisory)
   - 闲笔道具摆设过密 (--mode=long 没用的材质/服饰/光影/环境音效摆设聚集且叙述口语连接词偏低，advisory)
+  - 辩证腔与论文过渡 (与其说…不如说… / 一方面…另一方面… 聚集，或 换言之 / 某种程度上 / 不可否认的是，advisory)
 
 Book-local .deslop-whitelist literal spans are excluded from style scanning (no regex or ancestor inheritance).
 Each finding carries severity: review_required for high-risk stylistic patterns (not-is-comparison / em-dash / voice-contrast / calm-simile / negation-parade / reverse-not-is / trailer-ending / trailer-summary), where single/low-count hits of rhetorical patterns (or moderate narration em-dash density, and all short-mode narration em-dash density) downgrade to semantic advisory and high-density clusters (or long-mode dense narration em-dash / trailer-summary) require explicit review-and-ack. This is a local style/readability soft-gate, not an AIGC detector score; functional human text can be kept with explicit acknowledgement instead of hard-blocked.
-或 advisory (period-stutter / long-paragraph / micro-action-tic / negation-pair-tic / stock-reaction-tic / action-list-tic / abstract-summary-tic / cliche-density-tic / metaphor-density-tic / reasoning-chain-tic / system-notice-formality-tic / overcompressed-prose-tic / low-connective-density-tic / idle-prop-decoration-tic / quote-emphasis-tic / formulaic-parallelism / ellipsis-density-tic / exclamation-density-tic / dramatic-cliche-tic / romance-cliche-tic / short-plastic-reaction-tic / staccato-paragraph-tic，是提示，justified 的长推理/氛围段可保留)。
+或 advisory (period-stutter / long-paragraph / micro-action-tic / negation-pair-tic / stock-reaction-tic / action-list-tic / abstract-summary-tic / cliche-density-tic / metaphor-density-tic / reasoning-chain-tic / system-notice-formality-tic / overcompressed-prose-tic / low-connective-density-tic / idle-prop-decoration-tic / quote-emphasis-tic / formulaic-parallelism / ellipsis-density-tic / exclamation-density-tic / dramatic-cliche-tic / romance-cliche-tic / short-plastic-reaction-tic / staccato-paragraph-tic / dialectic-hedging-tic，是提示，justified 的长推理/氛围段可保留)。
 --fail-on=blocking 只在出现 hard blocking finding 时退出 1（当前风格规则均为 review_required/advisory，故返回 0）；--fail-on=review_required 在出现 blocking 或 review_required finding 时退出 1（阻断门禁请加 --fail-on=review_required）；默认 --fail-on=all 有任何 finding 即退出 1。
 Each finding also carries review: mechanical（表面形态确定、就地改写或确认保留即可）或 semantic（可能承担叙事功能，需读上下文判断是否保留）；review_required / blocking 一律 mechanical。--list-review-classes 输出完整分类表（JSON）。
 HTML comments (<!-- ... -->, e.g. the 去味:跳过 exemption marker) are metadata, not prose, and are never scanned.
@@ -144,18 +145,25 @@ const CLICHE_PATTERNS = [
   /声音不大[，,]?却带着|语气平静无波|平静无波|声音平直|听不出情绪/g,
   /不知何时|唾手可得|无声翻涌|沉默(?:在[^。！？!?\n]{0,16})?蔓延|难以言说/g,
   /散发着一股|冰冷的光|格外刺眼|深邃而冰冷/g,
+  /与此同时|话音刚落|话音未落|空气(?:仿佛|瞬间)?凝固|眼神复杂|神色复杂|下意识|不由得|不禁/g,
 ];
 const CLICHE_DENSITY_MIN_HITS = 8;
 const CLICHE_DENSITY_PER_KILO = 12;
 
-// 比喻密度：单个生活化比喻可服务画面；“像/好像/仿佛/如同”成片复现时，
-// 容易变成 AI 式修辞堆叠。只做 advisory，修法是删到必要数量并回到具体画面，
+// 辩证腔与论文过渡（2025-2026 真 AI 味盲区补漏，advisory only；1,510 篇真人语料实测误报 <0.3%）：
+// 「换言之 / 某种程度上 / 不可否认的是」单次即提示；「与其说…不如说… / 一方面…另一方面…」与上述合计 ≥2 处提示。
+const DIALECTIC_HEDGING_STRONG_PATTERN = /换言之|(?:从|在)?某种程度上(?:来说|而言|来讲)?|不可否认(?:的是|地)?/g;
+const DIALECTIC_HEDGING_PAIR_PATTERN = /与其说[^。！？!?\n]{1,24}(?:倒)?不如说|一方面[^。！？!?\n]{1,30}另一方面/g;
+
+// 比喻密度：单个生活化比喻可服务画面；“像/像是/仿佛/如同”成片复现时，
+// 容易变成 AI 式修辞堆叠。排除推测副词“好像”，只做 advisory，修法是删到必要数量并回到具体画面，
 // 不是把“像”换成另一组比喻词。
-const METAPHOR_MARKER_PATTERN = /好像|像是|仿佛|宛如|如同|犹如|(?<![不头图画影录摄肖])像(?![头像素样话])/g;
+const METAPHOR_MARKER_PATTERN = /像是|仿佛|宛如|如同|犹如|(?<![不好头图画影录摄肖])像(?![头像素样话])/g;
 const METAPHOR_COMPOUND_NOUN_PATTERN = /遗像|炭精像|画像|雕像|铜像|佛像|塑像|神像|头像|人像|肖像|蜡像|录像|影像|偶像|假像|表像|现象|印象|迹象|气象|星象|万象/g;
 const METAPHOR_LIKE_PHRASE_PATTERN = /(?:死|水|冰|火|潮水|石头|木头|机器|纸|铁|鬼|死人|刀|针|网|墙)一样/g;
 const METAPHOR_DENSITY_MIN_HITS = 7;
-const METAPHOR_DENSITY_PER_KILO = 3;
+const SHORT_METAPHOR_DENSITY_MIN_HITS = 12;
+const METAPHOR_DENSITY_PER_KILO = 5.0;
 
 // 解释链密度：常见“他知道/他明白/这意味着/必须需要”
 // 连续替读者推理，读感像报告。单个判断词或领域名词可服务叙事；只有论文推导词/义务情态链成片出现才报。
@@ -290,9 +298,9 @@ const CROSS_MEIYOU_PAIR_END = /没有[^。！？!?\n，,]{1,14}[，,]\s*(?:也)?
 const CROSS_MEIYOU_SINGLE_START = /^没有[^。！？!?\n]{1,20}[。！？!?]?$/;
 const CROSS_MEIYOU_SINGLE_MIDDLE = /^(?:也)?没有[^。！？!?\n]{1,20}[。！？!?]?$/;
 const CROSS_ZHIYOU_START = /^只有[^。！？!?\n]{1,32}[。！？!?]?$/;
-// 极碎电报体（Wave 3D FN-4，advisory）：整章/场景 ≥350 可见字，且纯叙述自然段 ≥15 段、段长中位数 ≤12 字（排除纯对白/面板/聊天体）。
+// 极碎电报体（Wave 3D FN-4，advisory）：整章/场景 ≥350 可见字，且纯叙述自然段 ≥15 段、段长中位数 ≤10 字（短篇 ≤9 字，避误伤番茄/七猫竖屏短拍）。
 const STACCATO_PARA_MIN_COUNT = 15;
-const STACCATO_PARA_MAX_MEDIAN = 12;
+const STACCATO_PARA_MAX_MEDIAN = 10;
 const SHORT_STACCATO_PARA_MAX_MEDIAN = 9;
 const STACCATO_PARA_MIN_DOC_CHARS = 350;
 
@@ -300,11 +308,11 @@ const STACCATO_PARA_MIN_DOC_CHARS = 350;
 // 台词：自然点单「不放辣，不放葱」靠对象最短长度排除；更长的同动词清单交语义审查判断功能。
 const DECISION_FRAME_PATTERN = /至于([\u3400-\u9fff]{1,3})不\1[，,]\s*怎么\1/g;
 const REPEATED_NEGATIVE_VERB_PATTERN = /不([\u3400-\u9fff]{1,2})([\u3400-\u9fff]{2,8})[，,]\s*不\1([\u3400-\u9fff]{2,8})/g;
-// 排除常见虚词/关联词/情态词（不管…不管…、不是…不是…、不要…不要…、不想…不想…），避免误杀自然中文情绪递进。
+// 排除常见虚词/关联词/情态词（不管…不管…、不是…不是…、不要…不要…、不想…不想…、不缺…不缺…、不需要…不需要…），避免误杀自然中文情绪递进。
 const PARALLELISM_EXCLUDED_STEMS = new Set([
   '管', '论', '是', '用', '要', '想', '会', '能', '敢', '准', '许', '必', '可', '得',
   '知', '知道', '愿', '愿意', '肯', '再', '仅', '但', '只', '止', '够', '配', '值', '值得',
-  '顾', '顾及', '停', '断', '该', '让', '怕',
+  '顾', '顾及', '停', '断', '该', '让', '怕', '缺', '需要',
 ]);
 
 // 反序对比腔（实战漏网 C）：「是真嗓子，不是修音修出来的」——not-is-comparison 的反序变种。
@@ -356,6 +364,7 @@ const TRAILER_SUMMARY_PATTERN = /这一(?:夜|天|刻|战|年|局|役)[，,]?[^�
 // 校准：网文单章常有设定词/称号/系统名词引号（如“系统”“废材”），按篇幅比例取
 // Math.max(8, Math.round(4 * scale))，只抓高频泛滥强调。
 const QUOTE_EMPHASIS_MIN_HITS = 8;
+const QUOTE_EMPHASIS_PER_KILO = 1.5;
 const QUOTE_EMPHASIS_MAX_VISIBLE = 4;
 const QUOTE_EMPHASIS_SPEECH_VERB_PATTERN = /[说道问喊答念叫回吼骂写读唱笑叹应哼嗤啐呸嘀咕]|开口|摇头|点头|出声|冷笑|苦笑|轻声|低声|沉声/;
 // 历史/世情专名与印信匾额豁免（如“江宁崔氏”“仁和堂”或 刻着/写着/印着/挂着/贴着“……”）
@@ -370,10 +379,12 @@ const ELLIPSIS_DENSITY_MIN_HITS = 10;
 const ELLIPSIS_DENSITY_PER_KILO = 6.0;
 
 // 感叹号过密（advisory only）：反文学腔后模型常出现叙述咆哮标点过矫正。
-// 引号与面板外叙述 ！ ≥12 处且 ≥10.0/千字，或全文（含对白）！ ≥25 处且 ≥22.0/千字（短篇 ≥28 处且 ≥21.0/千字）给 advisory。
+// 1,510 篇真人语料校准：七猫/番茄男频叙述 ！ P90 达 10.5–14.7/千字，长篇叙述门槛放宽至 15.0/千字（短篇 12.0/千字）；
+// 全文（含对白）！ ≥25 处且 ≥22.0/千字（短篇 ≥28 处且 ≥21.0/千字）给 advisory。
 const EXCLAMATION_PATTERN = /[！!]/g;
 const EXCLAMATION_NARRATION_MIN_HITS = 12;
-const EXCLAMATION_NARRATION_PER_KILO = 10.0;
+const EXCLAMATION_NARRATION_PER_KILO = 15.0;
+const SHORT_EXCLAMATION_NARRATION_PER_KILO = 12.0;
 const EXCLAMATION_TOTAL_MIN_HITS = 25;
 const EXCLAMATION_TOTAL_PER_KILO = 22.0;
 const SHORT_EXCLAMATION_TOTAL_MIN_HITS = 28;
@@ -398,10 +409,11 @@ const SHORT_DRAMATIC_ACTION_PER_KILO = 6.0;
 // 女频油腻/言情套词聚集（advisory only；262.4 万字女频实证：指节泛白 6.10×、宠溺 2.98×、喉结 2.69×、声音低哑 2.44×、耳尖泛红 2.26×）。
 // 严禁收录「轻笑/低笑」（实测 0.90× 为人类高口碑女频正常语感）。单章命中 ≥3 处且密度 ≥1.5/千字时提示人工去油。
 const ROMANCE_CLICHE_NARRATION_PATTERN = /指节泛白|眸色一暗|眸光一暗|喉结(?:轻)?滚|声音低(?:沉)?沙哑|声音低哑|耳尖(?:泛红|发烫|微红)|(?:眼神|满眼|语气|带着[^，。\n]{0,4})宠溺|骨节分明的大手|骨节分明|(?:心跳|心头)漏跳?了?一拍|微不可察|拆吞入腹|暧昧流转|木质雪松|眼底(?:掠过|闪过)一丝(?:难以察觉|不易察觉|微不可察)/g;
-const ROMANCE_CLICHE_PATERNAL_PATTERN = /小女人|香香软软|小白兔|女人[，,]你/g;
+const ROMANCE_CLICHE_PATERNAL_PATTERN = /小女人|香香软软|小白兔|(?:^|[“「『"：:\s])女人[，,]你(?!们)/g;
 // 极高危女频言情 AI 套词：单次即出低级 advisory（2000 篇实库几乎零误报），防单次漏网。
-// 注：「微不可察」已移出单次触发，改由 ≥2 处聚集规则兜底，避免误伤高分男频/女频单次正常用法。
-const ROMANCE_CLICHE_SINGLE_HIGH_RISK_PATTERN = /骨节分明的大手|眼底(?:掠过|闪过)一丝(?:难以察觉|不易察觉|微不可察)|(?:心跳|心头)漏跳?了?一拍|拆吞入腹|小女人|香香软软|女人[，,]你/g;
+// 注：「微不可察」移至 ≥2 处聚集规则；「小白兔」归入上方聚集词表（常作反差铺垫）；「女人，你」限定句首/引号开首且排除「你们」。
+const ROMANCE_CLICHE_SINGLE_HIGH_RISK_PATTERN = /骨节分明的大手|眼底(?:掠过|闪过)一丝(?:难以察觉|不易察觉|微不可察)|(?:心跳|心头)漏跳?了?一拍|拆吞入腹|小女人|香香软软|(?:^|[“「『"：:\s])女人[，,]你(?!们)/g;
+const ROMANCE_CLICHE_PATERNAL_SINGLE_PATTERN = /小女人|香香软软|(?:^|[“「『"：:\s])女人[，,]你(?!们)/g;
 const ROMANCE_CLICHE_WEIBUKECHA_PATTERN = /微不可察/g;
 const ROMANCE_CLICHE_WEIBUKECHA_MIN_HITS = 2;
 const ROMANCE_CLICHE_MIN_HITS = 3;
@@ -409,20 +421,24 @@ const ROMANCE_CLICHE_PER_KILO = 1.5;
 // 非言情语境（末世异兽/怪兽/丧尸/虫族等字面吞噬）里的「拆吞入腹」不计入言情油腻套词（Wave 6 P04 实测误伤修复）。
 const MONSTER_DEVOUR_CTX_RE = /异兽|丧尸|魔兽|妖兽|巨兽|虫族|怪物|荒兽|猛兽|凶兽|血口|獠牙|利齿|吞噬|啃食|咬碎|尸潮|兽潮/;
 
-// 短篇高频塑料反应套词聚集（advisory only；R077/R080 真人盲测补漏）：
-// 短篇整篇体量下通用密度门常漏掉离散 AI 塑料反应词；仅在 --mode=short 下扫描引号外叙述，
-// 合计命中 ≥2 处即发 1 条 semantic advisory，不阻断也不误伤单次偶发。
+// 短篇高频塑料反应套词聚集（advisory only；1,510 篇语料校准）：
+// 仅在 --mode=short 下扫描引号外叙述，按篇幅缩放（≥max(4, 2*scale)）且密度 ≥0.6/千字才报 semantic advisory，
+// 避免万字短篇里相隔数千字偶现 2-3 处被误标。
 const SHORT_PLASTIC_REACTION_PATTERN = /眼底闪过一丝|瞳孔(?:骤缩|猛地?一缩|失焦)|喉结[^，。！？!?\n]{0,3}滚|指节[^，。！？!?\n]{0,3}泛白|气得浑身发抖|死一般(?:的)?寂静/g;
-const SHORT_PLASTIC_REACTION_MIN_HITS = 2;
+const SHORT_PLASTIC_REACTION_MIN_HITS = 4;
+const SHORT_PLASTIC_REACTION_PER_KILO = 0.6;
 
-// 单章密度分级门槛（800 章真人长篇 + 500 篇真人短篇误报校准）：偶发 1 处（not-is 族 1-2 处）常承担正常纠错、转折或章末钩子，
-// 降为 advisory + semantic 交上下文判断；同章高频连刷升为 blocking + mechanical 强制清零。
+// 单章密度分级门槛（800 章真人长篇 + 500 篇真人短篇 + 1,510 篇多平台误报校准）：偶发 1 处（not-is 族长篇 1-2 处）常承担正常纠错、转折或章末钩子，
+// 降为 advisory + semantic 交上下文判断；短篇整篇 1-2 处 not-is 属自然心死/揭底句式，≥3 处起报 advisory；同章高频连刷升为 review_required + mechanical。
 // 短篇整篇（约 8,000-12,000 字）写在单个 正文.md 时，按章节当量 DENSITY_SCALE_UNIT_CHARS 等比抬升全篇句式阻断线（单章 ≤6,749 字时倍数为 1）。
 const DENSITY_SCALE_UNIT_CHARS = 4500;
 const NOT_IS_BLOCKING_MIN_HITS = 3;
+const SHORT_NOT_IS_ADVISORY_MIN_HITS = 3;
 const VOICE_CONTRAST_BLOCKING_MIN_HITS = 2;
+const SHORT_VOICE_CONTRAST_ADVISORY_MIN_HITS = 2;
 const CALM_SIMILE_BLOCKING_MIN_HITS = 2;
 const NEGATION_PARADE_BLOCKING_MIN_HITS = 2;
+const SHORT_NEGATION_PARADE_ADVISORY_MIN_HITS = 2;
 const TRAILER_ENDING_BLOCKING_MIN_HITS = 2;
 
 // review 分类：下游按它分流。mechanical = 命中的表面形态本身就是问题，写作端就地改写即可；
@@ -485,6 +501,7 @@ const REVIEW_CLASSES = Object.freeze({
   'romance-cliche-tic': 'semantic',
   'short-plastic-reaction-tic': 'semantic',
   'staccato-paragraph-tic': 'semantic',
+  'dialectic-hedging-tic': 'semantic',
 });
 
 // 与 hooks / storyctl 同一语法：文件前 6 行含 `<!-- 去味:跳过 -->` 时，仅在传入 `--respect-skip` 时将
@@ -498,6 +515,7 @@ function hasDeslopSkip(input) {
 
 const options = {
   json: false,
+  summary: false,
   files: [],
   failOn: 'all',
   mode: 'auto',
@@ -515,6 +533,8 @@ for (let i = 2; i < process.argv.length; i += 1) {
     process.exit(0);
   } else if (arg === '--json') {
     options.json = true;
+  } else if (arg === '--summary') {
+    options.summary = true;
   } else if (arg === '--mode') {
     const v = process.argv[i + 1];
     if (v !== 'auto' && v !== 'long' && v !== 'short') {
@@ -608,6 +628,12 @@ if (options.json) {
     review_required: reviewRequiredCount,
     advisory: advisoryCount,
   }, null, 2)}\n`);
+} else if (options.summary) {
+  const byType = new Map();
+  for (const f of allFindings) byType.set(f.type, (byType.get(f.type) || 0) + 1);
+  const top = [...byType.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => `${k}:${v}`).join(', ');
+  const suffix = top ? ` (${top})` : '';
+  console.log(`summary: total=${allFindings.length} blocking=${blockingCount} review_required=${reviewRequiredCount} advisory=${advisoryCount}${suffix}`);
 } else {
   for (const finding of allFindings) {
     console.log(`${finding.file}:${finding.line}:${finding.column}: [${finding.severity}] ${finding.type}: ${finding.message} (${finding.excerpt})`);
@@ -615,10 +641,12 @@ if (options.json) {
 }
 
 if (failed) process.exit(2);
+// --summary 只输出一行体检计数，供 story-review 轻量提醒而不阻断退出。
 // --fail-on=blocking 只在出现 hard blocking finding 时退出 1；--fail-on=review_required 在 blocking/review_required 时退出 1；
 // 默认 all 沿用「有任何 finding 即 1」。用 process.exitCode 确保 >64KB JSON 管道输出完整刷出后再退出。
-const shouldFail =
-  options.failOn === 'blocking'
+const shouldFail = options.summary
+  ? false
+  : options.failOn === 'blocking'
     ? blockingCount > 0
     : options.failOn === 'review_required'
       ? blockingCount > 0 || reviewRequiredCount > 0
@@ -738,16 +766,28 @@ function applyDensitySeverityGates(findings, proseChars = 0, mode = 'long') {
   const notIsThreshold = mode === 'short'
     ? Math.max(6, Math.round(3 * scale))
     : NOT_IS_BLOCKING_MIN_HITS * scale;
+  const kept = [];
   for (const f of findings) {
     let block = null;
     if (f.type === 'not-is-comparison' || f.type === 'reverse-not-is') {
+      if (mode === 'short' && notIsCombined < SHORT_NOT_IS_ADVISORY_MIN_HITS) {
+        continue;
+      }
       block = notIsCombined >= notIsThreshold;
     } else if (f.type === 'voice-contrast') {
-      block = (counts.get('voice-contrast') || 0) >= VOICE_CONTRAST_BLOCKING_MIN_HITS * scale;
+      const vcCount = counts.get('voice-contrast') || 0;
+      if (mode === 'short' && vcCount < SHORT_VOICE_CONTRAST_ADVISORY_MIN_HITS) {
+        continue;
+      }
+      block = vcCount >= VOICE_CONTRAST_BLOCKING_MIN_HITS * scale;
     } else if (f.type === 'calm-simile') {
       block = (counts.get('calm-simile') || 0) >= CALM_SIMILE_BLOCKING_MIN_HITS * scale;
     } else if (f.type === 'negation-parade') {
-      block = (counts.get('negation-parade') || 0) >= NEGATION_PARADE_BLOCKING_MIN_HITS * scale;
+      const npCount = counts.get('negation-parade') || 0;
+      if (mode === 'short' && npCount < SHORT_NEGATION_PARADE_ADVISORY_MIN_HITS) {
+        continue;
+      }
+      block = npCount >= NEGATION_PARADE_BLOCKING_MIN_HITS * scale;
     } else if (f.type === 'trailer-ending') {
       if (mode === 'short') {
         block = !shortSpoilerFindings.has(f) && trailerClicheCount >= TRAILER_ENDING_BLOCKING_MIN_HITS;
@@ -762,7 +802,9 @@ function applyDensitySeverityGates(findings, proseChars = 0, mode = 'long') {
       f.severity = 'advisory';
       f.review = 'semantic';
     }
+    kept.push(f);
   }
+  findings.splice(0, findings.length, ...kept);
 }
 
 function isQuotedMonologueParagraph(para) {
@@ -861,7 +903,7 @@ function scanProsePatterns(proseLines, mode = 'long', scale = 1) {
   findings.push(...findActionListTic(proseLines));
   findings.push(...findAbstractSummaryTic(proseLines));
   findings.push(...findClicheDensityTic(proseLines));
-  findings.push(...findMetaphorDensityTic(proseLines));
+  findings.push(...findMetaphorDensityTic(proseLines, mode));
   findings.push(...findReasoningChainTic(proseLines));
   findings.push(...findNoticeFormalityTic(proseLines));
   if (mode !== 'short') {
@@ -873,8 +915,9 @@ function scanProsePatterns(proseLines, mode = 'long', scale = 1) {
   findings.push(...findExclamationDensityTic(proseLines, mode));
   findings.push(...findDramaticClicheTic(proseLines, mode, scale));
   findings.push(...findRomanceClicheTic(proseLines));
-  findings.push(...findShortPlasticReactionTic(proseLines, mode));
+  findings.push(...findShortPlasticReactionTic(proseLines, mode, scale));
   findings.push(...findStaccatoParagraphTic(proseLines, mode));
+  findings.push(...findDialecticHedgingTic(proseLines));
   return findings;
 }
 
@@ -1211,15 +1254,18 @@ function findTrailerEnding(proseLines, mode = 'long') {
 // （密度型分布指纹）。台词类排除见 QUOTE_EMPHASIS_* 常量注释。
 function findQuoteEmphasisTic(proseLines, mode = 'long', scale = 1) {
   let hits = 0;
+  let narrativeChars = 0;
   let firstLine = null;
   const samples = [];
 
   for (const { text, lineNo } of proseLines) {
     const trimmed = text.trim();
     if (!trimmed || isDivider(trimmed) || isStructural(trimmed)) continue;
+    const strippedVis = visibleLength(stripQuoted(trimmed));
     // 引号外没有叙述的行（独立台词/弹幕流/拟声词连发「“叮咚~”“叮咚~”」）整行跳过：
     // 强调滥用是叙述层指纹，没有叙述就无所谓强调。
-    if (visibleLength(stripQuoted(trimmed)) === 0) continue;
+    if (strippedVis === 0) continue;
+    narrativeChars += strippedVis;
     const ranges = quotedRanges(text);
 
     for (const [start, end] of ranges) {
@@ -1244,14 +1290,16 @@ function findQuoteEmphasisTic(proseLines, mode = 'long', scale = 1) {
   }
 
   const minHits = Math.max(QUOTE_EMPHASIS_MIN_HITS, Math.round(4 * scale));
-  if (hits < minHits) return [];
+  if (narrativeChars === 0 || hits < minHits) return [];
+  const perKilo = (hits / narrativeChars) * 1000;
+  if (perKilo < QUOTE_EMPHASIS_PER_KILO) return [];
 
   return [{
     line: firstLine,
     column: 1,
     type: 'quote-emphasis-tic',
     severity: 'advisory',
-    message: `引号强调滥用：叙述里 1-4 字短词加引号强调 ${hits} 处；只留真正反讽/转述必要的一两处，其余去掉引号直写原意，或把话里的反讽直接点明。`,
+    message: `引号强调滥用：叙述里 1-4 字短词加引号强调 ${hits} 处（${perKilo.toFixed(1)}/千字）；只留真正反讽/转述必要的一两处，其余去掉引号直写原意，或把话里的反讽直接点明。`,
     excerpt: compact(samples.join(' ')),
   }];
 }
@@ -1351,7 +1399,8 @@ function findExclamationDensityTic(proseLines, mode = 'long') {
       activeCloseQuote = null;
       continue;
     }
-    totalChars += visibleLength(trimmed);
+    const totalText = trimmed.replace(/【[^】\n]*】/g, '');
+    totalChars += visibleLength(totalText);
 
     let working = trimmed;
     if (activeCloseQuote) {
@@ -1385,20 +1434,21 @@ function findExclamationDensityTic(proseLines, mode = 'long') {
     }
 
     EXCLAMATION_PATTERN.lastIndex = 0;
-    while ((m = EXCLAMATION_PATTERN.exec(trimmed)) !== null) {
+    while ((m = EXCLAMATION_PATTERN.exec(totalText)) !== null) {
       totalHits += 1;
       if (firstTotalLine === null) firstTotalLine = lineNo;
-      const sample = sentenceAround(trimmed, m.index);
+      const sample = sentenceAround(totalText, m.index);
       if (totalSamples.length < 4 && sample && !totalSamples.includes(sample)) totalSamples.push(sample);
     }
   }
 
   const narPerKilo = narChars > 0 ? (narHits / narChars) * 1000 : 0;
   const totalPerKilo = totalChars > 0 ? (totalHits / totalChars) * 1000 : 0;
+  const narPerKiloLimit = mode === 'short' ? SHORT_EXCLAMATION_NARRATION_PER_KILO : EXCLAMATION_NARRATION_PER_KILO;
   const totalMinHits = mode === 'short' ? SHORT_EXCLAMATION_TOTAL_MIN_HITS : EXCLAMATION_TOTAL_MIN_HITS;
   const totalPerKiloLimit = mode === 'short' ? SHORT_EXCLAMATION_TOTAL_PER_KILO : EXCLAMATION_TOTAL_PER_KILO;
 
-  const narTriggered = narChars > 0 && narHits >= EXCLAMATION_NARRATION_MIN_HITS && narPerKilo >= EXCLAMATION_NARRATION_PER_KILO;
+  const narTriggered = narChars > 0 && narHits >= EXCLAMATION_NARRATION_MIN_HITS && narPerKilo >= narPerKiloLimit;
   const totalTriggered = totalChars > 0 && totalHits >= totalMinHits && totalPerKilo >= totalPerKiloLimit;
   if (!narTriggered && !totalTriggered) return [];
 
@@ -1500,7 +1550,8 @@ function findRomanceClicheTic(proseLines) {
   for (const { text, lineNo } of proseLines) {
     const trimmed = text.trim();
     if (!trimmed || isDivider(trimmed) || isStructural(trimmed)) continue;
-    totalChars += visibleLength(trimmed);
+    const totalText = trimmed.replace(/【[^】\n]*】/g, '');
+    totalChars += visibleLength(totalText);
     const narrative = stripQuoted(trimmed);
     const isMonsterDevourLine = MONSTER_DEVOUR_CTX_RE.test(narrative);
 
@@ -1515,23 +1566,26 @@ function findRomanceClicheTic(proseLines) {
 
     ROMANCE_CLICHE_PATERNAL_PATTERN.lastIndex = 0;
     while ((m = ROMANCE_CLICHE_PATERNAL_PATTERN.exec(trimmed)) !== null) {
+      const cleanMatch = m[0].replace(/^[“「『"：:\s]+/, '');
       hits += 1;
       if (firstLine === null) firstLine = lineNo;
-      if (samples.length < 6) samples.push(m[0]);
+      if (samples.length < 6) samples.push(cleanMatch);
     }
 
     ROMANCE_CLICHE_SINGLE_HIGH_RISK_PATTERN.lastIndex = 0;
     while ((m = ROMANCE_CLICHE_SINGLE_HIGH_RISK_PATTERN.exec(narrative)) !== null) {
       if (m[0] === '拆吞入腹' && isMonsterDevourLine) continue;
+      const cleanMatch = m[0].replace(/^[“「『"：:\s]+/, '');
       highRiskHits += 1;
       if (firstHighRiskLine === null) firstHighRiskLine = lineNo;
-      if (highRiskSamples.length < 6) highRiskSamples.push(m[0]);
+      if (highRiskSamples.length < 6) highRiskSamples.push(cleanMatch);
     }
-    ROMANCE_CLICHE_PATERNAL_PATTERN.lastIndex = 0;
-    while ((m = ROMANCE_CLICHE_PATERNAL_PATTERN.exec(trimmed)) !== null) {
+    ROMANCE_CLICHE_PATERNAL_SINGLE_PATTERN.lastIndex = 0;
+    while ((m = ROMANCE_CLICHE_PATERNAL_SINGLE_PATTERN.exec(trimmed)) !== null) {
+      const cleanMatch = m[0].replace(/^[“「『"：:\s]+/, '');
       highRiskHits += 1;
       if (firstHighRiskLine === null) firstHighRiskLine = lineNo;
-      if (highRiskSamples.length < 6) highRiskSamples.push(m[0]);
+      if (highRiskSamples.length < 6) highRiskSamples.push(cleanMatch);
     }
 
     ROMANCE_CLICHE_WEIBUKECHA_PATTERN.lastIndex = 0;
@@ -1576,9 +1630,10 @@ function findRomanceClicheTic(proseLines) {
   return [];
 }
 
-function findShortPlasticReactionTic(proseLines, mode = 'long') {
+function findShortPlasticReactionTic(proseLines, mode = 'long', scale = 1) {
   if (mode !== 'short') return [];
   let hits = 0;
+  let narrativeChars = 0;
   let firstLine = null;
   const samples = [];
 
@@ -1586,6 +1641,7 @@ function findShortPlasticReactionTic(proseLines, mode = 'long') {
     const trimmed = text.trim();
     if (!trimmed || isDivider(trimmed) || isStructural(trimmed)) continue;
     const narrative = stripQuoted(trimmed);
+    narrativeChars += visibleLength(narrative);
     SHORT_PLASTIC_REACTION_PATTERN.lastIndex = 0;
     let m;
     while ((m = SHORT_PLASTIC_REACTION_PATTERN.exec(narrative)) !== null) {
@@ -1596,14 +1652,59 @@ function findShortPlasticReactionTic(proseLines, mode = 'long') {
     }
   }
 
-  if (hits < SHORT_PLASTIC_REACTION_MIN_HITS) return [];
+  const minHits = Math.max(SHORT_PLASTIC_REACTION_MIN_HITS, Math.round(2 * scale));
+  if (narrativeChars === 0 || hits < minHits) return [];
+  const perKilo = (hits / narrativeChars) * 1000;
+  if (perKilo < SHORT_PLASTIC_REACTION_PER_KILO) return [];
   return [{
     line: firstLine,
     column: 1,
     type: 'short-plastic-reaction-tic',
     severity: 'advisory',
     review: 'semantic',
-    message: `短篇高频塑料反应套词聚集（${hits} 处）：眼底闪过一丝/瞳孔骤缩/喉结滚/指节泛白/气得浑身发抖/死一般寂静等易显 AI 腔；保留必要体感，其余改写为具体物件动作、台词反击或可核验细节。`,
+    message: `短篇高频塑料反应套词聚集（${hits} 处，${perKilo.toFixed(1)}/千字）：眼底闪过一丝/瞳孔骤缩/喉结滚/指节泛白/气得浑身发抖/死一般寂静等易显 AI 腔；保留必要体感，其余改写为具体物件动作、台词反击或可核验细节。`,
+    excerpt: compact(samples.join(' | ')),
+  }];
+}
+
+function findDialecticHedgingTic(proseLines) {
+  let strongHits = 0;
+  let pairHits = 0;
+  let firstLine = null;
+  const samples = [];
+
+  for (const { text, lineNo } of proseLines) {
+    const trimmed = text.trim();
+    if (!trimmed || isDivider(trimmed) || isStructural(trimmed)) continue;
+    const narrative = stripQuoted(trimmed);
+
+    DIALECTIC_HEDGING_STRONG_PATTERN.lastIndex = 0;
+    let m;
+    while ((m = DIALECTIC_HEDGING_STRONG_PATTERN.exec(narrative)) !== null) {
+      strongHits += 1;
+      if (firstLine === null) firstLine = lineNo;
+      const sample = compact(m[0]);
+      if (samples.length < 6 && !samples.includes(sample)) samples.push(sample);
+    }
+
+    DIALECTIC_HEDGING_PAIR_PATTERN.lastIndex = 0;
+    while ((m = DIALECTIC_HEDGING_PAIR_PATTERN.exec(narrative)) !== null) {
+      pairHits += 1;
+      if (firstLine === null) firstLine = lineNo;
+      const sample = compact(m[0]);
+      if (samples.length < 6 && !samples.includes(sample)) samples.push(sample);
+    }
+  }
+
+  const totalHits = strongHits + pairHits;
+  if (strongHits < 1 && totalHits < 2) return [];
+  return [{
+    line: firstLine,
+    column: 1,
+    type: 'dialectic-hedging-tic',
+    severity: 'advisory',
+    review: 'semantic',
+    message: `辩证腔与论文过渡（${totalHits} 处）：叙述里出现「与其说…不如说… / 一方面…另一方面… / 换言之 / 某种程度上 / 不可否认的是」等评述腔；删掉居中权衡，直接落到角色当下最直白的念头、选择或动作上。`,
     excerpt: compact(samples.join(' | ')),
   }];
 }
@@ -1803,7 +1904,7 @@ function findClicheDensityTic(proseLines) {
 
 // 比喻密度：统计引号外叙述中“像/好像/仿佛/如同”等比喻标记。
 // 单个比喻不是问题；高密度成片时才提示，避免把文本改成另一种修辞模板。
-function findMetaphorDensityTic(proseLines) {
+function findMetaphorDensityTic(proseLines, mode = 'long') {
   let hits = 0;
   let narrativeChars = 0;
   let firstLine = null;
@@ -1836,7 +1937,8 @@ function findMetaphorDensityTic(proseLines) {
     }
   }
 
-  if (narrativeChars === 0 || hits < METAPHOR_DENSITY_MIN_HITS) return [];
+  const minHits = mode === 'short' ? SHORT_METAPHOR_DENSITY_MIN_HITS : METAPHOR_DENSITY_MIN_HITS;
+  if (narrativeChars === 0 || hits < minHits) return [];
   const perKilo = (hits / narrativeChars) * 1000;
   if (perKilo < METAPHOR_DENSITY_PER_KILO) return [];
 
@@ -1845,7 +1947,7 @@ function findMetaphorDensityTic(proseLines) {
     column: 1,
     type: 'metaphor-density-tic',
     severity: 'advisory',
-    message: `比喻密度过高：像/好像/仿佛/如同等比喻标记 ${hits} 处（${perKilo.toFixed(1)}/千字）；保留最有叙事功能的少数比喻，其余回到直白情绪、角色判断、对话或具体后果，不要换成新比喻或小动作。`,
+    message: `比喻密度过高：像/像是/仿佛/如同等比喻标记 ${hits} 处（${perKilo.toFixed(1)}/千字）；保留最有叙事功能的少数比喻，其余回到直白情绪、角色判断、对话或具体后果，不要换成新比喻或小动作。`,
     excerpt: compact(samples.join(' | ')),
   }];
 }

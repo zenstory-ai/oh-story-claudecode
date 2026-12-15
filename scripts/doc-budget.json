@@ -422,18 +422,18 @@
     },
     {
       "path": "skills/story-deslop/SKILL.md",
-      "budget": 4350,
-      "why": "独立三层去味入口（并入 agent-calls，对齐 --mode=auto 与 short-deslop 覆盖）。"
+      "budget": 4500,
+      "why": "2026-12-14 方案 A+ 解耦：明确文字精修定位、收窄第三层至单场局部因果并禁擅自改角色名，主会话总负载仍仅 ~11K（远低于 35K）。"
     },
     {
       "path": "skills/story-deslop/references/deslop-guide.md",
-      "budget": 3400,
-      "why": "表达/用笔/故事三层去味指南、定点范围映射与 23 类信号索引唯一源（合并原 expression/narrative-focus/story-logic/deslop-gates）。"
+      "budget": 3700,
+      "why": "2026-12-14 补入 2025–2026 AI 味盲区（三层同义复述、辩证评述腔、僵化过渡连刷）及 dialectic-hedging-tic 索引，同时收窄故事层边界。"
     },
     {
       "path": "skills/story-deslop/references/banned-words.md",
-      "budget": 1450,
-      "why": "Tier 1 真 AI 腔与 Tier 2 语境词信号索引唯一源。"
+      "budget": 1650,
+      "why": "2026-12-14 基于 1,510 篇语料将 Tier 1 拆分为 Tier 1A 高纯度指纹与 Tier 1B 语境前提项，防误杀亲情/古言正常词。"
     },
     {
       "path": "skills/story-deslop/references/short-deslop.md",
@@ -1591,15 +1591,13 @@
         "skills/story-review/SKILL.md",
         "skills/story-review/references/style-resolution.md",
         "skills/story-review/references/solo.md",
-        "skills/story-review/references/deslop-guide.md",
-        "skills/story-review/references/quality-rubric.md",
-        "skills/story-review/references/banned-words.md"
+        "skills/story-review/references/quality-rubric.md"
       ],
       "branches": [
         {
           "label": "通用 rubric",
           "files": [],
-          "budget": 15550
+          "budget": 10800
         },
         {
           "label": "短篇平台 rubric + 卖点保护",
@@ -1607,7 +1605,7 @@
             "skills/story-review/references/rubrics/short-shuang.md",
             "skills/story-review/references/short-deslop.md"
           ],
-          "budget": 17300
+          "budget": 12800
         },
         {
           "label": "女频长篇（晋江或番茄/七猫女频叠加）",
@@ -1615,7 +1613,7 @@
             "skills/story-review/references/rubrics/fanqie.md",
             "skills/story-review/references/rubrics/female.md"
           ],
-          "budget": 17500
+          "budget": 12800
         },
         {
           "label": "分批审查（短篇平台 + 卖点保护）",
@@ -1624,10 +1622,10 @@
             "skills/story-review/references/short-deslop.md",
             "skills/story-review/references/batch-review.md"
           ],
-          "budget": 18200
+          "budget": 13600
         }
       ],
-      "why": "2026-11-26 女频加强：新增 rubrics/female.md 并将晋江与番茄/七猫女频接入叠加路由，审稿 solo 最坏分支约 17.97K（远低于 35K 上限）。"
+      "why": "2026-12-14 方案 A+ 解耦：story-review solo 剥离 deslop-guide.md 与 banned-words.md，最坏分支大幅降至 ~13K。"
     },
     {
       "label": "去AI味主会话",
@@ -1641,17 +1639,17 @@
         {
           "label": "长篇或独立改写",
           "files": [],
-          "budget": 9850
+          "budget": 10300
         },
         {
           "label": "短篇（含卖点保护）",
           "files": [
             "skills/story-deslop/references/short-deslop.md"
           ],
-          "budget": 10650
+          "budget": 11200
         }
       ],
-      "why": "2026-11-22 重构：deslop 合并为 5 份精简文件（agent-calls 并入 SKILL.md），主会话路径从 20.7K 降至约 10K。"
+      "why": "2026-12-14 补齐 2025–2026 AI 味盲区与 Tier 1A/1B 语境分层，长/短篇主会话加载 ~10.2K/11.0K（远低于 35K 上限，同时 story-review 节省 ~5K–15.6K）。"
     },
     {
       "label": "导入·确认来源与范围",

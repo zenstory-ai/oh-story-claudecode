@@ -359,6 +359,7 @@ describe("check-degeneration.js", () => {
       ["wechat-brace", "池元：{无论多晚，我都等您。}"],
       ["panel-bracket", "【任务完成】"],
       ["signoff-paren", "他转身离去。\n（完）"],
+      ["signoff-quanbenwan", "她把账本合上走出大门。\n全本完"],
       ["book-guillemet", "桌上摊着一本《山海录》"],
     ]) {
       const f = writeFixture(`trunc-ok-${name}.md`, [tail]);
@@ -377,6 +378,9 @@ describe("check-degeneration.js", () => {
       "“……热搜稿，记得换个主角重写。”经纪人敲了敲桌面。",
       "“你可是今晚的主角。”司仪笑着递上话筒。",
       "她是全场众星捧月的主角，也是今天的主角，妥妥的古装大女主。",
+      "这么大一出大戏，缺了主角怎么行？",
+      "这场闹剧的主角是刘美丽和人力总监赵刚。",
+      "画展临时改成读者现场提问互动。",
       "她学着短剧反派女二的表情翻了个白眼，往后文远侯府才不会被牵连。",
     ]);
     assert.equal(
