@@ -1440,7 +1440,7 @@ class Round21RegressionTests(unittest.TestCase):
     def test_long_structure_keeps_actions_without_quoted_dialogue(self):
         self.set_profile('悬疑', main_bench='灯塔', extra='- 题材参考包：悬疑灵异')
         self.put('对标/灯塔/章节/第1章_深度拆解.md',
-                 '- **反应层**：\n| 层级 | 角色 | 反应 |\n|---|---|---|\n| 质疑 | 水手 | 退开“逐字反应” |\n')
+                 '- **反应层**：\n| 层级 | 角色 | 反应 |\n|---|---|---|\n| 质疑 | 水手 | 退开“逐字反应”又喊‘单引原话’ |\n')
         self.put('对标/灯塔/拆文报告.md', '## 不建议模仿\n- 连续重复「逐字避坑」压过动作。\n')
         result = run_node(SCRIPTS / 'recall_long_benchmark.js', '--project', self.book, '--stage', 'draft', '--json')
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -1448,8 +1448,17 @@ class Round21RegressionTests(unittest.TestCase):
             self.assertIn('退开', text)
             self.assertIn('压过动作', text)
             self.assertNotIn('逐字反应', text)
+            self.assertNotIn('单引原话', text)
             self.assertNotIn('逐字避坑', text)
         self.assertNotIn('逐字避坑', self.brief_text('world'))
+        self.put('对标/灯塔/剧情/README.md',
+                 '## 剧情单元清单\n| 剧情单元 | 类型 | 结局变化 |\n|---|---|---|\n'
+                 '| [登船](登船「初版」.md) | 主线 | 他拍桌说“目录原话” |\n')
+        result = run_node(SCRIPTS / 'recall_long_benchmark.js', '--project', self.book, '--stage', 'volume', '--json')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('登船「初版」.md', result.stdout)
+        self.assertIn('拍桌', result.stdout)
+        self.assertNotIn('目录原话', result.stdout)
 
     def test_paragraph_rhythm_requires_explicit_decision(self):
         for mode, relaxed in [('', False), ('舒展', True), ('不要舒展', False)]:
@@ -2787,10 +2796,10 @@ console.log('V5_SLICE_UNIT_OK');
                 craft_base + '\n#### 核心场面信息展开\n\n'
                 '| 场面（章位/节位） | 苗头/异常 | 误判或初步反应 | 加压/阻滞 | 掀牌与二次反应 |\n|---|---|---|---|---|\n'
                 '| {第N节·占位行} | {异样} | {轻视} | {反咬} | {亮牌} |\n'
-                '| 第1节·开局立局家宴 | 婆婆刻意隐瞒拆迁协议金额 | 亲戚笑话我爱计较 | 小叔子把放弃书拍在面前逼签 | 亮出购房首付凭证，亲戚瞬间闭嘴 |\n'
+                '| 第1节·开局立局家宴 | 婆婆刻意隐瞒拆迁协议金额 | 亲戚笑话我爱计较‘单引原话’ | 小叔子把放弃书拍在面前逼签 | 亮出购房首付凭证，亲戚瞬间闭嘴 |\n'
                 '| 第4节·中段付费卡点 | 婆家偷偷带中介看房 | 丈夫以为我还在忍让 | 婆婆反咬我私吞家用并换门锁 | 亮出房产抵押告知函，中介掉头就走 |\n'
                 '| 第7节·连环逼宫 | 小叔子伪造借条上门 | 对方笃定我怕闹大 | 拉亲友堵门直播施压 | 当众连线银行核对流水，围观倒戈 |\n'
-                '| 第8节·高潮明账清算 | 法庭上婆家拒不认账 | 对方赌我拿不出原始转账 | 婆婆哭闹装病拖延宣判 | 呈交公证处全套流水原件，婆家败诉改口求饶 |\n'
+                '| 第8节·高潮明账清算 | 法庭上婆家拒不认账 | 对方赌我拿不出原始转账 | 婆婆哭闹装病拖延宣判「场面原话」 | 呈交公证处全套流水原件，婆家败诉改口求饶 |\n'
             ),
             '设定.md': (
                 '## 短篇核心框架\n### 基本信息\n- 标题（暂定）：测试短篇\n'
@@ -2827,6 +2836,19 @@ console.log('V5_SLICE_UNIT_OK');
         self.assertFalse(s_cross['use_benchmark_slice'])
         self.assertIsNone(s_cross['slice'])
         self.assertEqual(s_cross['scene_progression']['scene'], '第8节·高潮明账清算')
+
+        for stage in ('plan', 'opening', 'climax'):
+            text = self.recall_short(s_proj, stage, as_json=False)
+            self.assertNotIn('单引原话', text)
+            self.assertNotIn('场面原话', text)
+        self.assertIn('装病拖延宣判', self.recall_short(s_proj, 'climax', as_json=False))
+
+        write_text(s_proj / '设定.md', read_text(s_proj / '设定.md').replace('## 构思要点',
+                   '| 辅助标杆 | 顺带参考 | 同题材 | 结构 |\n## 构思要点'))
+        write_files(s_proj, {'对标/辅助标杆/拆文报告.md': '## 可复用结构\n- 摊牌时亮账单『副本原话』。\n'})
+        secondary = json.dumps(self.recall_short(s_proj, 'plan'), ensure_ascii=False)
+        self.assertIn('摊牌时亮账单', secondary)
+        self.assertNotIn('副本原话', secondary)
 
         # 2e) 旧短篇库缺节：plan & opening 静默跳过，无空标题
         write_text(s_bench / '写作手法.md', craft_base)

@@ -281,7 +281,7 @@ function parseSectionNumber(sceneLabel) {
 
 function parseSceneProgression(content) {
   if (!content) return [];
-  const sec = extractSection(content, /^核心场面信息展开(?:\s|$|（|\()/);
+  const sec = extractSection(withoutQuotedText(content), /^核心场面信息展开(?:\s|$|（|\()/);
   if (!sec) return [];
   const lines = sec.split('\n');
   const rows = [];
@@ -456,7 +456,7 @@ function resolveSameGenre(primary) {
 }
 
 function withoutQuotedText(text) {
-  return text.replace(/“[^“”\n]*”|「[^「」\n]*」|『[^『』\n]*』|"[^"\n]*"/g, '…');
+  return text.replace(/“[^“”\n]*”|「[^「」\n]*」|『[^『』\n]*』|‘[^‘’\n]*’|"[^"\n]*"|'[^'\n]*'|【[^【】\n]*】/g, '…');
 }
 
 // 拆文报告中的引文栏与风格评语也不能绕过显式许可。
@@ -992,7 +992,7 @@ function buildPlanPayload(primary, secondaries, projectSettingsText = '') {
   }
 
   const secondarySummaries = secondaries.map((sec) => {
-    const secReport = readUtf8(path.join(sec.dir, '拆文报告.md')) || '';
+    const secReport = reportStructureOnly(readUtf8(path.join(sec.dir, '拆文报告.md')) || '');
     const reuse = compactLines(extractSection(secReport, /^可复用结构/), 2, 160);
     return {
       name: sec.name,

@@ -43,6 +43,7 @@ const {
   isDir,
   readText,
   readBenchmarkStructure,
+  withoutQuotedText,
   escapeRegExp,
   isPlaceholder,
   cleanOne,
@@ -131,7 +132,8 @@ function parseBenchmarkPlotCatalog(benchDir) {
         escExplicit >= 0 ? escExplicit : header.length > 4 && strIdx !== 4 && handoffIdx !== 4 ? 4 : -1;
       const escHeader = escIdx >= 0 ? header[escIdx] || '' : '';
       let seq = 0;
-      for (const r of rows) {
+      for (const row of rows) {
+        const r = row.map((cell, i) => i === idIdx ? cell : withoutQuotedText(cell));
         const keyCell = idIdx >= 0 ? r[idIdx] : r[nameIdx];
         if (r.length >= 4 && keyCell && !/^\{.*\}$/.test(keyCell)) {
           seq += 1;
@@ -174,7 +176,9 @@ function parseBenchmarkPlotCatalog(benchDir) {
         const k = idx >= 0 ? idx : useHeader ? -1 : fallbackIdx;
         return k >= 0 ? r[k] || '' : '';
       };
-      for (const r of rows) {
+      for (const row of rows) {
+        // 保留单元文件名及链接，避免把书名内的引号当成正文引文。
+        const r = row.map((cell, i) => i === fileIdx ? cell : withoutQuotedText(cell));
         if (r.length >= 2 && r[fileIdx] && !/^\{.*\}$/.test(r[fileIdx])) {
           const rawCell = r[fileIdx].trim();
           const mdLink = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(rawCell);
@@ -193,7 +197,7 @@ function parseBenchmarkPlotCatalog(benchDir) {
             arc: getVal(r, arcIdx, 5),
             impact: getVal(r, impactIdx, 6),
             prereq: getVal(r, prereqIdx, 7),
-            raw: r.join(' '),
+            raw: r.map((cell, i) => i === fileIdx ? fileName : cell).join(' '),
           });
         }
       }

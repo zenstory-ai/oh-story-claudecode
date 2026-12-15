@@ -65,9 +65,13 @@ function readText(filePath) {
 }
 
 // 对标结构材料只保留动作与分析。获准使用的文风样本走独立入口。
+function withoutQuotedText(text) {
+  return text.replace(/“[^“”\n]*”|「[^「」\n]*」|『[^『』\n]*』|‘[^‘’\n]*’|"[^"\n]*"|'[^'\n]*'|【[^【】\n]*】/g, '…');
+}
+
 function readBenchmarkStructure(filePath) {
   const text = readText(filePath);
-  return text && text.replace(/“[^“”\n]*”|「[^「」\n]*」|『[^『』\n]*』|"[^"\n]*"/g, '…');
+  return text && withoutQuotedText(text);
 }
 
 function stripHtmlComments(text) {
@@ -292,6 +296,7 @@ module.exports = {
   chapterWorkDir,
   readText,
   readBenchmarkStructure,
+  withoutQuotedText,
   stripHtmlComments,
   readProfile,
   profileChoice,
