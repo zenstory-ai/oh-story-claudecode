@@ -410,12 +410,20 @@ class PipelineTests(unittest.TestCase):
         self.assertIn('——— 语感锚点切片', result.stdout)
 
     def test_no_pack_selection_from_synopsis_aliases_or_examples(self):
-        for extra in ('', '- 题材参考包：末世', '- 题材参考包：../悬疑灵异',
-                      '- 辅题材包：双男主', '- 题材参考包：悬疑灵异\n- 题材参考包：双男主',
-                      '<!-- - 题材参考包：双男主 -->', '```md\n- 题材参考包：双男主\n```'):
+        missing, unknown = '没有填「题材参考包」', '不是现有的长篇流派包'
+        for extra, why in (('', missing), ('- 题材参考包：末世', unknown), ('- 题材参考包：../悬疑灵异', unknown),
+                           ('- **题材参考包**：年代种田经商', unknown), ('- 题材参考包：[待补充]', missing),
+                           ('- 辅题材包：双男主', missing), ('- 题材参考包：悬疑灵异\n- 题材参考包：双男主', '写了 2 处「题材参考包」'),
+                           ('<!-- - 题材参考包：双男主 -->', missing), ('```md\n- 题材参考包：双男主\n```', missing)):
             with self.subTest(extra=extra):
                 self.put('设定/题材定位.md', f'- 题材类型：女频末世天灾囤货\n- 目标读者：女频\n{extra}\n')
-                out = self.build().stdout
+                result = self.build()
+                out = result.stdout
+                # 没带上流派包照常出任务包（留空槽），但 stderr 要说清原因和去哪查包名。
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn('警告：本章任务包没有带流派包', result.stderr)
+                self.assertIn(why, result.stderr)
+                self.assertIn('genre-styles', result.stderr)
                 self.assertIn('请主会话', out)
                 self.assertNotIn('主流派包：', out)
                 self.assertFalse(any(x.startswith('genre-styles/') for x in self.brief('world')[0]['includes']))
@@ -434,6 +442,7 @@ class PipelineTests(unittest.TestCase):
                 result = self.build()
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn(f'主流派包：agent-references/genre-styles/{pack.name}', result.stdout)
+                self.assertNotIn('没有带流派包', result.stderr)
                 self.assertNotIn('辅流派包：', result.stdout)
 
     def test_prose_anchor_injected_even_under_recall_downgrade(self):
@@ -1469,7 +1478,7 @@ class Round21RegressionTests(unittest.TestCase):
                 SCRIPTS / 'storyctl.js', self.book,
             )
             self.assertEqual(json.loads(result.stdout), relaxed)
-            self.assertEqual('30–45 字' in self.build_ok(), relaxed)
+            self.assertEqual('段均可到 40 字' in self.build_ok(), relaxed)
 
     def test_corrupt_state_slices_and_outline_contracts(self):
         self.set_profile('双男主 / 甜宠 / 娱乐圈', '女频', extra='- 题材参考包：双男主')
@@ -2544,7 +2553,7 @@ console.log('V5_SLICE_UNIT_OK');
         })
         # 1) 同题材：build_writer_prompt 注入竖屏节奏基线 + 升级后的写作硬底线
         prompt_body = self.build_ok(1).split('以下不进 prompt', 1)[0]
-        for needle in ('对标节奏参考：', 'p50 / p90 22/44 字', '连续裸对白最长 7 轮', '20–35 字短段', '3–6 轮不加旁白的短对话'):
+        for needle in ('对标节奏参考：', 'p50 / p90 22/44 字', '连续裸对白最长 7 轮', '段均 25–33 字', '3–6 轮不加旁白的短对话'):
             self.assertIn(needle, prompt_body)
         # 2) 同题材：build_architect_brief --task outline 注入主对标章名风格基线
         o_body = self.brief_text('outline', '--chapters', '1-3')

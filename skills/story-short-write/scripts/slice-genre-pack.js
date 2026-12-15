@@ -97,18 +97,49 @@ function stripProjectExamples(settings) {
   return lines.join('\n');
 }
 
+const GENRE_FIELD = /^[ \t]*[-*+]?[ \t]*(?:\*\*)?(?:题材参考|题材包|题材)(?:\*\*)?[ \t]*[：:]([^\n]*)$/gm;
+
+function cleanGenreValue(raw) {
+  return String(raw || '').trim()
+    .replace(/^\*\*\s*/, '').replace(/\s*\*\*$/, '')
+    .replace(/^\*\*([^*]+)\*\*$/, '$1').trim();
+}
+
+function readGenreChoices(settings) {
+  return [...stripProjectExamples(settings).matchAll(GENRE_FIELD)].map((m) => cleanGenreValue(m[1]));
+}
+
 function readGenreSelection(settings) {
-  const choices = [...stripProjectExamples(settings).matchAll(
-    /^[ \t]*[-*+]?[ \t]*(?:题材参考|题材包|题材)[ \t]*[：:][ \t]*([^\n]*)$/gm
-  )];
-  return choices.length === 1 ? choices[0][1].trim() : '';
+  const choices = readGenreChoices(settings);
+  return choices.length === 1 ? choices[0] : '';
 }
 
 function findGenrePack(selection, packs = listGenrePacks()) {
-  const value = String(selection || '').trim().replace(/^`([^`]+)`$/, '$1');
+  const value = cleanGenreValue(selection).replace(/^`([^`]+)`$/, '$1');
   const pack = packs.find((candidate) => value === candidate.name || value === 'references/genre-styles/' + candidate.file);
   if (!pack) return null;
   return { pack, matched_by: value === pack.name ? 'exact_name' : 'path' };
+}
+
+// 解析「题材：」一栏，区分没填、填了多项、名字不对三种问题，返回给作者能照着改的提示。
+function resolveGenreSelection(settings, packs = listGenrePacks()) {
+  const choices = readGenreChoices(settings);
+  const value = choices.length === 1 ? choices[0] : '';
+  const found = value ? findGenrePack(value, packs) : null;
+  if (found) return { ok: true, value, ...found };
+  let problem = 'unknown';
+  if (choices.length > 1) problem = 'multiple';
+  else if (!value || /^(?:\[?待补充\]?|\{.*\}|［.*］)$/.test(value)) problem = 'empty';
+  else if (value.split(/[\/、，,；;+＋]|\s*或\s*/).filter((part) => findGenrePack(part.trim(), packs)).length > 1) problem = 'multiple';
+  return { ok: false, value, problem, message: genreProblemMessage(problem, value, choices.length) };
+}
+
+function genreProblemMessage(problem, value, count) {
+  if (problem === 'empty') return value ? `「题材：」还写着 ${value}，没有选定。` : '设定里没有填「题材：」，或这一栏是空的。';
+  if (problem === 'multiple') {
+    return count > 1 ? `设定里写了 ${count} 处「题材：」，只能留一处。` : `「题材：${value}」写了多个题材包，只能选一个。`;
+  }
+  return `「${value}」不是现有的题材包名。`;
 }
 
 /**
@@ -234,12 +265,19 @@ function main() {
     }
     packName = path.basename(packPath, '.md');
   } else {
+    let resolved = null;
+    let problem = '';
     if (!resolvedGenre && opts.project) {
-      resolvedGenre = readGenreSelection(readProjectSettings(path.resolve(opts.project)));
+      const selection = resolveGenreSelection(readProjectSettings(path.resolve(opts.project)));
+      resolvedGenre = selection.value;
+      if (selection.ok) resolved = selection;
+      else problem = selection.message;
+    } else {
+      resolved = findGenrePack(resolvedGenre);
+      if (!resolved) problem = cleanGenreValue(resolvedGenre) ? genreProblemMessage('unknown', cleanGenreValue(resolvedGenre), 1) : '没有给出题材包名。';
     }
-    const resolved = findGenrePack(resolvedGenre);
     if (!resolved) {
-      console.error(`题材「${resolvedGenre || '未填写或写了多项'}」需要重选。请用 --list 查看正式包名，仅写一个。确无专包时选「通用短篇」。`);
+      console.error(`题材需要重选：${problem}请用 --list 查看正式包名，只写一个；确无专包时选「通用短篇」。`);
       process.exit(2);
     }
     packPath = resolved.pack.path;
@@ -296,6 +334,7 @@ module.exports = {
   readProjectSettings,
   stripProjectExamples,
   readGenreSelection,
+  resolveGenreSelection,
   findGenrePack,
   sliceGenrePack,
   STAGE_SECTIONS,

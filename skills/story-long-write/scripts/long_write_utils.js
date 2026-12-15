@@ -150,10 +150,14 @@ function readProfile(project) {
   }).join('\n');
 }
 
+function profileValues(text, label) {
+  const field = new RegExp(`^[ \\t]*[-*+]?[ \\t]*\\**${label}[ \\t]*\\**[ \\t]*[：:][ \\t]*\\**(.*)$`, 'gm');
+  return [...text.matchAll(field)].map((m) => m[1].trim().replace(/^\*\*(.*)\*\*$/, '$1').replace(/\*\*$/, '').trim().replace(/^`([^`]+)`$/, '$1'));
+}
+
 function profileChoice(text, label) {
-  const field = new RegExp(`^[ \\t]*[-*+]?[ \\t]*\\**${label}\\**[ \\t]*[：:](.*)$`, 'gm');
-  const values = [...text.matchAll(field)];
-  return values.length === 1 ? values[0][1].trim().replace(/^`([^`]+)`$/, '$1') : '';
+  const values = profileValues(text, label);
+  return values.length === 1 ? values[0] : '';
 }
 
 function usesRelaxedParagraphs(project) {
@@ -300,6 +304,7 @@ module.exports = {
   stripHtmlComments,
   readProfile,
   profileChoice,
+  profileValues,
   usesRelaxedParagraphs,
   escapeRegExp,
   isPlaceholder,

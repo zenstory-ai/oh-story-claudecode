@@ -1,5 +1,7 @@
 # 语料实证驱动的 14 Skill 升级、36 流派包扩容与检测器加固
 
+见 [题材包由 agent 读故事选定](../architecture/2026-12-15-agent-selects-genre-pack.md)：本篇引入的 `detectChannelAffinity` / `genreChannelTier` 频道路由已删除，由 agent 读故事选包。
+
 ## Problem
 
 在接入覆盖起点、番茄、七猫、晋江、知乎盐言、黑岩、点众的 1.72 亿字中文商业网文语料库进行实证校准前，套件存在四类结构性缺口：

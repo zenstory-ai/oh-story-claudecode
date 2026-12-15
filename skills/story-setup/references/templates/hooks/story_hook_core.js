@@ -4,7 +4,7 @@ const fs = require("node:fs")
 const path = require("node:path")
 const { spawnSync } = require("node:child_process")
 
-const CURRENT_AGENTS_VERSION = 47
+const CURRENT_AGENTS_VERSION = 48
 
 function readSentinel(root) {
   const file = path.join(root, ".story-deployed")

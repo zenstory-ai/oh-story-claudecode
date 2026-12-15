@@ -2,12 +2,12 @@
 
 ## 当前版本
 
-助手版本 47（v0.13.0）。已有项目更新技能包后，在项目根重跑 `/story-setup`（Codex 用 `$story-setup`，Antigravity 用 `/skills` 或直接点名），再新开会话。
+助手版本 48（v0.13.3）。已有项目更新技能包后，在项目根重跑 `/story-setup`（Codex 用 `$story-setup`，Antigravity 用 `/skills` 或直接点名），再新开会话。
 
-- `setup_skill_version: 1.3.15`
-- `agents_version: 47`
+- `setup_skill_version: 1.3.16`
+- `agents_version: 48`
 
-`.story-deployed` 字段不全，或 `agents_version` 不是整数、低于 47，都算待更新，重跑 story-setup 即可。项目里的 `agents_version` 大于 47，说明本机技能包比项目旧：先更新 oh-story-claudecode，不要用旧包覆盖。各版本改了什么见仓库根目录 `CHANGELOG.md`。
+`.story-deployed` 字段不全，或 `agents_version` 不是整数、低于 48，都算待更新，重跑 story-setup 即可。项目里的 `agents_version` 大于 48，说明本机技能包比项目旧：先更新 oh-story-claudecode，不要用旧包覆盖。各版本改了什么见仓库根目录 `CHANGELOG.md`。
 
 ## 升级步骤
 
@@ -16,6 +16,12 @@
 3. 新开会话，让新的助手和 hook 生效；Codex 提示要信任 hook 时，在 `/hooks` 里信任一下。
 4. 正在写的长篇：确认每本书有 `追踪/_tracking-state.json`。没有就按下方「追踪模型迁移」重建，否则写下一章会被拦。
 5. 拆文成果或细纲不满足当前格式时，按检查提示定点补齐，不因单项缺口整本重拆。
+
+## v0.13.3 的改动（助手版本 48，更新后必须重跑 story-setup）
+
+- **题材包扩到 62 份并改由读故事选包**：长篇 38 份、短篇 24 份。长篇「年代种田经商」「西幻游戏同人」「青春甜宠文娱」「现言脑洞快穿」改名为「古代种田经商」「西方奇幻领主」「青春校园甜宠」「现言脑洞吃瓜」，短篇「仙侠奇幻末世」改名为「仙侠奇幻」，旧名不再识别。写下一章前，长篇在 `设定/题材定位.md` 的「题材参考包」、短篇在 `设定.md` 的「题材」里填一个现有包名；旧书填的是旧名或还没填时，让助手读一遍故事补选即可。
+- **审稿和去 AI 味分工**：`/story-review` 只看剧情、人物、商业留存和前后一致，不再给表层文字定级；表层文字交给 `/story-deslop`。一致性检查助手改用 Sonnet。
+- **零数据迁移**：重跑 `/story-setup`（ZCode 先更新插件）会刷新 7 个助手、38 份长篇题材包与各端 Hook；书稿、设定、大纲和追踪不用迁移。
 
 ## v0.13.0 的改动（助手版本 47，更新后必须重跑 story-setup）
 

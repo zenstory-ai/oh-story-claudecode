@@ -35,6 +35,7 @@ const {
   stripHtmlComments,
   readProfile,
   profileChoice,
+  profileValues,
   usesRelaxedParagraphs,
   escapeRegExp,
   parseMarkdownTables,
@@ -468,6 +469,21 @@ function selectedGenreCards(project) {
     cards.push([file, /^confidence:[ \t]*(\w+)/m.exec(meta)?.[1] || 'low']);
   }
   return cards;
+}
+
+// 没载入主流派包时给出原因：没填、写了多处，或名字不在现有包里。载入成功返回 null。
+function genreCardWarning(project) {
+  if (selectedGenreCards(project).length) return null;
+  const text = readProfile(project);
+  const values = profileValues(text, '题材参考包');
+  const primary = profileChoice(text, '题材参考包');
+  const where = '设定/题材定位.md';
+  const how = `可选包名是 ${GENRE_CARD_DIR} 下的文件名（去掉 .md），只填一个`;
+  let problem;
+  if (values.length > 1) problem = `${where} 写了 ${values.length} 处「题材参考包」`;
+  else if (!primary || PLACEHOLDER_RE.test(primary)) problem = `${where} 没有填「题材参考包」`;
+  else problem = `${where} 的「题材参考包：${primary}」不是现有的长篇流派包`;
+  return `警告：本章任务包没有带流派包——${problem}。${how}，改好后重建任务包。`;
 }
 
 function isPrimaryBenchmarkCrossGenre(project, primaryBench) {
@@ -2318,8 +2334,8 @@ function build(project, chapter, report, options = {}) {
     report.push(`作者记忆：限定范围未代查（${named}），归主会话判断是否适用`);
   }
   const paraRhythmRule = usesRelaxedParagraphs(project)
-    ? '1. 叙述保住人物内心盘算和自然口语：舒展段落多用短句，单段多控 30–45 字、别冲 55+ 大段，动作/对话/反应各自成段，忌书面分号；多留市井粗粝口语和当下反应，少端着总结。\n'
-    : '1. 叙述保住人物内心盘算和自然口语：多数段落 1–2 句、多用 20–35 字短段和单句成段，动作/对话/反应各自成段，忌连续 ≥50 字大段和书面分号；多留市井粗粝口语和当下反应，少端着总结。\n';
+    ? '1. 叙述保住人物内心盘算和自然口语：舒展段落段均可到 40 字、别冲 65+ 大段，动作/对话/反应各自成段，忌书面分号；多留市井粗粝口语和当下反应，少端着总结。\n'
+    : '1. 叙述保住人物内心盘算和自然口语：多数段落 1–2 句、段均 25–33 字，多用单句成段，动作/对话/反应各自成段，忌连续 ≥50 字大段和书面分号；多留市井粗粝口语和当下反应，少端着总结。\n';
   parts.push(
     `——— 作者偏好（作者记下的写作习惯，低优先级倾向，不逐条追求命中）———\n${memoryBlock}`,
     '——— 写作硬底线 ———\n' +
@@ -2411,6 +2427,8 @@ function main(argv = process.argv.slice(2)) {
 
   const report = [];
   const { prompt, errors } = build(project, args.chapter, report, { allowGap: args.allowGap });
+  const genreWarning = prompt === null ? null : genreCardWarning(project);
+  if (genreWarning) process.stderr.write(`${genreWarning}\n`);
   if (prompt === null) {
     process.stderr.write('组装中止，先修数据再重跑（这不是回落手拼的理由）：\n');
     for (const item of errors) {
@@ -2466,6 +2484,7 @@ if (require.main === module) {
 module.exports = {
   build,
   selectedGenreCards,
+  genreCardWarning,
   isPrimaryBenchmarkCrossGenre,
   queryAuthorMemory,
   sliceGenrePack,

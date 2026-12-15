@@ -591,6 +591,28 @@ try {
   ].join('\n') }), validOutline())
   assert.strictEqual(runSlicer(['--stage', 'write', '--project', disguised, '--json']).json.pack, '追妻火葬场')
   assert.strictEqual(run(disguised, ['--strict']).status, 0)
+  // 标签或包名加粗照认；没填、填多项、名字不对分别给不同提示。
+  for (const [i, genre] of ['**题材**：仙侠奇幻', '题材：**仙侠奇幻**', '**题材：** 仙侠奇幻', '**题材**: `仙侠奇幻`'].entries()) {
+    const dir = writeCase('slice-bold-' + i, validSettings({ genre }), validOutline())
+    const res = runSlicer(['--stage', 'plan', '--project', dir, '--json'])
+    assert.strictEqual(res.status, 0, genre + res.stderr)
+    assert.strictEqual(res.json.pack, '仙侠奇幻', genre)
+    assert.strictEqual(run(dir, ['--strict']).status, 0, genre)
+  }
+  for (const [i, [genre, pattern]] of [
+    ['题材：', /没有填「题材：」/],
+    ['题材：[待补充]', /还写着 \[待补充\]/],
+    ['题材：甜宠\n- 题材：悬疑', /写了 2 处「题材：」/],
+    ['题材：追妻火葬场 / 悬疑', /写了多个题材包/],
+    ['**题材**：年代种田经商', /「年代种田经商」不是现有的题材包名.*--list/],
+  ].entries()) {
+    const dir = writeCase('slice-problem-' + i, validSettings({ genre }), validOutline())
+    const res = runSlicer(['--stage', 'plan', '--project', dir])
+    assert.strictEqual(res.status, 2, genre)
+    assert.match(res.stderr, pattern, genre)
+    const check = assertSoftOnly(dir, 'phase2.genre-reference-declared')
+    assert.match(check.normal.report.soft_warnings[0].evidence, pattern.source.includes('--list') ? /不是现有的题材包名/ : pattern, genre)
+  }
   const longOnly = path.join(tmpRoot, 'long-profile')
   fs.mkdirSync(path.join(longOnly, '设定'), { recursive: true })
   fs.writeFileSync(path.join(longOnly, '设定', '题材定位.md'), '题材：追妻火葬场', 'utf8')

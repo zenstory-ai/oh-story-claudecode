@@ -1888,9 +1888,10 @@ describe("check-ai-patterns.js", () => {
       "8 quote-emphasis hits across ~10k chars (<1.5/k) must stay silent"
     );
 
-    // dialectic-hedging-tic positive (strong single + pair >=2) and single-pair negative
+    // dialectic-hedging-tic positive (>=2 hits of any kind) and single-hit negatives
     const fDialecticStrong = writeFixture("dialectic-strong.md", [
       "换言之，他根本没打算履行这份口头协议。",
+      "某种程度上，这份沉默就是他的回答。",
     ]);
     const dStrong = runDetector(["--mode=long", "--json", "--fail-on=review_required", fDialecticStrong]);
     assert.equal(dStrong.status, 0, "dialectic-hedging-tic must stay advisory");
@@ -1913,6 +1914,17 @@ describe("check-ai-patterns.js", () => {
       runDetector(["--mode=long", "--json", fDialecticPair1]).json().findings.filter((f) => f.type === "dialectic-hedging-tic").length,
       0,
       "single 与其说…不如说… must stay silent"
+    );
+
+    const fDialecticStrong1 = writeFixture("dialectic-strong1-clean.md", [
+      "她把账本合上。",
+      "在某种程度上，这个家早就散了。",
+      "她起身去厨房烧水。",
+    ]);
+    assert.equal(
+      runDetector(["--mode=long", "--json", fDialecticStrong1]).json().findings.filter((f) => f.type === "dialectic-hedging-tic").length,
+      0,
+      "single isolated 某种程度上 in narration must stay silent"
     );
 
     // --summary prints one compact summary line and exits 0 even with findings
@@ -2112,7 +2124,7 @@ test("calibration respects speculative phrases and counts each address once", ()
 });
 
 test("summary distinguishes unreadable input from a clean scan and honors explicit gates", () => {
-  const file = writeFixture("gate.md", "换言之，他已经走了。");
+  const file = writeFixture("gate.md", "换言之，他已经走了。\n某种程度上，她也不想留。");
   const missing = runDetector(["--summary", file, file + ".missing"]);
   assert.equal(missing.status, 2);
   assert.equal(missing.stdout, "");
@@ -2184,6 +2196,7 @@ test("literal brackets in separate dialogue cannot mask intervening narration", 
     "她给孩子比划着：“这是左括号【。”",
     "换言之，他根本没打算履行这份口头协议。",
     "他又说：“这是右括号】。”",
+    "某种程度上，他早就想好了退路。",
   ]);
   const { findings } = runDetector(["--json", file]).json();
   assert.equal(findings.find((f) => f.type === "dialectic-hedging-tic")?.line, 2);
@@ -2194,9 +2207,46 @@ test("nested panel masks the outer text only when the outer pair closes", () => 
     const file = writeFixture("nested-panel.md", [
       ["【改名提示：“小女人”角色错误，当前", "【未登记】", "】"].join(join),
       "【漏写了收尾，换言之，正文仍须检查。【内层：换言之，已关闭。】",
+      "某种程度上，他还没想好。",
     ]);
     const { findings } = runDetector(["--json", file]).json();
     assert.equal(findings.some((f) => f.type === "romance-cliche-tic"), false);
-    assert.match(findings.find((f) => f.type === "dialectic-hedging-tic").message, /1 处/);
+    assert.match(findings.find((f) => f.type === "dialectic-hedging-tic").message, /2 处/);
   }
+});
+
+test("a stray 【 cannot pair with a 】 dozens of lines later and hide the prose between", () => {
+  const filler = Array.from({ length: 45 }, (_, i) => `第${i + 1}天，她照常去码头卸货，傍晚才回家。`);
+  const file = writeFixture("stray-bracket.md", [
+    "她在本子上记下一个【。",
+    "换言之，他根本没打算还钱。",
+    ...filler,
+    "某种程度上，她早就不指望了。",
+    "账本最后一页写着】。",
+  ]);
+  const dialectic = runDetector(["--json", file]).json().findings.find((f) => f.type === "dialectic-hedging-tic");
+  assert.equal(dialectic?.line, 2);
+  assert.match(dialectic.message, /2 处/);
+
+  const letter = writeFixture("long-letter-panel.md", [
+    "【阿姐：",
+    "换言之，钱我已经还清了。",
+    ...filler.slice(0, 20),
+    "某种程度上，我也算出息了。】",
+    "她把信折好。",
+  ]);
+  assert.equal(
+    runDetector(["--json", letter]).json().findings.some((f) => f.type === "dialectic-hedging-tic"),
+    false,
+    "a 23-line letter panel stays masked"
+  );
+});
+
+test("panel masking stays linear on 200k chars with no closing bracket", () => {
+  const body = Array.from({ length: 10000 }, (_, i) => `【第${i}条记录还没写完，换言之他还在等。`).join("\n");
+  const file = writeFixture("unclosed-200k.md", body);
+  const started = Date.now();
+  const result = runDetector(["--json", file]);
+  assert.ok(Date.now() - started < 10000, "detector must finish 200k unclosed-panel input quickly");
+  assert.ok(result.json().findings.some((f) => f.type === "dialectic-hedging-tic"));
 });
