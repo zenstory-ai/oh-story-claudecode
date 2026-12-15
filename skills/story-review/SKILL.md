@@ -1,7 +1,7 @@
 ---
 name: story-review
 version: 1.1.1
-description: "多视角总编审稿（只诊不改）。查故事卖点、商业毒点与留存、人物OOC与对话张力、跨章事实与伏笔一致性；full/lean并行派3正交视角，缺助手自动降级solo，不对表层文字AI味定级。触发方式：/story-review、/审查、「审查一下」「帮我审一下」。"
+description: "多视角总编审稿（只诊不改）。查故事卖点、商业毒点与留存、人物OOC与对话张力、跨章事实与伏笔一致性；full三视角、lean双视角，缺助手自动降级solo，不对表层文字AI味定级。触发方式：/story-review、/审查、「审查一下」「帮我审一下」。"
 metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudecode"}}
 ---
 # story-review：多视角总编审稿（只诊不改）
@@ -93,13 +93,13 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
 | 短篇 | 番茄、七猫、黑岩、小程序、点众、未定、没写 | `story-review/references/rubrics/short-shuang.md`（女频按需并叠 `story-review/references/rubrics/female.md`） |
 
    短篇同时必读 `story-review/references/short-deslop.md`（保护短篇常见桥段与爽虐卖点，不拿慢热标准误判），并按 `设定.md`「平台基调」核导语与人称。将已加载标准压成 5–12 条审查基准包摘要供 solo/子 Agent 共用。
-4. **轻量确定性体检（只报告不改稿；大纲/卷纲跳过）**：含本地正文路径时运行本 skill 轻量命令（`--mode=auto` 对 `正文.md` 自动走 short 模式，非 `正文.md` 短篇传 `--mode=short`）：
+4. **轻量确定性体检（只报告不改稿；大纲/卷纲跳过）**：含本地正文路径时运行本 skill 轻量命令（短篇仅当 `正文.md` 同目录有 `设定.md` 或 `小节大纲.md` 才能自动识别，其他短篇显式传 `--mode=short`，分模式运行）：
    ```bash
    node scripts/check-degeneration.js --check --fail-on=blocking <正文文件...>
    node scripts/check-ai-patterns.js --summary --mode=auto <正文文件...>
    ```
-   - `check-degeneration.js` 命中的 blocking 硬退化（逐行/长句复读、截断、乱码/占位/拒绝语、正文粗体残留、tier1 工程词）归「必须改」，提示重写受损段；
-   - `check-ai-patterns.js --summary` 仅提取计数并在报告末尾附 1 行白话提示「文字层面另检测到 N 处疑似 AI 腔，剧情定稿后可跑 `/story-deslop`」，**不再对表层文字/标点/排版做 S1–S4 定级**；
+   - `check-degeneration.js` 命中的 blocking 硬退化（逐行/长句复读、截断、乱码/占位/拒绝语、正文粗体残留、tier1 工程词）独立列入「必须改」，优先于条数限制；有硬退化不得判「可以发」。脚本报错或正文不可读须列明未检范围，不得当作零命中；
+   - `check-ai-patterns.js --summary` 仅提取计数并在报告末尾附 1 行白话提示「文字检查有 N 条提示，剧情定稿后可跑 `/story-deslop`」，**不再对表层文字/标点/排版做 S1–S4 定级**；
    - `story-review` 不改正文、设定或大纲；仅 full/lean 追踪维护可动 `追踪/`，分批可写 **.story-review/state.md**。
 
 ## 统一 Findings Schema

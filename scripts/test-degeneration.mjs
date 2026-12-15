@@ -519,3 +519,13 @@ describe("check-degeneration.js", () => {
     }
   });
 });
+
+test("a real-world event exempts only the role mentioned in that event", () => {
+  const file = writeFixture("role-context.md", [
+    "主角是为了推动情节才进门的。",
+    "读者现场提问。反派需要在这里出场。",
+    "今晚的主角走了，读者要到最后才知道。",
+  ]);
+  const hits = runDetector(["--json", file]).json().findings.filter((x) => x.type === "meta-leak");
+  assert.deepEqual(hits.map((x) => x.line), [1, 2, 3]);
+});

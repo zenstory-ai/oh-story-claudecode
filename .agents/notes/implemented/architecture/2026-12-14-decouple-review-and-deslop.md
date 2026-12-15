@@ -27,11 +27,13 @@ Related: [去 AI 味按表达、用笔与故事三层诊断](./2026-10-15-deslop
    - 同步更新 `quality-rubric.md`（剥离 4 个表层文笔/格式维，保留并升级为 14 个故事/人设/商业/一致性维度，与 `SKILL.md` 内置 fallback 一一对齐）、`solo.md`（删除直判 S2 冲突条款）、`rubrics/fanqie.md`（首章判据校准为「前 150 字立住具体处境+异常/危机」）、`rubrics/female.md`（区分真爹味控制与亲情/合法甜宠词）。
 2. **`story-deslop` 边界收窄与词表分层**：
    - 将第三层明确收窄为「AI 式单场局部因果断层与机械解释」，明确不管卖点、付费卡点、平台留存、跨章设定一致性和大纲结构，遇真剧情硬伤只标一句交回 `/story-review` 或写作 skill。
-   - 在 `deslop-guide.md` 补入三层同义复述、辩证腔与僵化过渡连刷改法；在 `banned-words.md` 将 Tier 1 拆为 **Tier 1A 高纯度真 AI 指纹（>98% 纯度）** 与 **Tier 1B 带语境前提的高危项**（为 `宠溺`、`小白兔/香香软软`、`紫檀/淅淅沥沥`、`不是A，而是B`、`声音不大，却` 标明语境前提），并明确高频 AI 套名仅在立项建卡时由 `character-designer` 拦截（完整清单内联进 `character-designer.md`），正文去味严禁改角色名。
+   - 在 `deslop-guide.md` 补入三层同义复述、辩证腔与僵化过渡连刷改法；在 `banned-words.md` 将 Tier 1 拆为 **Tier 1A 优先复核的模板表达** 与 **Tier 1B 带语境前提的高危项**（为 `宠溺`、`小白兔/香香软软`、`紫檀/淅淅沥沥`、`不是A，而是B`、`声音不大，却` 标明语境前提），并明确高频 AI 套名仅在立项建卡时由 `character-designer` 拦截（完整清单内联进 `character-designer.md`），正文去味严禁改角色名。
 3. **1,510 篇语料误报校准与新规则**：
    - `check-ai-patterns.js`：修复 `女人[，,]你` 为 `(?:^|[“「『"：:\s])女人[，,]你(?!们)`；`short-plastic-reaction-tic` 加篇幅缩放 `>=max(4, round(2*scale))` 与 `>=0.6/千字` 密度门；`exclamation-density-tic` 长篇叙述放宽至 `15.0/千字`（短篇 `12.0/千字`）且全文剔除 `【…】` 弹幕面板；`metaphor-density-tic` 剥离推测副词 `好像`、放宽至 `5.0/千字`（短篇 `minHits >= 12`）；短篇 `not-is-comparison` `advisory` 起报线提至 `>=3`、`voice-contrast` 与 `negation-parade` 短篇 `advisory` 起报线提至 `>=2`；`quote-emphasis-tic` 增加 `>=1.5/千字` 密度门；`formulaic-parallelism` 排除词干补 `缺`/`需要`；`staccato-paragraph-tic` 长篇中位阈值收紧至 `<=10`；新增 `--summary` 轻量汇总模式；新增高纯度规则 `dialectic-hedging-tic`（`换言之/某种程度上/不可否认的是` 单次或辩证对偶 `与其说…不如说…/一方面…另一方面…` 合计 `>=2`），并在 `CLICHE_PATTERNS` 补入 `与此同时/话音刚落/空气仿佛凝固/眼神复杂/下意识/不由得/不禁`。
-   - `check-degeneration.js` 与 `story_hook_core.js`：`END_SIGNOFF_RE` / `TOXIC_END_SIGNOFF` 补 `全本完`；`check-degeneration.js` 的 `REAL_WORLD_ROLE_CTX_RE` 与豁免逻辑补 `大戏.*主角`、`主角是`、`读者现场提问/互动`。
+   - `check-degeneration.js` 与 `story_hook_core.js`：`END_SIGNOFF_RE` / `TOXIC_END_SIGNOFF` 补 `全本完`；`check-degeneration.js` 的 `isRealWorldRole` 只豁免当前命中词的真实场景，如 `大戏.*主角`、`闹剧的主角`、`读者现场提问/互动`。
 4. **入口路由明确分工**：`skills/story/SKILL.md` 写明 `/story-review` 与 `/story-deslop` 一句话定位及「先审后去味」黄金顺序。
+
+5. **合并复核**：硬退化单列，未解决前不能判可以发。平台表与共享质量表不再把排版或单词定级。汇总按提示条数报告，读取失败不返回局部计数，显式退出门槛仍生效。推测词「好像是」不计比喻，称谓去掉面板后只计一次。
 
 ## Alternatives considered
 
@@ -44,7 +46,8 @@ Related: [去 AI 味按表达、用笔与故事三层诊断](./2026-10-15-deslop
 - **收益**：
   - `story-review full` 省去最贵的 Opus `narrative-writer` 代理与 ~15.6K 规则加载，同时将逻辑审计 `consistency-checker` 升至 `sonnet`，算力与任务难度对齐；
   - 消除所有 S2/advisory 评级冲突与多头重复扣分；
-  - 1,510 篇真人语料实测：短篇 `advisory` 总误报率从 **77.11% 降至 42.89%**（黑岩 76.00%→45.20%、点众 78.50%→40.00%），长篇从 **39.91% 降至 33.21%**；`女人[，,]你` 误报降至 **0%**，`short-plastic-reaction-tic` 从 19.56%→2.00%，短篇 `metaphor-density-tic` 从 18.44%→1.11%，短篇 `not-is-comparison` advisory 从 44.67%→9.33%；新规则 `dialectic-hedging-tic` 误报仅 **0.28%（长篇）/ 0.00%（短篇）**。
+  - 1,510 篇真人语料实测：短篇 `advisory` 总提示率从 **77.11% 降至 42.89%**（黑岩 76.00%→45.20%、点众 78.50%→40.00%），长篇从 **39.91% 降至 33.21%**；`女人[，,]你` 误报降至 **0%**，`short-plastic-reaction-tic` 从 19.56%→2.00%，短篇 `metaphor-density-tic` 从 18.44%→1.11%，短篇 `not-is-comparison` advisory 从 44.67%→9.33%；新规则 `dialectic-hedging-tic` 提示率为 **0.28%（长篇）/ 0.00%（短篇）**。
+- **独立复测**（2026-12-15）：按来源分别抽取黑岩 250 篇、点众 200 篇、番茄和七猫各 530 章，恢复七猫换行并按篇幅分别扫描。与基线 `6eae52dc` 对照，至少一条 advisory 的短篇从 332 降至 186，长篇从 494 降至 437；review_required 仍为 15 篇、16 章。未人工逐条标注，提示率不能推断误报率、作者身份或检测精度。
 - **代价**：
   - `story-review` 不再在单次命令中输出逐句文字润色清单，需要作者在剧情定稿后调用 `/story-deslop`；
   - `consistency-checker` 升级为 `sonnet` 后单次核对成本略高于 `haiku`，但因移除了 Opus `narrative-writer`，完整审稿总成本反而显著下降；

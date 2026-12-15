@@ -5,7 +5,7 @@ const fs = require('fs');
 const { loadStyleWhitelist, maskStyleText } = require('./style-whitelist.js');
 const path = require('path');
 
-const USAGE = `Usage: node check-ai-patterns.js [--check] [--json] [--summary] [--mode=auto|long|short] [--fail-on=blocking|review_required|all] [--respect-skip] <file...>
+const USAGE = `Usage: node check-ai-patterns.js [--check] [--json | --summary] [--mode=auto|long|short] [--fail-on=blocking|review_required|all] [--respect-skip] <file...>
        node check-ai-patterns.js --list-review-classes
 
 Detect high-risk AI-flavor prose patterns that need human rewrite:
@@ -43,6 +43,7 @@ Detect high-risk AI-flavor prose patterns that need human rewrite:
 Book-local .deslop-whitelist literal spans are excluded from style scanning (no regex or ancestor inheritance).
 Each finding carries severity: review_required for high-risk stylistic patterns (not-is-comparison / em-dash / voice-contrast / calm-simile / negation-parade / reverse-not-is / trailer-ending / trailer-summary), where single/low-count hits of rhetorical patterns (or moderate narration em-dash density, and all short-mode narration em-dash density) downgrade to semantic advisory and high-density clusters (or long-mode dense narration em-dash / trailer-summary) require explicit review-and-ack. This is a local style/readability soft-gate, not an AIGC detector score; functional human text can be kept with explicit acknowledgement instead of hard-blocked.
 或 advisory (period-stutter / long-paragraph / micro-action-tic / negation-pair-tic / stock-reaction-tic / action-list-tic / abstract-summary-tic / cliche-density-tic / metaphor-density-tic / reasoning-chain-tic / system-notice-formality-tic / overcompressed-prose-tic / low-connective-density-tic / idle-prop-decoration-tic / quote-emphasis-tic / formulaic-parallelism / ellipsis-density-tic / exclamation-density-tic / dramatic-cliche-tic / romance-cliche-tic / short-plastic-reaction-tic / staccato-paragraph-tic / dialectic-hedging-tic，是提示，justified 的长推理/氛围段可保留)。
+--summary 输出一行提示条数，默认不阻断，显式 --fail-on 仍生效。
 --fail-on=blocking 只在出现 hard blocking finding 时退出 1（当前风格规则均为 review_required/advisory，故返回 0）；--fail-on=review_required 在出现 blocking 或 review_required finding 时退出 1（阻断门禁请加 --fail-on=review_required）；默认 --fail-on=all 有任何 finding 即退出 1。
 Each finding also carries review: mechanical（表面形态确定、就地改写或确认保留即可）或 semantic（可能承担叙事功能，需读上下文判断是否保留）；review_required / blocking 一律 mechanical。--list-review-classes 输出完整分类表（JSON）。
 HTML comments (<!-- ... -->, e.g. the 去味:跳过 exemption marker) are metadata, not prose, and are never scanned.
@@ -150,15 +151,15 @@ const CLICHE_PATTERNS = [
 const CLICHE_DENSITY_MIN_HITS = 8;
 const CLICHE_DENSITY_PER_KILO = 12;
 
-// 辩证腔与论文过渡（2025-2026 真 AI 味盲区补漏，advisory only；1,510 篇真人语料实测误报 <0.3%）：
+// 辩证腔与论文过渡（2025-2026 真 AI 味盲区补漏，advisory only；1,510 篇样本中的提示率不代表误报率）：
 // 「换言之 / 某种程度上 / 不可否认的是」单次即提示；「与其说…不如说… / 一方面…另一方面…」与上述合计 ≥2 处提示。
-const DIALECTIC_HEDGING_STRONG_PATTERN = /换言之|(?:从|在)?某种程度上(?:来说|而言|来讲)?|不可否认(?:的是|地)?/g;
+const DIALECTIC_HEDGING_STRONG_PATTERN = /换言之|(?:从|在)?某种程度上(?:来说|而言|来讲)?|不可否认的是/g;
 const DIALECTIC_HEDGING_PAIR_PATTERN = /与其说[^。！？!?\n]{1,24}(?:倒)?不如说|一方面[^。！？!?\n]{1,30}另一方面/g;
 
 // 比喻密度：单个生活化比喻可服务画面；“像/像是/仿佛/如同”成片复现时，
 // 容易变成 AI 式修辞堆叠。排除推测副词“好像”，只做 advisory，修法是删到必要数量并回到具体画面，
 // 不是把“像”换成另一组比喻词。
-const METAPHOR_MARKER_PATTERN = /像是|仿佛|宛如|如同|犹如|(?<![不好头图画影录摄肖])像(?![头像素样话])/g;
+const METAPHOR_MARKER_PATTERN = /(?<!好)像是|仿佛|宛如|如同|犹如|(?<![不好头图画影录摄肖])像(?![头像素样话])/g;
 const METAPHOR_COMPOUND_NOUN_PATTERN = /遗像|炭精像|画像|雕像|铜像|佛像|塑像|神像|头像|人像|肖像|蜡像|录像|影像|偶像|假像|表像|现象|印象|迹象|气象|星象|万象/g;
 const METAPHOR_LIKE_PHRASE_PATTERN = /(?:死|水|冰|火|潮水|石头|木头|机器|纸|铁|鬼|死人|刀|针|网|墙)一样/g;
 const METAPHOR_DENSITY_MIN_HITS = 7;
@@ -410,10 +411,9 @@ const SHORT_DRAMATIC_ACTION_PER_KILO = 6.0;
 // 严禁收录「轻笑/低笑」（实测 0.90× 为人类高口碑女频正常语感）。单章命中 ≥3 处且密度 ≥1.5/千字时提示人工去油。
 const ROMANCE_CLICHE_NARRATION_PATTERN = /指节泛白|眸色一暗|眸光一暗|喉结(?:轻)?滚|声音低(?:沉)?沙哑|声音低哑|耳尖(?:泛红|发烫|微红)|(?:眼神|满眼|语气|带着[^，。\n]{0,4})宠溺|骨节分明的大手|骨节分明|(?:心跳|心头)漏跳?了?一拍|微不可察|拆吞入腹|暧昧流转|木质雪松|眼底(?:掠过|闪过)一丝(?:难以察觉|不易察觉|微不可察)/g;
 const ROMANCE_CLICHE_PATERNAL_PATTERN = /小女人|香香软软|小白兔|(?:^|[“「『"：:\s])女人[，,]你(?!们)/g;
-// 极高危女频言情 AI 套词：单次即出低级 advisory（2000 篇实库几乎零误报），防单次漏网。
+// 极高危女频言情 AI 套词：单次即出低级 advisory，防单次漏网。
 // 注：「微不可察」移至 ≥2 处聚集规则；「小白兔」归入上方聚集词表（常作反差铺垫）；「女人，你」限定句首/引号开首且排除「你们」。
-const ROMANCE_CLICHE_SINGLE_HIGH_RISK_PATTERN = /骨节分明的大手|眼底(?:掠过|闪过)一丝(?:难以察觉|不易察觉|微不可察)|(?:心跳|心头)漏跳?了?一拍|拆吞入腹|小女人|香香软软|(?:^|[“「『"：:\s])女人[，,]你(?!们)/g;
-const ROMANCE_CLICHE_PATERNAL_SINGLE_PATTERN = /小女人|香香软软|(?:^|[“「『"：:\s])女人[，,]你(?!们)/g;
+const ROMANCE_CLICHE_SINGLE_HIGH_RISK_PATTERN = /骨节分明的大手|眼底(?:掠过|闪过)一丝(?:难以察觉|不易察觉|微不可察)|(?:心跳|心头)漏跳?了?一拍|拆吞入腹/g;
 const ROMANCE_CLICHE_WEIBUKECHA_PATTERN = /微不可察/g;
 const ROMANCE_CLICHE_WEIBUKECHA_MIN_HITS = 2;
 const ROMANCE_CLICHE_MIN_HITS = 3;
@@ -517,7 +517,7 @@ const options = {
   json: false,
   summary: false,
   files: [],
-  failOn: 'all',
+  failOn: null,
   mode: 'auto',
   respectSkip: false,
 };
@@ -571,6 +571,9 @@ for (let i = 2; i < process.argv.length; i += 1) {
   }
 }
 
+if (options.summary && options.json) die('--summary and --json are mutually exclusive');
+if (!options.summary && !options.failOn) options.failOn = 'all';
+
 function resolveMode(fullPath, requestedMode) {
   if (requestedMode === 'short' || requestedMode === 'long') return requestedMode;
   if (path.basename(fullPath) === '正文.md') {
@@ -620,6 +623,7 @@ const blockingCount = allFindings.filter((f) => f.severity === 'blocking').lengt
 const reviewRequiredCount = allFindings.filter((f) => f.severity === 'review_required').length;
 const advisoryCount = allFindings.filter((f) => f.severity === 'advisory').length;
 
+if (failed && options.summary) process.exit(2);
 if (options.json) {
   process.stdout.write(`${JSON.stringify({
     fail_on: options.failOn,
@@ -641,10 +645,10 @@ if (options.json) {
 }
 
 if (failed) process.exit(2);
-// --summary 只输出一行体检计数，供 story-review 轻量提醒而不阻断退出。
+// --summary 默认只提醒，显式 --fail-on 仍生效。
 // --fail-on=blocking 只在出现 hard blocking finding 时退出 1；--fail-on=review_required 在 blocking/review_required 时退出 1；
 // 默认 all 沿用「有任何 finding 即 1」。用 process.exitCode 确保 >64KB JSON 管道输出完整刷出后再退出。
-const shouldFail = options.summary
+const shouldFail = options.failOn === null
   ? false
   : options.failOn === 'blocking'
     ? blockingCount > 0
@@ -766,7 +770,7 @@ function applyDensitySeverityGates(findings, proseChars = 0, mode = 'long') {
   const notIsThreshold = mode === 'short'
     ? Math.max(6, Math.round(3 * scale))
     : NOT_IS_BLOCKING_MIN_HITS * scale;
-  const kept = [];
+  let kept = 0;
   for (const f of findings) {
     let block = null;
     if (f.type === 'not-is-comparison' || f.type === 'reverse-not-is') {
@@ -802,9 +806,9 @@ function applyDensitySeverityGates(findings, proseChars = 0, mode = 'long') {
       f.severity = 'advisory';
       f.review = 'semantic';
     }
-    kept.push(f);
+    findings[kept++] = f;
   }
-  findings.splice(0, findings.length, ...kept);
+  findings.length = kept;
 }
 
 function isQuotedMonologueParagraph(para) {
@@ -1550,9 +1554,9 @@ function findRomanceClicheTic(proseLines) {
   for (const { text, lineNo } of proseLines) {
     const trimmed = text.trim();
     if (!trimmed || isDivider(trimmed) || isStructural(trimmed)) continue;
-    const totalText = trimmed.replace(/【[^】\n]*】/g, '');
+    const totalText = trimmed.replace(/【[^】\n]*】/g, ' ');
     totalChars += visibleLength(totalText);
-    const narrative = stripQuoted(trimmed);
+    const narrative = stripQuoted(totalText);
     const isMonsterDevourLine = MONSTER_DEVOUR_CTX_RE.test(narrative);
 
     ROMANCE_CLICHE_NARRATION_PATTERN.lastIndex = 0;
@@ -1565,27 +1569,24 @@ function findRomanceClicheTic(proseLines) {
     }
 
     ROMANCE_CLICHE_PATERNAL_PATTERN.lastIndex = 0;
-    while ((m = ROMANCE_CLICHE_PATERNAL_PATTERN.exec(trimmed)) !== null) {
+    while ((m = ROMANCE_CLICHE_PATERNAL_PATTERN.exec(totalText)) !== null) {
       const cleanMatch = m[0].replace(/^[“「『"：:\s]+/, '');
       hits += 1;
       if (firstLine === null) firstLine = lineNo;
       if (samples.length < 6) samples.push(cleanMatch);
+      if (cleanMatch !== '小白兔') {
+        highRiskHits += 1;
+        if (firstHighRiskLine === null) firstHighRiskLine = lineNo;
+        if (highRiskSamples.length < 6) highRiskSamples.push(cleanMatch);
+      }
     }
 
     ROMANCE_CLICHE_SINGLE_HIGH_RISK_PATTERN.lastIndex = 0;
     while ((m = ROMANCE_CLICHE_SINGLE_HIGH_RISK_PATTERN.exec(narrative)) !== null) {
       if (m[0] === '拆吞入腹' && isMonsterDevourLine) continue;
-      const cleanMatch = m[0].replace(/^[“「『"：:\s]+/, '');
       highRiskHits += 1;
       if (firstHighRiskLine === null) firstHighRiskLine = lineNo;
-      if (highRiskSamples.length < 6) highRiskSamples.push(cleanMatch);
-    }
-    ROMANCE_CLICHE_PATERNAL_SINGLE_PATTERN.lastIndex = 0;
-    while ((m = ROMANCE_CLICHE_PATERNAL_SINGLE_PATTERN.exec(trimmed)) !== null) {
-      const cleanMatch = m[0].replace(/^[“「『"：:\s]+/, '');
-      highRiskHits += 1;
-      if (firstHighRiskLine === null) firstHighRiskLine = lineNo;
-      if (highRiskSamples.length < 6) highRiskSamples.push(cleanMatch);
+      if (highRiskSamples.length < 6) highRiskSamples.push(m[0]);
     }
 
     ROMANCE_CLICHE_WEIBUKECHA_PATTERN.lastIndex = 0;
@@ -1709,7 +1710,7 @@ function findDialecticHedgingTic(proseLines) {
   }];
 }
 
-// 极碎电报体（Wave 3D FN-4，advisory only）：纯叙述自然段 ≥15 段且段长中位数 ≤12 字，
+// 极碎电报体（Wave 3D FN-4，advisory only）：纯叙述自然段 ≥15 段且段长中位数 ≤10 字（短篇 ≤9 字），
 // 抓碎段电报清单（排除纯对白、面板、聊天体与极短片段），不误伤正常手机竖屏 18-30 字短段。
 function findStaccatoParagraphTic(proseLines, mode = 'long') {
   const maxMedian = mode === 'short' ? SHORT_STACCATO_PARA_MAX_MEDIAN : STACCATO_PARA_MAX_MEDIAN;

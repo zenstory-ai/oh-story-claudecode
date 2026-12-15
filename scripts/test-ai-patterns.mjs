@@ -2099,3 +2099,30 @@ describe("check-ai-patterns.js", () => {
     );
   });
 });
+
+test("calibration respects speculative phrases and counts each address once", () => {
+  const file = writeFixture("context.md", [
+    ...Array.from({ length: 12 }, (_, i) => `第${i + 1}次敲门，好像是楼下有人找。`),
+    "他不可否认自己曾收过那封信。",
+    "女人，你过来。",
+  ]);
+  const { findings } = runDetector(["--json", file]).json();
+  assert.deepEqual(findings.filter((f) => ["metaphor-density-tic", "dialectic-hedging-tic"].includes(f.type)), []);
+  assert.match(findings.find((f) => f.type === "romance-cliche-tic").message, /1 处/);
+});
+
+test("summary distinguishes unreadable input from a clean scan and honors explicit gates", () => {
+  const file = writeFixture("gate.md", "换言之，他已经走了。");
+  const missing = runDetector(["--summary", file, file + ".missing"]);
+  assert.equal(missing.status, 2);
+  assert.equal(missing.stdout, "");
+  assert.match(missing.stderr, /unable to read/);
+  assert.equal(runDetector(["--summary", "--fail-on=all", file]).status, 1);
+  assert.equal(runDetector(["--summary", "--fail-on=review_required", file]).status, 0);
+  assert.equal(runDetector(["--summary", "--json", file]).status, 2);
+});
+
+test("panel text cannot inflate romance density", () => {
+  const file = writeFixture("romance-panel.md", "她关了手机。\n【甲：小女人】【乙：香香软软】【丙：小白兔】");
+  assert.equal(runDetector(["--json", file]).json().findings.some((f) => f.type === "romance-cliche-tic"), false);
+});
