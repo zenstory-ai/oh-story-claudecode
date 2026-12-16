@@ -67,8 +67,8 @@
     },
     {
       "path": "skills/story-long-write/references/flow-outline.md",
-      "budget": 4350,
-      "why": "长篇细纲规划、黄金三章、钩子节奏与白话模板（合并原 workflow-outline/outline-template/opening-design/plot-core-methods/long-chapter-hooks/long-suspense/long-reversal）。（2026-11-27 结合 noveldb 与端到端实战校准男女频卷纲分轨、2200字单章1–2场容量与免费段控字规则）"
+      "budget": 4680,
+      "why": "长篇细纲规划、黄金三章、钩子节奏与白话模板（合并原 workflow-outline/outline-template/opening-design/plot-core-methods/long-chapter-hooks/long-suspense/long-reversal）。（2026-11-27 校准男女频卷纲分轨与单章容量；2026-12-16 补齐四档详略、高潮期待反推与中后期阶段迁移，显式 +330）"
     },
     {
       "path": "skills/story-long-write/references/flow-drafting.md",
@@ -1422,7 +1422,7 @@
             "skills/story-setup/references/agent-references/agent-quality.md",
             "skills/story-setup/references/agent-references/long-quality.md"
           ],
-          "budget": 13200
+          "budget": 13560
         },
         {
           "label": "短篇审查（short profile）",
@@ -1794,10 +1794,10 @@
         {
           "label": "常规",
           "files": [],
-          "budget": 13450
+          "budget": 13800
         }
       ],
-      "why": "2026-11-22 重构：Stage 3 收拢为 RH/TR + EM 双索引。"
+      "why": "2026-11-22 重构：Stage 3 收拢为 RH/TR + EM 双索引。2026-12-16：补齐三层同轴诊断（中期目标×认同感×上位补偿）与详略时间拆解（+350，仍远低于 35K 上限）。"
     },
     {
       "label": "长篇拆文 Stage 4 角色与设定",

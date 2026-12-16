@@ -55,7 +55,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "f8a961b5a356a97cf3924784340d74869324e9b6884761f4b05bb35385dd4937",
+      "packageDigest": "886aa467a9c7b2dea75cf2250986e48dfff54de75bbc491c3737e97a8fff4e5f",
       "path": "skills/story",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -68,12 +68,12 @@
         "skill:worldwonderer/story-cover@1.1.22",
         "skill:worldwonderer/story-deslop@1.1.68",
         "skill:worldwonderer/story-import@1.0.61",
-        "skill:worldwonderer/story-long-analyze@1.1.56",
+        "skill:worldwonderer/story-long-analyze@1.1.58",
         "skill:worldwonderer/story-long-scan@1.1.35",
-        "skill:worldwonderer/story-long-write@1.2.37",
-        "skill:worldwonderer/story-review@1.1.74",
-        "skill:worldwonderer/story-setup@1.2.40",
-        "skill:worldwonderer/story-short-analyze@1.1.45",
+        "skill:worldwonderer/story-long-write@1.2.39",
+        "skill:worldwonderer/story-review@1.1.76",
+        "skill:worldwonderer/story-setup@1.2.42",
+        "skill:worldwonderer/story-short-analyze@1.1.46",
         "skill:worldwonderer/story-short-scan@1.1.30",
         "skill:worldwonderer/story-short-write@1.2.33"
       ],
@@ -85,7 +85,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.0.77"
+      "version": "1.0.78"
     },
     {
       "catalogMigration": true,
@@ -206,7 +206,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "ca1737f26a37df34904fe419c9efa4c454fb3b2d164ded102642f28b188bba4a",
+      "packageDigest": "dcf729f7962e7adb47df610310ddc53f93cf94702f9837036bf1236720d3b573",
       "path": "skills/story-long-analyze",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -226,7 +226,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.1.57"
+      "version": "1.1.58"
     },
     {
       "catalogMigration": true,
@@ -278,7 +278,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "56a82583b832fcd0a04f985ae1d8cd3cb9b49d63cabfc3dd827b524aa50a0b53",
+      "packageDigest": "92e090024738c81f94d36eaece682d2dba46b8ed44fd265eebff09d3e6adbfa5",
       "path": "skills/story-long-write",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -297,7 +297,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.2.38"
+      "version": "1.2.39"
     },
     {
       "catalogMigration": true,
@@ -313,7 +313,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "db6d2302e1d84c39e514d6f96cc6ade12870c2db657981d05c5a2207512bda83",
+      "packageDigest": "27b483569b5fb60be5fb50bf385122edd35976ceb4009257e040dbbe776cf375",
       "path": "skills/story-review",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -332,7 +332,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.1.75"
+      "version": "1.1.76"
     },
     {
       "catalogMigration": true,
@@ -348,7 +348,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "5ae8d099437c8d17660335ccdf1498d8123e84901721896b2d9abcbc1c667ec2",
+      "packageDigest": "14092ea85ad36c375bed7e915196e353d3f9d61f6a293d0e417e09148cbec948",
       "path": "skills/story-setup",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -367,7 +367,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.2.41"
+      "version": "1.2.42"
     },
     {
       "catalogMigration": true,
@@ -383,7 +383,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "028bbff0b4bf79544a5744aaa1d0853d4ea85298cfd9d38b208ed825ae5e92d8",
+      "packageDigest": "857b986d478e4af86e73135c868da165da102e6e00abe18d4ebcb4bfa3aeb84a",
       "path": "skills/story-short-analyze",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -400,7 +400,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.1.45"
+      "version": "1.1.46"
     },
     {
       "catalogMigration": true,
