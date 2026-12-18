@@ -829,7 +829,7 @@ function createWorkspaceEventHub(workspaceRoot, { debounceMs = 250, maxWaitMs = 
   let debounceTimer = null;
   let maxWaitTimer = null;
   let heartbeatTimer = null;
-  let watcherStarted = false;
+  let startPromise = null;
   let closed = false;
 
   function writeEvent(response, eventName, payload) {
@@ -908,49 +908,52 @@ function createWorkspaceEventHub(workspaceRoot, { debounceMs = 250, maxWaitMs = 
     }
   }
 
-  async function startWatching() {
-    if (watcherStarted || closed) return;
-    watcherStarted = true;
-    let realRoot;
-    try {
-      realRoot = await existingRealRoot(workspaceRoot);
-    } catch {
-      watcherStarted = false;
-      return;
-    }
-    if (closed || clients.size === 0) {
-      watcherStarted = false;
-      return;
-    }
-    try {
-      const watcher = watch(realRoot, { recursive: true, persistent: false }, (_eventType, filename) => {
-        enqueuePath(filename || ".");
-      });
-      watcher.on("error", () => {});
-      watchers.add(watcher);
-    } catch {
-      await addFallbackWatchers(realRoot);
-    }
-    if (!heartbeatTimer && !closed && clients.size > 0) {
-      heartbeatTimer = setInterval(() => {
-        for (const client of [...clients]) {
-          if (client.destroyed || client.writableEnded) {
-            removeClient(client);
-            continue;
+  function startWatching() {
+    if (closed) return Promise.resolve();
+    if (startPromise) return startPromise;
+    startPromise = (async () => {
+      let realRoot;
+      try {
+        realRoot = await existingRealRoot(workspaceRoot);
+      } catch {
+        startPromise = null;
+        return;
+      }
+      if (closed || clients.size === 0) {
+        startPromise = null;
+        return;
+      }
+      try {
+        const watcher = watch(realRoot, { recursive: true, persistent: false }, (_eventType, filename) => {
+          enqueuePath(filename || ".");
+        });
+        watcher.on("error", () => {});
+        watchers.add(watcher);
+      } catch {
+        await addFallbackWatchers(realRoot);
+      }
+      if (!heartbeatTimer && !closed && clients.size > 0) {
+        heartbeatTimer = setInterval(() => {
+          for (const client of [...clients]) {
+            if (client.destroyed || client.writableEnded) {
+              removeClient(client);
+              continue;
+            }
+            try {
+              client.write(": heartbeat\n\n");
+            } catch {
+              removeClient(client);
+            }
           }
-          try {
-            client.write(": heartbeat\n\n");
-          } catch {
-            removeClient(client);
-          }
-        }
-      }, heartbeatMs);
-      heartbeatTimer.unref?.();
-    }
+        }, heartbeatMs);
+        heartbeatTimer.unref?.();
+      }
+    })();
+    return startPromise;
   }
 
   function stopWatching() {
-    watcherStarted = false;
+    startPromise = null;
     if (debounceTimer) {
       clearTimeout(debounceTimer);
       debounceTimer = null;
@@ -979,7 +982,7 @@ function createWorkspaceEventHub(workspaceRoot, { debounceMs = 250, maxWaitMs = 
     }
   }
 
-  function handleStream(request, response) {
+  async function handleStream(request, response) {
     if (closed) {
       response.writeHead(503, responseHeaders("application/json; charset=utf-8"));
       response.end(JSON.stringify({ error: { code: "server_closing", message: "服务正在关闭" } }));
@@ -993,13 +996,17 @@ function createWorkspaceEventHub(workspaceRoot, { debounceMs = 250, maxWaitMs = 
     });
     response.flushHeaders?.();
     clients.add(response);
-    writeEvent(response, "ready", { type: "ready", workspaceRevision });
-    void startWatching();
 
     const onDisconnect = () => removeClient(response);
     request.on("close", onDisconnect);
     response.on("close", onDisconnect);
     response.on("error", onDisconnect);
+
+    // 等待底层 fs.watch 就绪后再发 ready，避免 Linux inotify 挂载前漏掉紧随其后的写盘事件。
+    await startWatching();
+    if (!closed && clients.has(response)) {
+      writeEvent(response, "ready", { type: "ready", workspaceRevision });
+    }
   }
 
   function close() {
@@ -1032,7 +1039,7 @@ export function createDashboardServer({ root, allowNetwork = false }) {
         return;
       }
       if (request.method === "GET" && url.pathname === "/api/events") {
-        eventHub.handleStream(request, response);
+        await eventHub.handleStream(request, response);
         return;
       }
       if (request.method === "GET" && url.pathname === "/api/workspace") {
