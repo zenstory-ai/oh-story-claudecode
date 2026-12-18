@@ -74,6 +74,7 @@ const elements = {
   themeButton: document.querySelector("#themeButton"),
   mobileBackButton: document.querySelector("#mobileBackButton"),
   editorEmpty: document.querySelector("#editorEmpty"),
+  emptyQuickOpen: document.querySelector("#emptyQuickOpen"),
   editorWorkspace: document.querySelector("#editorWorkspace"),
   externalUpdateBanner: document.querySelector("#externalUpdateBanner"),
   externalUpdateMessage: document.querySelector("#externalUpdateMessage"),
@@ -373,10 +374,13 @@ function createTreeEntry(node, depth = 0, { isSearchResult = false } = {}) {
     button.append(label);
   }
 
-  const extension = document.createElement("span");
-  extension.className = "file-ext";
-  extension.textContent = fileExtension(node.name);
-  button.append(extension);
+  const ext = fileExtension(node.name).toLowerCase();
+  if (ext && ext !== "md" && node.editable) {
+    const extension = document.createElement("span");
+    extension.className = "file-ext";
+    extension.textContent = ext;
+    button.append(extension);
+  }
   if (node.editable) {
     button.addEventListener("click", () => openFile(node.path));
   }
@@ -597,8 +601,8 @@ function renderTree() {
         ? `搜索未完成，暂时无法确认是否存在“${query}”`
         : `没有找到“${query}”`
       : state.activeView === "libraries"
-        ? "工作区里还没有拆文库。运行拆文 skill 后，档案会出现在这里。"
-        : "还没有识别到写作项目。长篇需包含正文、大纲、设定或追踪目录；短篇需包含正文.md，并同时包含构思.md、大纲.md、小节大纲.md或设定.md。";
+        ? "暂无拆文库"
+        : "暂无写作项目";
     message.append(text);
     elements.fileTree.append(message);
     const truncation = searchTruncationMessage();
@@ -611,6 +615,7 @@ function renderTree() {
       status.append(statusText);
       elements.fileTree.append(status);
     }
+    if (!query) renderEmptyQuickOpen();
     return;
   }
 
@@ -650,6 +655,52 @@ function renderTree() {
     elements.fileTree.append(list);
   }
   if (state.revealTreePath) window.requestAnimationFrame(revealCurrentRow);
+  renderEmptyQuickOpen();
+}
+
+function collectLoadedEditableFiles(nodes, limit = 3, out = []) {
+  for (const node of nodes || []) {
+    if (out.length >= limit) break;
+    if (node.type === "file" && node.editable) {
+      out.push(node);
+    } else if (node.type === "directory" && node.loaded && node.children?.length) {
+      collectLoadedEditableFiles(node.children, limit, out);
+    }
+  }
+  return out;
+}
+
+function renderEmptyQuickOpen() {
+  if (!elements.emptyQuickOpen) return;
+  const files = collectLoadedEditableFiles(state.workspace?.[state.activeView] || [], 3);
+  if (!files.length) {
+    elements.emptyQuickOpen.hidden = true;
+    elements.emptyQuickOpen.replaceChildren();
+    return;
+  }
+  elements.emptyQuickOpen.replaceChildren();
+  files.forEach((node) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "empty-quick-item";
+    button.dataset.path = node.path;
+    button.title = node.path;
+    button.innerHTML = iconSvg("file");
+    const name = document.createElement("span");
+    name.className = "empty-quick-name";
+    name.textContent = node.name;
+    button.append(name);
+    const parent = relativeParentPath(node.path);
+    if (parent) {
+      const sub = document.createElement("span");
+      sub.className = "empty-quick-parent";
+      sub.textContent = parent;
+      button.append(sub);
+    }
+    button.addEventListener("click", () => openFile(node.path));
+    elements.emptyQuickOpen.append(button);
+  });
+  elements.emptyQuickOpen.hidden = false;
 }
 
 function truncationMessage(scanErrors = []) {
@@ -684,7 +735,7 @@ function renderWorkspace() {
   if (elements.workspaceName.textContent !== workspace.name) {
     elements.workspaceName.textContent = workspace.name;
   }
-  const tooltip = `${workspace.path} · 本地工作区 · 文稿不会上传`;
+  const tooltip = workspace.path;
   if (elements.workspaceIdentity && elements.workspaceIdentity.title !== tooltip) {
     elements.workspaceIdentity.title = tooltip;
   }
@@ -1142,7 +1193,7 @@ function updateCursorPosition() {
   const before = content.slice(0, caret);
   const lines = before.split("\n");
   updateActiveGutterLine(lines.length);
-  elements.cursorPosition.textContent = `第 ${lines.length} 行，第 ${[...lines.at(-1)].length + 1} 列`;
+  elements.cursorPosition.textContent = `${lines.length} 行 ${[...lines.at(-1)].length + 1} 列`;
 }
 
 function updateActiveGutterLine(currentLine) {
@@ -1747,7 +1798,56 @@ function renderPreviewContent() {
     : codeDocumentToSafeHtml(elements.editorInput.value, state.activeFile?.name);
 }
 
-function setMode(mode) {
+function lineStartOffset(content, lineNumber) {
+  const target = Math.max(1, Math.floor(Number(lineNumber) || 1));
+  if (target === 1) return 0;
+  let currentLine = 1;
+  for (let i = 0; i < content.length; i += 1) {
+    if (content[i] === "\n") {
+      currentLine += 1;
+      if (currentLine === target) return i + 1;
+    }
+  }
+  return content.length;
+}
+
+function jumpEditorToLine(lineNumber) {
+  const input = elements.editorInput;
+  const text = input.value;
+  const totalLines = text.split("\n").length;
+  const targetLine = Math.max(1, Math.min(totalLines, Math.floor(Number(lineNumber) || 1)));
+  const offset = lineStartOffset(text, targetLine);
+  input.focus();
+  if (typeof input.setSelectionRange === "function") {
+    input.setSelectionRange(offset, offset);
+  }
+  updateCursorPosition();
+  window.requestAnimationFrame(() => {
+    if (state.mode !== "edit") return;
+    if (state.showLineNumbers) updateLineNumbers();
+    const gutterLine = elements.lineNumbersGutter?.querySelector?.(`.gutter-line[data-line='${targetLine}']`);
+    let lineTop;
+    if (gutterLine && Number.isFinite(gutterLine.offsetTop)) {
+      lineTop = gutterLine.offsetTop;
+    } else {
+      const style = window.getComputedStyle(input);
+      const lineHeight = parseFloat(style.lineHeight) || 28;
+      const padTop = parseFloat(style.paddingTop) || 0;
+      lineTop = padTop + (targetLine - 1) * lineHeight;
+    }
+    const desiredTop = Math.max(0, lineTop - Math.max(0, (input.clientHeight || 0) / 2));
+    if (typeof input.scrollTo === "function") {
+      input.scrollTo({ top: desiredTop, behavior: "smooth" });
+    } else {
+      input.scrollTop = desiredTop;
+      if (elements.lineNumbersGutter) {
+        elements.lineNumbersGutter.scrollTop = desiredTop;
+      }
+    }
+  });
+}
+
+function setMode(mode, { targetLine } = {}) {
   state.mode = mode;
   refreshChapterNavHrefs();
   elements.modeButtons.forEach((button) => {
@@ -1759,16 +1859,20 @@ function setMode(mode) {
   if (elements.cursorPosition) {
     elements.cursorPosition.hidden = previewing;
   }
-  if (previewing) {
-    renderPreviewContent();
-  } else {
-    window.requestAnimationFrame(() => elements.editorInput.focus());
-  }
   const pane = previewing ? elements.previewPane : elements.editorInput;
   if (state.activeFile && pane.dataset.documentPath !== state.activeFile.path) {
     pane.dataset.documentPath = state.activeFile.path;
-    pane.scrollTop = 0;
-    pane.scrollLeft = 0;
+    if (!(mode === "edit" && Number.isFinite(targetLine))) {
+      pane.scrollTop = 0;
+      pane.scrollLeft = 0;
+    }
+  }
+  if (previewing) {
+    renderPreviewContent();
+  } else if (Number.isFinite(targetLine)) {
+    jumpEditorToLine(targetLine);
+  } else {
+    window.requestAnimationFrame(() => elements.editorInput.focus());
   }
   scheduleLineNumbers();
   syncViewState();
@@ -1842,6 +1946,7 @@ async function saveFile({ force = false } = {}) {
         selectionEnd: elements.editorInput.selectionEnd || 0,
         scrollTop: elements.editorInput.scrollTop || 0,
       };
+      document.body.classList.add("conflict-open");
       elements.conflictDialog.showModal();
       // 初始焦点绝不落在「覆盖保存」上，优先聚焦最安全的「复制我的修改」
       window.requestAnimationFrame(() => elements.copyConflictButton?.focus());
@@ -1878,6 +1983,7 @@ async function deleteFile() {
       elements.editorInput.value = "";
       elements.editorWorkspace.hidden = true;
       elements.editorEmpty.hidden = false;
+      renderEmptyQuickOpen();
       document.body.classList.remove("document-open");
       hideExternalUpdateBanner();
       setDirty(false);
@@ -2071,6 +2177,16 @@ elements.modeButtons.forEach((button) => {
   button.addEventListener("click", () => setMode(button.dataset.mode));
 });
 
+elements.previewPane.addEventListener("dblclick", (event) => {
+  if (!state.activeFile || state.mode !== "preview") return;
+  if (event.target?.closest?.("a, button")) return;
+  const selected = window.getSelection?.()?.toString().trim() || "";
+  if (selected.length > 12) return;
+  const lineEl = event.target?.closest?.("[data-line]");
+  const line = lineEl ? Number(lineEl.dataset.line) : 1;
+  setMode("edit", { targetLine: Number.isFinite(line) && line >= 1 ? line : 1 });
+});
+
 elements.closeConflictButton?.addEventListener("click", () => {
   elements.conflictDialog.close("cancel");
 });
@@ -2089,6 +2205,7 @@ elements.forceSaveConflictButton?.addEventListener("click", () => {
 });
 
 elements.conflictDialog.addEventListener("close", () => {
+  document.body.classList.remove("conflict-open");
   const action = elements.conflictDialog.returnValue;
   if (action === "reload" && state.activeFile) {
     openFile(state.activeFile.path, {
@@ -2121,6 +2238,10 @@ document.addEventListener("keydown", (event) => {
     event.preventDefault();
     elements.treeSearch.focus();
     elements.treeSearch.select();
+  }
+  if (modifier && event.key.toLocaleLowerCase() === "e" && state.activeFile) {
+    event.preventDefault();
+    setMode(state.mode === "edit" ? "preview" : "edit");
   }
 });
 
