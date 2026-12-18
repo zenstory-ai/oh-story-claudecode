@@ -2,9 +2,11 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 
-test("@mobile 正文和区间细纲各读下一章，单章细纲接回所在区间，读到末章后能发现新章", async ({ page, request }) => {
+test("@mobile 正文和区间细纲支持上一章、细纲正文互跳与下一章，读到末章后能发现新章", async ({ page, request }) => {
   const { workspace } = await (await request.get("/api/workspace")).json();
   const book = await mkdtemp(resolve(workspace.path, "翻章测试-"));
+  const prevLink = page.locator("#prevChapter");
+  const pairLink = page.locator("#pairChapter");
   const link = page.locator("#nextChapter");
   const open = (file) => page.goto(`/?${new URLSearchParams({ file: basename(book) + "/" + file })}`);
   try {
@@ -14,7 +16,10 @@ test("@mobile 正文和区间细纲各读下一章，单章细纲接回所在区
     for (const file of files) await writeFile(resolve(book, file), file);
 
     await open(files[0]);
-    await expect(link).toHaveText("下一章正文");
+    await expect(prevLink).toBeHidden();
+    await expect(pairLink).toHaveText("查看细纲");
+    await expect(pairLink).toHaveAttribute("title", "细纲_第2-5章.md");
+    await expect(link).toHaveText("下一章 →");
     await page.locator("#editorInput").fill("未保存的正文");
     page.once("dialog", (dialog) => dialog.dismiss());
     await link.click();
@@ -22,6 +27,8 @@ test("@mobile 正文和区间细纲各读下一章，单章细纲接回所在区
     page.once("dialog", (dialog) => dialog.accept());
     await link.click();
     await expect(page.locator("#editorTitle")).toHaveText("第10章.md");
+    await expect(prevLink).toHaveText("← 上一章");
+    await expect(prevLink).toHaveAttribute("title", "第2章.md");
     await expect(link).toBeHidden();
     await writeFile(resolve(book, "正文/第11章.md"), "新章");
     const back = page.locator("#mobileBackButton");
@@ -40,10 +47,16 @@ test("@mobile 正文和区间细纲各读下一章，单章细纲接回所在区
     await expect(link).toHaveAttribute("title", "细纲_第2-5章.md");
     await link.click();
     await expect(page.locator("#editorTitle")).toHaveText("细纲_第2-5章.md");
-    await expect(link).toHaveText("下一章细纲");
+    await expect(pairLink).toHaveText("查看正文");
+    await expect(pairLink).toHaveAttribute("title", "第2章.md");
+    await expect(link).toHaveText("下一章 →");
     await link.click();
     await expect(page.locator("#editorTitle")).toHaveText("细纲_第7章.md");
     await expect(link).toBeHidden();
+    await prevLink.click();
+    await expect(page.locator("#editorTitle")).toHaveText("细纲_第2-5章.md");
+    await pairLink.click();
+    await expect(page.locator("#editorTitle")).toHaveText("第2章.md");
   } finally {
     await rm(book, { recursive: true, force: true });
   }

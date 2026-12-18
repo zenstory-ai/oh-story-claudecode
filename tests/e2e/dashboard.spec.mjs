@@ -12,15 +12,19 @@ test("用现有 demo 浏览拆文库、搜索项目并编辑保存", async ({ pa
   await page.goto("/");
   await expect(page).toHaveTitle(/OH STORY/);
   await expect(page.getByText("OH STORY", { exact: true })).toBeVisible();
-  await expect(page.locator("#connectionStatus")).toContainText("仅本机");
-  await expect(page.locator("#libraryCount")).toHaveText("2");
-  await expect(page.locator("#projectCount")).toHaveText("1");
-  await expect(page.locator("#fileCount")).not.toHaveText("—");
+  // 在线态隐藏常驻绿点胶囊，仅异常断连时显示；顶栏无冗余统计块
+  await expect(page.locator("#connectionStatus")).toBeHidden();
+  await expect(page.locator("#librariesBadge")).toHaveText("2");
+  await expect(page.locator("#projectsBadge")).toHaveText("1");
+  // 同时存在拆文库与写作项目时，默认优先进入「写作项目」
+  await expect(page.locator("#projectsTab")).toHaveAttribute("aria-selected", "true");
 
-  await page.locator("#librariesTab").focus();
+  await page.locator("#projectsTab").focus();
+  await page.locator("#projectsTab").press("ArrowLeft");
+  await expect(page.locator("#librariesTab")).toHaveAttribute("aria-selected", "true");
   await page.locator("#librariesTab").press("ArrowRight");
   await expect(page.locator("#projectsTab")).toHaveAttribute("aria-selected", "true");
-  await page.locator("#projectsTab").press("ArrowLeft");
+  await page.locator("#librariesTab").click();
   await expect(page.locator("#librariesTab")).toHaveAttribute("aria-selected", "true");
 
   await expect(page.locator("#fileTree")).toContainText("盘龙");
@@ -93,15 +97,12 @@ test("从真实 demo 删除文稿前明确确认并刷新文件树", async ({ pa
     "拆文库/盘龙/概要.md",
   ];
   const filePath = retryFiles[testInfo.retry];
-  await page.goto("/");
-  await expect(page.locator("#fileCount")).toContainText("+");
-  const initialFileCount = Number(
-    (await page.locator("#fileCount").textContent()).replace(/[,+]/g, ""),
-  );
-  expect(Number.isFinite(initialFileCount)).toBeTruthy();
+  await page.goto("/?view=libraries");
+  const targetRow = page.locator(`.file-row[data-path='${filePath}']`);
+  await expect(targetRow).toBeVisible();
 
   const fileName = filePath.split("/").at(-1);
-  await page.locator(`.file-row[data-path='${filePath}']`).click();
+  await targetRow.click();
   await expect(page.locator("#editorTitle")).toHaveText(fileName);
 
   // 断言写在 dialog 回调里就等于没写：对话框不弹时回调根本不跑。
@@ -118,7 +119,6 @@ test("从真实 demo 删除文稿前明确确认并刷新文件树", async ({ pa
   expect(dismissed.message).toContain("无法撤销");
 
   await expect(page.locator(`.file-row[data-path='${filePath}']`)).toHaveCount(1);
-  await expect(page.locator("#fileCount")).toHaveText(`${initialFileCount}+`);
   await expect(page.locator("#editorTitle")).toHaveText(fileName);
   const survived = await request.get(`/api/file?path=${encodeURIComponent(filePath)}`);
   expect(survived.status()).toBe(200);
@@ -137,7 +137,6 @@ test("从真实 demo 删除文稿前明确确认并刷新文件树", async ({ pa
   await expect(page.locator("#toastRegion")).toContainText("已删除");
   await expect(page.locator("#editorEmpty")).toBeVisible();
   await expect(page.locator(`.file-row[data-path='${filePath}']`)).toHaveCount(0);
-  await expect(page.locator("#fileCount")).toHaveText(`${initialFileCount - 1}+`);
 
   const deleted = await request.get(`/api/file?path=${encodeURIComponent(filePath)}`);
   expect(deleted.status()).toBe(404);
@@ -146,8 +145,8 @@ test("从真实 demo 删除文稿前明确确认并刷新文件树", async ({ pa
 test("保存途中切走文稿，结果不能落到新打开的那份上", async ({ page, request }) => {
   const fileA = "拆文库/盘龙/文风.md";
   const fileB = "拆文库/盘龙/拆文报告.md";
-  await page.goto("/");
-  await expect(page.locator("#fileCount")).not.toHaveText("—");
+  await page.goto("/?view=libraries");
+  await expect(page.locator(`.file-row[data-path='${fileA}']`)).toBeVisible();
 
   // 把 PUT 拖慢，模拟网盘目录、杀软扫描导致的慢保存
   await page.route("**/api/file", async (route) => {
@@ -197,8 +196,8 @@ test("保存途中切走文稿，结果不能落到新打开的那份上", async
 
 test("保存途中继续敲的字仍算未保存", async ({ page, request }) => {
   const filePath = "拆文库/盘龙/文风.md";
-  await page.goto("/");
-  await expect(page.locator("#fileCount")).not.toHaveText("—");
+  await page.goto("/?view=libraries");
+  await expect(page.locator(`.file-row[data-path='${filePath}']`)).toBeVisible();
   await page.route("**/api/file", async (route) => {
     if (route.request().method() === "PUT") {
       await new Promise((accept) => setTimeout(accept, 1500));
@@ -401,10 +400,6 @@ test("目录读取失败时提示权限或挂载问题，而不是伪装成空�
   await page.goto("/");
   await expect(page.locator("#treeTruncationNotice")).toContainText("拆文库无法读取");
   await expect(page.locator("#treeTruncationNotice")).toContainText("检查这些目录的访问权限和外挂盘挂载状态");
-  await expect(page.locator("#fileCount")).toHaveAttribute(
-    "title",
-    "文稿随目录展开按需加载，不预先遍历整个工作区",
-  );
 });
 
 test("顶层目录自动加载失败后停止重取，只在用户点击时重试", async ({ page }) => {
@@ -421,7 +416,9 @@ test("顶层目录自动加载失败后停止重取，只在用户点击时重�
         loaded: false,
       },
     ];
+    payload.projects = [];
     payload.stats.libraries = 1;
+    payload.stats.projects = 0;
     await route.fulfill({ response, json: payload });
   });
   await page.route("**/api/tree?*", async (route) => {

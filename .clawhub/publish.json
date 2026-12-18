@@ -55,7 +55,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "886aa467a9c7b2dea75cf2250986e48dfff54de75bbc491c3737e97a8fff4e5f",
+      "packageDigest": "aa9fc62bab4573e7f7add01d2040693123e79534ec20fab261a93ff29e572ebe",
       "path": "skills/story",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -85,7 +85,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.0.78"
+      "version": "1.0.79"
     },
     {
       "catalogMigration": true,

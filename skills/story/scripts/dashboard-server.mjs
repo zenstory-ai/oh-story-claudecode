@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { spawn } from "node:child_process";
-import { realpathSync } from "node:fs";
+import { realpathSync, watch } from "node:fs";
 import { createServer } from "node:http";
 import {
   chmod,
@@ -24,7 +24,8 @@ const ASSET_DIR = fileURLToPath(new URL("../assets/", import.meta.url));
 const EDITABLE_EXTENSIONS = new Set([".md", ".txt", ".json", ".yaml", ".yml", ".toml"]);
 const LONG_PROJECT_DIRECTORY_MARKERS = new Set(["正文", "大纲", "设定", "追踪"]);
 const SHORT_PROJECT_BODY_FILE = "正文.md";
-const SHORT_PROJECT_COMPANION_FILES = new Set(["小节大纲.md", "设定.md"]);
+const SHORT_PROJECT_COMPANION_FILES = new Set(["小节大纲.md", "设定.md", "构思.md", "大纲.md"]);
+const SHORT_PROJECT_DRAFT_MARKERS = ["小节大纲.md", "设定.md"];
 const IGNORED_DIRECTORIES = new Set([
   ".git",
   ".omc",
@@ -57,11 +58,12 @@ const CONTENT_TYPES = {
 };
 
 export class DashboardError extends Error {
-  constructor(status, code, message) {
+  constructor(status, code, message, details = null) {
     super(message);
     this.name = "DashboardError";
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -131,6 +133,13 @@ function hasIgnoredDirectorySegment(realRoot, targetDirectory) {
 function compareTreeEntries(left, right) {
   if (left.type !== right.type) {
     return left.type === "directory" ? -1 : 1;
+  }
+  if (left.type === "directory") {
+    const leftIsStory = left.name === ".story";
+    const rightIsStory = right.name === ".story";
+    if (leftIsStory !== rightIsStory) {
+      return leftIsStory ? 1 : -1;
+    }
   }
   return left.name.localeCompare(right.name, "zh-CN", { numeric: true, sensitivity: "base" });
 }
@@ -390,7 +399,7 @@ async function findProjectRoots(
   const isShortProject =
     (childFileNames.has(SHORT_PROJECT_BODY_FILE) &&
       [...SHORT_PROJECT_COMPANION_FILES].some((marker) => childFileNames.has(marker))) ||
-    [...SHORT_PROJECT_COMPANION_FILES].every((marker) => childFileNames.has(marker));
+    SHORT_PROJECT_DRAFT_MARKERS.every((marker) => childFileNames.has(marker));
   if (isLongProject || isShortProject) {
     projects.push({
       absolutePath: currentPath,
@@ -671,7 +680,8 @@ async function saveWorkspaceFile(root, payload) {
   if (Buffer.byteLength(payload.content) > MAX_FILE_BYTES) {
     throw new DashboardError(413, "file_too_large", "文件超过 2 MiB，无法保存");
   }
-  if (!/^[a-f0-9]{64}$/.test(payload.expectedVersion || "")) {
+  const force = payload.force === true;
+  if (!force && !/^[a-f0-9]{64}$/.test(payload.expectedVersion || "")) {
     throw new DashboardError(400, "missing_file_version", "保存请求缺少文件版本，请重新载入后再试");
   }
 
@@ -686,11 +696,18 @@ async function saveWorkspaceFile(root, payload) {
       throw error;
     }
     const currentContent = await readFile(current.absolutePath, "utf8");
-    if (fileVersion(currentContent) !== payload.expectedVersion) {
+    const currentVersion = fileVersion(currentContent);
+    if (!force && currentVersion !== payload.expectedVersion) {
       throw new DashboardError(
         409,
         "file_changed",
         "文件已被其他程序修改。请重新载入后再保存，避免覆盖新内容。",
+        {
+          currentVersion,
+          mtimeMs: current.info.mtimeMs,
+          size: Buffer.byteLength(currentContent),
+          lines: currentContent.split(/\r\n|\r|\n/).length,
+        },
       );
     }
 
@@ -745,6 +762,11 @@ async function deleteWorkspaceFile(root, payload) {
 }
 
 async function serveStaticFile(requestPath, response) {
+  if (requestPath === "/favicon.ico") {
+    response.writeHead(204, responseHeaders("image/svg+xml; charset=utf-8"));
+    response.end();
+    return;
+  }
   const assetName = requestPath === "/" ? "index.html" : requestPath.slice(1);
   if (!["index.html", "tokens.css", "styles.css", "app.js"].includes(assetName)) {
     sendJson(response, 404, { error: { code: "not_found", message: "页面不存在" } });
@@ -787,14 +809,230 @@ function assertLocalRequest(request, allowNetwork) {
   }
 }
 
+function isIgnoredWatchPath(posixPath) {
+  if (!posixPath || posixPath === ".") return false;
+  const segments = posixPath.split("/").filter(Boolean);
+  if (segments.length === 0) return false;
+  const leaf = segments.at(-1);
+  if (leaf.includes(".story-dashboard-") && leaf.endsWith(".tmp")) {
+    return true;
+  }
+  return segments.slice(0, -1).some((segment) => shouldIgnoreDirectory(segment)) ||
+    shouldIgnoreDirectory(leaf);
+}
+
+function createWorkspaceEventHub(workspaceRoot, { debounceMs = 250, maxWaitMs = 500, heartbeatMs = 20_000 } = {}) {
+  const clients = new Set();
+  const watchers = new Set();
+  const pendingPaths = new Set();
+  let workspaceRevision = 0;
+  let debounceTimer = null;
+  let maxWaitTimer = null;
+  let heartbeatTimer = null;
+  let watcherStarted = false;
+  let closed = false;
+
+  function writeEvent(response, eventName, payload) {
+    if (response.destroyed || response.writableEnded) return false;
+    try {
+      response.write(`event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function flushChanges() {
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+      debounceTimer = null;
+    }
+    if (maxWaitTimer) {
+      clearTimeout(maxWaitTimer);
+      maxWaitTimer = null;
+    }
+    if (pendingPaths.size === 0 || clients.size === 0) {
+      pendingPaths.clear();
+      return;
+    }
+    const paths = [...pendingPaths].slice(0, 200);
+    pendingPaths.clear();
+    workspaceRevision += 1;
+    const payload = { type: "changed", paths, workspaceRevision };
+    for (const client of [...clients]) {
+      if (!writeEvent(client, "changed", payload)) {
+        removeClient(client);
+      }
+    }
+  }
+
+  function enqueuePath(rawPath) {
+    if (closed || clients.size === 0) return;
+    const normalized = rawPath ? toPosixPath(String(rawPath)).replace(/^\/+/, "") : ".";
+    if (normalized !== "." && isIgnoredWatchPath(normalized)) return;
+    pendingPaths.add(normalized || ".");
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(flushChanges, debounceMs);
+    debounceTimer.unref?.();
+    if (!maxWaitTimer) {
+      maxWaitTimer = setTimeout(flushChanges, maxWaitMs);
+      maxWaitTimer.unref?.();
+    }
+  }
+
+  async function addFallbackWatchers(realRoot) {
+    const dirsToWatch = new Set([realRoot]);
+    try {
+      const { libraryRoots, projectRoots } = await discoverWorkspaceRoots(realRoot);
+      for (const entry of [...libraryRoots, ...projectRoots]) {
+        dirsToWatch.add(entry.absolutePath);
+        const children = await readdir(entry.absolutePath, { withFileTypes: true }).catch(() => []);
+        for (const child of children) {
+          if (child.isDirectory() && !child.isSymbolicLink() && !shouldIgnoreDirectory(child.name)) {
+            dirsToWatch.add(resolve(entry.absolutePath, child.name));
+          }
+        }
+      }
+    } catch {}
+    for (const dir of dirsToWatch) {
+      if (closed || clients.size === 0) break;
+      try {
+        const prefix = toPosixPath(relative(realRoot, dir));
+        const watcher = watch(dir, { persistent: false }, (_eventType, filename) => {
+          const joined = filename ? (prefix ? `${prefix}/${toPosixPath(String(filename))}` : toPosixPath(String(filename))) : (prefix || ".");
+          enqueuePath(joined);
+        });
+        watcher.on("error", () => {});
+        watchers.add(watcher);
+      } catch {}
+    }
+  }
+
+  async function startWatching() {
+    if (watcherStarted || closed) return;
+    watcherStarted = true;
+    let realRoot;
+    try {
+      realRoot = await existingRealRoot(workspaceRoot);
+    } catch {
+      watcherStarted = false;
+      return;
+    }
+    if (closed || clients.size === 0) {
+      watcherStarted = false;
+      return;
+    }
+    try {
+      const watcher = watch(realRoot, { recursive: true, persistent: false }, (_eventType, filename) => {
+        enqueuePath(filename || ".");
+      });
+      watcher.on("error", () => {});
+      watchers.add(watcher);
+    } catch {
+      await addFallbackWatchers(realRoot);
+    }
+    if (!heartbeatTimer && !closed && clients.size > 0) {
+      heartbeatTimer = setInterval(() => {
+        for (const client of [...clients]) {
+          if (client.destroyed || client.writableEnded) {
+            removeClient(client);
+            continue;
+          }
+          try {
+            client.write(": heartbeat\n\n");
+          } catch {
+            removeClient(client);
+          }
+        }
+      }, heartbeatMs);
+      heartbeatTimer.unref?.();
+    }
+  }
+
+  function stopWatching() {
+    watcherStarted = false;
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+      debounceTimer = null;
+    }
+    if (maxWaitTimer) {
+      clearTimeout(maxWaitTimer);
+      maxWaitTimer = null;
+    }
+    if (heartbeatTimer) {
+      clearInterval(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+    pendingPaths.clear();
+    for (const watcher of watchers) {
+      try {
+        watcher.close();
+      } catch {}
+    }
+    watchers.clear();
+  }
+
+  function removeClient(response) {
+    clients.delete(response);
+    if (clients.size === 0) {
+      stopWatching();
+    }
+  }
+
+  function handleStream(request, response) {
+    if (closed) {
+      response.writeHead(503, responseHeaders("application/json; charset=utf-8"));
+      response.end(JSON.stringify({ error: { code: "server_closing", message: "服务正在关闭" } }));
+      return;
+    }
+    response.writeHead(200, {
+      ...responseHeaders("text/event-stream; charset=utf-8"),
+      "Cache-Control": "no-cache, no-store, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    });
+    response.flushHeaders?.();
+    clients.add(response);
+    writeEvent(response, "ready", { type: "ready", workspaceRevision });
+    void startWatching();
+
+    const onDisconnect = () => removeClient(response);
+    request.on("close", onDisconnect);
+    response.on("close", onDisconnect);
+    response.on("error", onDisconnect);
+  }
+
+  function close() {
+    closed = true;
+    stopWatching();
+    for (const client of [...clients]) {
+      try {
+        client.end();
+      } catch {}
+    }
+    clients.clear();
+  }
+
+  return {
+    handleStream,
+    notifyPath: enqueuePath,
+    close,
+  };
+}
+
 export function createDashboardServer({ root, allowNetwork = false }) {
   const workspaceRoot = resolve(root);
-  return createServer(async (request, response) => {
+  const eventHub = createWorkspaceEventHub(workspaceRoot);
+  const server = createServer(async (request, response) => {
     try {
       assertLocalRequest(request, allowNetwork);
       const url = new URL(request.url || "/", "http://127.0.0.1");
       if (request.method === "GET" && url.pathname === "/health") {
         sendJson(response, 200, { ok: true });
+        return;
+      }
+      if (request.method === "GET" && url.pathname === "/api/events") {
+        eventHub.handleStream(request, response);
         return;
       }
       if (request.method === "GET" && url.pathname === "/api/workspace") {
@@ -830,11 +1068,15 @@ export function createDashboardServer({ root, allowNetwork = false }) {
         return;
       }
       if (request.method === "PUT" && url.pathname === "/api/file") {
-        sendJson(response, 200, await saveWorkspaceFile(workspaceRoot, await readJsonBody(request)));
+        const saved = await saveWorkspaceFile(workspaceRoot, await readJsonBody(request));
+        eventHub.notifyPath(saved.path);
+        sendJson(response, 200, saved);
         return;
       }
       if (request.method === "DELETE" && url.pathname === "/api/file") {
-        sendJson(response, 200, await deleteWorkspaceFile(workspaceRoot, await readJsonBody(request)));
+        const deleted = await deleteWorkspaceFile(workspaceRoot, await readJsonBody(request));
+        eventHub.notifyPath(deleted.path);
+        sendJson(response, 200, deleted);
         return;
       }
       if (request.method === "GET") {
@@ -853,10 +1095,18 @@ export function createDashboardServer({ root, allowNetwork = false }) {
         error: {
           code: known ? error.code : "internal_error",
           message: known ? error.message : "Dashboard 处理请求时发生错误",
+          ...(known && error.details ? error.details : {}),
         },
       });
     }
   });
+  const originalClose = server.close.bind(server);
+  server.close = (callback) => {
+    eventHub.close();
+    return originalClose(callback);
+  };
+  server.on("close", () => eventHub.close());
+  return server;
 }
 
 export function parseCliArguments(argv) {
