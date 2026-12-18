@@ -1103,7 +1103,7 @@ describe("Frontend app.js helpers", () => {
       console,
     });
     vm.runInContext(
-      `${appSource}\nglobalThis.__test = { state, elements, inlineMarkdown, codeDocumentToSafeHtml, relativeParentPath, openFile, deleteFile };`,
+      `${appSource}\nglobalThis.__test = { state, elements, inlineMarkdown, codeDocumentToSafeHtml, relativeParentPath, lineStartOffset, collectLoadedEditableFiles, openFile, deleteFile };`,
       context,
     );
     return { ...context.__test, getEl, document };
@@ -1209,5 +1209,44 @@ describe("Frontend app.js helpers", () => {
     assert.equal(state.activeFile, fileB);
     assert.equal(elements.editorInput.value, "B");
     assert.equal(elements.editorWorkspace.hidden, false);
+  });
+
+  test("lineStartOffset and collectLoadedEditableFiles support direct jump and lazy empty quick-open", async () => {
+    const { lineStartOffset, collectLoadedEditableFiles } = await loadAppHarness(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ workspace: { name: "w", path: "/w" }, libraries: [], projects: [], scanErrors: [], limits: {} }),
+    }));
+
+    const text = "第一行\n第二行\n第三行";
+    assert.equal(lineStartOffset(text, 1), 0);
+    assert.equal(lineStartOffset(text, 2), 4);
+    assert.equal(lineStartOffset(text, 3), 8);
+    assert.equal(lineStartOffset(text, 99), text.length);
+
+    const tree = [
+      {
+        type: "directory",
+        path: "book",
+        loaded: true,
+        children: [
+          { type: "file", path: "book/.hidden", editable: false },
+          { type: "file", path: "book/a.md", editable: true },
+          {
+            type: "directory",
+            path: "book/sub",
+            loaded: false,
+            children: [{ type: "file", path: "book/sub/ignored.md", editable: true }],
+          },
+          { type: "file", path: "book/b.md", editable: true },
+          { type: "file", path: "book/c.md", editable: true },
+          { type: "file", path: "book/d.md", editable: true },
+        ],
+      },
+    ];
+    assert.deepEqual(
+      Array.from(collectLoadedEditableFiles(tree, 3), (n) => n.path),
+      ["book/a.md", "book/b.md", "book/c.md"],
+    );
   });
 });

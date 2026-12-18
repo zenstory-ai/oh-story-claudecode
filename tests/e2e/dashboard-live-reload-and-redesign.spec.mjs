@@ -207,3 +207,77 @@ test("@mobile 移动端 390px 单行 48px 顶栏、完整章节标题、返回�
     await rm(bookDir, { recursive: true, force: true });
   }
 });
+
+test("Round 3 极致减法与直达交互：ZenStoryMark Logo、无框去线、预览双击落位编辑、⌘E 切模式、空态直达、409 隐藏底层琥珀条", async ({ page, request }) => {
+  const { workspace } = await (await request.get("/api/workspace")).json();
+  const bookDir = await mkdtemp(resolve(workspace.path, "r3交互验收-"));
+  const bookName = basename(bookDir);
+  const bodyDir = resolve(bookDir, "正文");
+  const chPath = `${bookName}/正文/第001章_直达测试.md`;
+  const chAbs = resolve(bodyDir, "第001章_直达测试.md");
+  try {
+    await mkdir(bodyDir, { recursive: true });
+    const lines = [
+      "# 第1章 直达测试",
+      "",
+      ...Array.from({ length: 24 }, (_, idx) => `第 ${idx + 1} 节测试段落，验证双击精准落位。`),
+    ];
+    await writeFile(chAbs, `${lines.join("\n")}\n`, "utf8");
+
+    // 1. 首页：原版 ZenStoryMark SVG + 无旧印章 + Clean & Dry 文案 + 空态快捷入口（切换到拆文库可见已加载文稿）
+    await page.goto("/");
+    await expect(page).toHaveTitle("OH STORY");
+    await expect(page.locator(".zs-logo-mark")).toBeVisible();
+    await expect(page.locator(".zs-logo-mark .zs-logo-star")).toHaveCount(1);
+    await expect(page.locator(".zs-mark")).toHaveCount(0);
+    await expect(page.locator(".brand-copy small")).toHaveCount(0);
+    await expect(page.locator(".empty-card")).toHaveCount(0);
+    await expect(page.locator("#editorEmpty")).toContainText("选择文稿开始写作");
+    await expect(page.locator("#editorEmpty")).not.toContainText("不会上传");
+    await page.locator("#librariesTab").click();
+    const quickItems = page.locator("#emptyQuickOpen .empty-quick-item");
+    await expect(quickItems.first()).toBeVisible();
+    expect(await quickItems.count()).toBeLessThanOrEqual(3);
+    // 文件树 .md 行不渲染冗余 MD 后缀
+    await expect(page.locator(".file-row[data-path='拆文库/盘龙/拆文报告.md'] .file-ext")).toHaveCount(0);
+
+    // 点击空态快捷入口直达打开文稿
+    const firstQuickPath = await quickItems.first().getAttribute("data-path");
+    await quickItems.first().click();
+    await expect(page.locator("#editorWorkspace")).toBeVisible();
+    await expect(page.locator(`.file-row[data-path='${firstQuickPath}']`)).toHaveAttribute("data-active", "true");
+
+    // 2. 预览区双击某段落 -> 切至编辑态并精准落位到对应行
+    await page.goto(`/?${new URLSearchParams({ file: chPath, mode: "preview" })}`);
+    const targetPara = page.locator("#previewPane p[data-line='15']");
+    await expect(targetPara).toBeVisible();
+    await targetPara.dblclick();
+    await expect(page.locator("#editorInput")).toBeVisible();
+    await expect(page.locator("#cursorPosition")).toHaveText("15 行 1 列");
+
+    // 3. ⌘E / Ctrl+E 快捷切换编辑 <-> 预览
+    const toggleShortcut = process.platform === "darwin" ? "Meta+e" : "Control+e";
+    await page.locator("#editorInput").press(toggleShortcut);
+    await expect(page.locator("#previewPane")).toBeVisible();
+    await page.keyboard.press(toggleShortcut);
+    await expect(page.locator("#editorInput")).toBeVisible();
+
+    // 4. 409 冲突弹窗打开时隐藏底层重复琥珀提示条，关闭后恢复
+    const editor = page.locator("#editorInput");
+    await editor.fill(`${await editor.inputValue()}\n本地未保存草稿`);
+    await writeFile(chAbs, "# 第1章 外部新版本\n\n磁盘已被改写。\n", "utf8");
+    await expect(page.locator("#externalUpdateBanner")).toBeVisible({ timeout: 5000 });
+    await page.locator("#saveButton").click();
+    await expect(page.locator("#conflictDialog")).toBeVisible();
+    await expect(page.locator("body")).toHaveClass(/conflict-open/);
+    const bannerVisibility = await page.locator("#externalUpdateBanner").evaluate(
+      (el) => getComputedStyle(el).visibility,
+    );
+    expect(bannerVisibility).toBe("hidden");
+    await page.locator("#closeConflictButton").click();
+    await expect(page.locator("#conflictDialog")).toBeHidden();
+    await expect(page.locator("body")).not.toHaveClass(/conflict-open/);
+  } finally {
+    await rm(bookDir, { recursive: true, force: true });
+  }
+});
