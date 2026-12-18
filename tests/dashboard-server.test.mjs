@@ -171,6 +171,29 @@ describe("workspace scanning", () => {
     assert.ok(!workspace.projects.some((entry) => entry.path.startsWith("拆文库/")));
   });
 
+  test("recognizes short projects using 构思.md + 正文.md and sorts .story below ordinary directories", async () => {
+    const root = await mkdtemp(resolve(tmpdir(), "oh-story-dashboard-short-sort-"));
+    temporaryDirectories.push(root);
+    await mkdir(resolve(root, "短篇", "雨夜当铺"), { recursive: true });
+    await writeFile(resolve(root, "短篇", "雨夜当铺", "构思.md"), "# 构思\n", "utf8");
+    await writeFile(resolve(root, "短篇", "雨夜当铺", "正文.md"), "# 正文\n", "utf8");
+
+    await mkdir(resolve(root, "长篇", "雾港", ".story"), { recursive: true });
+    await mkdir(resolve(root, "长篇", "雾港", "正文"), { recursive: true });
+    await mkdir(resolve(root, "长篇", "雾港", "大纲"), { recursive: true });
+    await writeFile(resolve(root, "长篇", "雾港", "说明.md"), "说明", "utf8");
+
+    const workspace = await scanWorkspace(root);
+    assert.ok(workspace.projects.some((entry) => entry.path === "短篇/雨夜当铺"));
+    assert.ok(workspace.projects.some((entry) => entry.path === "长篇/雾港"));
+
+    const page = await listWorkspaceDirectory(root, "长篇/雾港");
+    assert.deepEqual(
+      page.entries.map((entry) => entry.name),
+      ["大纲", "正文", ".story", "说明.md"],
+    );
+  });
+
   test("does not use symlinked short-story marker files", async (context) => {
     const root = await createProjectDiscoveryWorkspace();
     const candidate = resolve(root, "短篇", "符号链接标记");
@@ -577,7 +600,67 @@ describe("HTTP API", () => {
     assert.equal(response.status, 409);
     const payload = await response.json();
     assert.equal(payload.error.code, "file_changed");
+    assert.equal(typeof payload.error.currentVersion, "string");
+    assert.equal(payload.error.currentVersion.length, 64);
     assert.equal(await readFile(resolve(root, filePath), "utf8"), "外部程序的新内容");
+
+    // 显式携带 force: true 允许用户在冲突弹窗确认后覆盖保存
+    const forced = await fetch(`${baseUrl}/api/file`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        path: filePath,
+        content: "用户确认覆盖后的内容",
+        expectedVersion: loaded.version,
+        force: true,
+      }),
+    });
+    assert.equal(forced.status, 200);
+    const forcedPayload = await forced.json();
+    assert.equal(forcedPayload.ok, true);
+    assert.equal(await readFile(resolve(root, filePath), "utf8"), "用户确认覆盖后的内容");
+  });
+
+  test("serves /favicon.ico without 404 and streams debounced /api/events SSE on file edits", async () => {
+    const root = await createWorkspace();
+    const baseUrl = await startServer(root);
+
+    const favicon = await fetch(`${baseUrl}/favicon.ico`);
+    assert.notEqual(favicon.status, 404);
+
+    const controller = new AbortController();
+    const sseResponse = await fetch(`${baseUrl}/api/events`, { signal: controller.signal });
+    assert.equal(sseResponse.status, 200);
+    assert.match(sseResponse.headers.get("content-type"), /^text\/event-stream/);
+
+    const reader = sseResponse.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    const readUntil = async (predicate, timeoutMs = 4000) => {
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        if (predicate(buffer)) return buffer;
+        const remaining = Math.max(10, deadline - Date.now());
+        const chunk = await Promise.race([
+          reader.read(),
+          new Promise((_, reject) => setTimeout(() => reject(new Error("SSE timeout")), remaining)),
+        ]);
+        if (chunk.done) break;
+        buffer += decoder.decode(chunk.value, { stream: true });
+      }
+      if (predicate(buffer)) return buffer;
+      throw new Error(`SSE predicate not met. Buffer: ${buffer}`);
+    };
+
+    try {
+      await readUntil((text) => text.includes("event: ready"));
+      await writeFile(resolve(root, "长篇", "示例书", "正文", "第001章.md"), "外部热更新正文", "utf8");
+      await readUntil((text) => text.includes("event: changed"));
+      assert.match(buffer, /"type":"changed"/);
+    } finally {
+      controller.abort();
+      await reader.cancel().catch(() => {});
+    }
   });
 
   test("deletes an unchanged editable file but rejects cross-origin deletion", async () => {
@@ -1020,7 +1103,7 @@ describe("Frontend app.js helpers", () => {
       console,
     });
     vm.runInContext(
-      `${appSource}\nglobalThis.__test = { state, elements, inlineMarkdown, openFile, deleteFile };`,
+      `${appSource}\nglobalThis.__test = { state, elements, inlineMarkdown, codeDocumentToSafeHtml, relativeParentPath, openFile, deleteFile };`,
       context,
     );
     return { ...context.__test, getEl, document };
@@ -1044,13 +1127,13 @@ describe("Frontend app.js helpers", () => {
     );
   });
 
-  test("openFile updates encodingLabel for LF, CRLF, and CR files", async () => {
+  test("openFile detects and preserves LF, CRLF, and CR line endings on activeFile", async () => {
     const files = {
       "a-crlf.md": { path: "a-crlf.md", name: "a-crlf.md", content: "第一行\r\n第二行\r\n", version: "a".repeat(64), mtimeMs: 1, size: 10 },
       "b-cr.md": { path: "b-cr.md", name: "b-cr.md", content: "第一行\r第二行\r", version: "b".repeat(64), mtimeMs: 1, size: 10 },
       "c-lf.md": { path: "c-lf.md", name: "c-lf.md", content: "第一行\n第二行\n", version: "c".repeat(64), mtimeMs: 1, size: 10 },
     };
-    const { elements, openFile } = await loadAppHarness(async (url) => {
+    const { state, openFile } = await loadAppHarness(async (url) => {
       if (url.startsWith("/api/workspace")) {
         return { ok: true, status: 200, json: async () => ({ workspace: { name: "w", path: "/w" }, libraries: [], projects: [], scanErrors: [], limits: {} }) };
       }
@@ -1059,13 +1142,30 @@ describe("Frontend app.js helpers", () => {
     });
 
     await openFile("a-crlf.md", { force: true });
-    assert.equal(elements.encodingLabel.textContent, "UTF-8 · CRLF");
+    assert.equal(state.activeFile.eol, "\r\n");
 
     await openFile("b-cr.md", { force: true });
-    assert.equal(elements.encodingLabel.textContent, "UTF-8 · CR");
+    assert.equal(state.activeFile.eol, "\r");
 
     await openFile("c-lf.md", { force: true });
-    assert.equal(elements.encodingLabel.textContent, "UTF-8 · LF");
+    assert.equal(state.activeFile.eol, "\n");
+  });
+
+  test("codeDocumentToSafeHtml preserves JSON indentation and relativeParentPath strips container prefix", async () => {
+    const { codeDocumentToSafeHtml, relativeParentPath } = await loadAppHarness(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ workspace: { name: "w", path: "/w" }, libraries: [], projects: [], scanErrors: [], limits: {} }),
+    }));
+
+    const html = codeDocumentToSafeHtml('{"role":{"name":"陈渡"}}', "_tracking-state.json");
+    assert.match(html, /class="preview-code-document"/);
+    assert.match(html, /data-line="2">  &quot;role&quot;: \{/);
+    assert.match(html, /data-line="3">    &quot;name&quot;: &quot;陈渡&quot;/);
+
+    assert.equal(relativeParentPath("长篇/雾港收档人/设定/角色/陈渡.md"), "雾港收档人 / 设定 / 角色");
+    assert.equal(relativeParentPath("长篇/雾港收档人/追踪/角色状态/陈渡.md"), "雾港收档人 / 追踪 / 角色状态");
+    assert.equal(relativeParentPath("拆文库/盘龙/拆文报告.md"), "盘龙");
   });
 
   test("openFile is blocked during in-flight delete and deleteFile guards activeFile cleanup", async () => {

@@ -4,9 +4,10 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
-    <meta name="theme-color" content="#faf5ea" media="(prefers-color-scheme: light)">
-    <meta name="theme-color" content="#081431" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#101217" media="(prefers-color-scheme: dark)">
     <title>OH STORY · 本地写作工作台</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f172a'/%3E%3Ctext x='16' y='22' text-anchor='middle' fill='%23f8fafc' font-family='serif' font-weight='700' font-size='18'%3E%E6%96%87%3C/text%3E%3Cpolygon points='26,4 27.2,6.8 30,8 27.2,9.2 26,12 24.8,9.2 22,8 24.8,6.8' fill='%2338bdf8'/%3E%3C/svg%3E">
     <link rel="stylesheet" href="/tokens.css">
     <link rel="stylesheet" href="/styles.css">
   </head>
@@ -23,25 +24,21 @@
           </span>
         </div>
 
-        <div class="workspace-identity">
+        <div id="workspaceIdentity" class="workspace-identity" title="本地工作区 · 文稿不会上传">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M3.5 6.5h6l2 2h9v10h-17z"></path>
           </svg>
-          <span class="workspace-copy">
-            <strong id="workspaceName">正在辨认书架…</strong>
-            <span id="workspacePath" class="workspace-path"></span>
-          </span>
+          <strong id="workspaceName">正在辨认书架…</strong>
         </div>
 
         <div class="masthead-actions">
-          <div class="workspace-summary" aria-label="工作区统计">
-            <span><b id="libraryCount">—</b> 拆文库</span>
-            <span><b id="projectCount">—</b> 项目</span>
-            <span><b id="fileCount">—</b> 文稿</span>
-          </div>
-          <div id="connectionStatus" class="connection-status" role="status">
+          <span id="syncHint" class="sync-hint" role="status" aria-live="polite" aria-atomic="true">
+            <span class="sync-hint-dot" aria-hidden="true"></span>
+            <span id="syncHintLabel">已同步</span>
+          </span>
+          <div id="connectionStatus" class="connection-status" data-state="online" role="status">
             <span class="status-dot" aria-hidden="true"></span>
-            <span>连接中</span>
+            <span></span>
           </div>
           <button id="refreshButton" class="icon-button" type="button" title="刷新工作区" aria-label="刷新工作区">
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -66,14 +63,14 @@
           <h1 id="archiveTitle" class="sr-only">工作区文件</h1>
 
           <div class="archive-tabs" role="tablist" aria-label="工作区内容">
-            <button id="librariesTab" type="button" role="tab" aria-selected="true" aria-controls="treePanel" data-view="libraries">
+            <button id="librariesTab" type="button" role="tab" aria-selected="false" aria-controls="treePanel" data-view="libraries">
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M4 5.5h6l2 2h8v11H4z"></path>
               </svg>
               <span>拆文库</span>
               <b id="librariesBadge">0</b>
             </button>
-            <button id="projectsTab" type="button" role="tab" aria-selected="false" aria-controls="treePanel" data-view="projects">
+            <button id="projectsTab" type="button" role="tab" aria-selected="true" aria-controls="treePanel" data-view="projects">
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M5 4.5h14v15H5z"></path>
                 <path d="M8 8h8M8 12h8M8 16h5"></path>
@@ -93,18 +90,13 @@
             <kbd>⌘K</kbd>
           </label>
 
-          <div id="treePanel" class="tree-panel" role="tabpanel" aria-labelledby="librariesTab">
+          <div id="treePanel" class="tree-panel" role="tabpanel" aria-labelledby="projectsTab">
             <div id="treeLoading" class="tree-message">
               <span class="loading-mark" aria-hidden="true"></span>
               <p>正在整理案卷…</p>
             </div>
             <div id="fileTree" class="file-tree" aria-label="文件树"></div>
           </div>
-
-          <footer class="archive-note">
-            <span class="status-dot" aria-hidden="true"></span>
-            <p>本地工作区 · 文稿不会上传</p>
-          </footer>
         </aside>
         <div id="paneDivider" class="pane-divider" role="separator" tabindex="0"
           aria-label="调整目录宽度" aria-orientation="vertical" aria-controls="archivePanel"
@@ -126,6 +118,7 @@
                 <span><kbd>⌘K</kbd> 搜索</span>
                 <span><kbd>⌘S</kbd> 保存</span>
               </div>
+              <p class="empty-local-note">本地文稿仅保存在本机，不会上传</p>
             </div>
           </div>
 
@@ -175,6 +168,15 @@
               </div>
             </header>
 
+            <div id="externalUpdateBanner" class="external-update-banner" role="status" aria-live="polite" hidden>
+              <span class="external-update-dot" aria-hidden="true"></span>
+              <span id="externalUpdateMessage" class="external-update-message">磁盘文件已更新</span>
+              <div class="external-update-actions">
+                <button id="loadExternalButton" type="button" class="secondary-button banner-button">载入新版</button>
+                <button id="dismissExternalButton" type="button" class="ghost-button banner-button">忽略</button>
+              </div>
+            </div>
+
             <div id="editorBody" class="editor-body">
               <label class="sr-only" for="editorInput">文件内容</label>
               <div id="editorContainer" class="editor-container">
@@ -188,10 +190,13 @@
               <div class="document-status">
                 <span id="cursorPosition">第 1 行，第 1 列</span>
                 <span id="documentMeta" class="document-meta"></span>
-                <span id="encodingLabel">UTF-8 · LF</span>
               </div>
               <div class="save-controls">
-                <a id="nextChapter" class="next-chapter" hidden></a>
+                <nav id="chapterNav" class="chapter-nav" aria-label="章节导航">
+                  <a id="prevChapter" class="chapter-nav-link" hidden></a>
+                  <a id="pairChapter" class="chapter-nav-link" hidden></a>
+                  <a id="nextChapter" class="chapter-nav-link next-chapter" hidden></a>
+                </nav>
                 <span id="dirtyStatus" class="save-state" data-state="saved">
                   <span aria-hidden="true"></span>
                   <span>已保存</span>
@@ -214,16 +219,32 @@
     <div id="toastRegion" class="toast-region" role="status" aria-live="polite" aria-atomic="true"></div>
 
     <dialog id="conflictDialog" class="conflict-dialog" aria-labelledby="conflictTitle">
-      <form method="dialog">
-        <span class="dialog-seal" aria-hidden="true">校</span>
-        <span class="eyebrow">检测到外部修改</span>
-        <h2 id="conflictTitle">磁盘上的文稿比当前版本更新</h2>
-        <p>为避免覆盖其他程序写入的内容，Dashboard 已暂停保存。你可以保留当前编辑继续比对，或重新载入磁盘版本。</p>
-        <div class="dialog-actions">
-          <button value="cancel" class="secondary-button">保留当前编辑</button>
-          <button id="reloadConflictButton" value="reload" class="danger-button">重新载入磁盘版本</button>
+      <div class="conflict-dialog-body">
+        <div class="conflict-dialog-header">
+          <h2 id="conflictTitle">磁盘上的文稿比当前版本更新</h2>
+          <button
+            id="closeConflictButton"
+            type="button"
+            class="icon-button dialog-close-button"
+            title="关闭并返回编辑"
+            aria-label="关闭并返回编辑"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 6l12 12M18 6 6 18"></path>
+            </svg>
+          </button>
         </div>
-      </form>
+        <p id="conflictDescription">
+          为避免覆写外部程序刚写入的内容，Dashboard 已暂停保存。你的未保存草稿已完整保留，请选择处理方式：
+        </p>
+        <div class="dialog-actions">
+          <button id="copyConflictButton" type="button" class="ghost-button">复制我的修改</button>
+          <div class="dialog-actions-end">
+            <button id="reloadConflictButton" type="button" class="secondary-button">载入磁盘版本</button>
+            <button id="forceSaveConflictButton" type="button" class="danger-button">以我的修改覆盖保存</button>
+          </div>
+        </div>
+      </div>
     </dialog>
 
     <script type="module" src="/app.js"></script>

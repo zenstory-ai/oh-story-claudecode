@@ -22,7 +22,7 @@ test.afterEach(async () => {
   await Promise.all(Object.values(files).map((file) => rm(resolve(workspacePath, file), { force: true })));
 });
 
-test("外部修改触发保存冲突，既可保留当前编辑也可重新载入磁盘版本", async ({ page, request }) => {
+test("外部修改触发保存冲突，支持复制草稿、关闭继续编辑、载入磁盘版本与覆盖保存", async ({ page, request }) => {
   await page.goto(documentUrl(files.conflict));
   await expect(page.locator("#editorInput")).toHaveValue(original);
 
@@ -39,16 +39,35 @@ test("外部修改触发保存冲突，既可保留当前编辑也可重新载�
   expect((await (await request.get(`/api/file?path=${encodeURIComponent(files.conflict)}`)).json()).content)
     .toBe(external);
 
-  await conflictDialog.getByRole("button", { name: "保留当前编辑" }).click();
+  // 初始焦点绝不能落在破坏性的「以我的修改覆盖保存」按钮上
+  await expect(page.locator("#forceSaveConflictButton")).not.toBeFocused();
+
+  // 关闭返回继续编辑，草稿完好
+  await page.locator("#closeConflictButton").click();
   await expect(conflictDialog).toBeHidden();
   await expect(page.locator("#editorInput")).toHaveValue(draft);
   await expect(page.locator("#saveButton")).toBeEnabled();
 
+  // 再次保存触发 409 后点击「以我的修改覆盖保存」，应返回 200 并真实写盘，打破死循环
   await page.locator("#saveButton").click();
   await expect(conflictDialog).toBeVisible();
-  await conflictDialog.getByRole("button", { name: "重新载入磁盘版本" }).click();
+  await conflictDialog.getByRole("button", { name: "以我的修改覆盖保存" }).click();
   await expect(conflictDialog).toBeHidden();
-  await expect(page.locator("#editorInput")).toHaveValue(external);
+  await expect(page.locator("#dirtyStatus")).toContainText("已保存");
+  await expect(page.locator("#toastRegion")).toContainText("已覆盖保存");
+  expect((await (await request.get(`/api/file?path=${encodeURIComponent(files.conflict)}`)).json()).content)
+    .toBe(draft);
+
+  // 再次制造外部修改冲突并选择「载入磁盘版本」
+  const draft2 = `${draft}\n第二轮本地草稿。`;
+  const external2 = "# 外部程序的第二次更新\n\n确认载入。\n";
+  await page.locator("#editorInput").fill(draft2);
+  await writeFile(resolve(workspacePath, files.conflict), external2);
+  await page.locator("#saveButton").click();
+  await expect(conflictDialog).toBeVisible();
+  await conflictDialog.getByRole("button", { name: "载入磁盘版本" }).click();
+  await expect(conflictDialog).toBeHidden();
+  await expect(page.locator("#editorInput")).toHaveValue(external2);
   await expect(page.locator("#dirtyStatus")).toContainText("已保存");
   await expect(page.locator("#saveButton")).toBeDisabled();
 });

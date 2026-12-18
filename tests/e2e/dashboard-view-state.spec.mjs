@@ -47,7 +47,7 @@ test("@mobile 刷新和重新进入恢复视图、文件、模式及行号偏好
   await expect(page.locator("#fileTree")).toBeVisible();
   expect(new URL(page.url()).searchParams.has("file")).toBe(false);
   await page.reload();
-  await expect(page.locator("#connectionStatus")).toContainText("仅本机");
+  await expect(page.locator("#connectionStatus")).toBeHidden();
   await expect(page.locator("#editorWorkspace")).toBeHidden();
   await expect(page.locator("#toastRegion")).not.toContainText("不存在");
 });
@@ -90,7 +90,7 @@ test("工作区隔离、损坏状态和失效文件均可正常恢复到可用�
   }));
   await page.goto("/");
   await expect(page.locator("#editorEmpty")).toBeVisible();
-  await expect(page.locator("#connectionStatus")).toContainText("仅本机");
+  await expect(page.locator("#connectionStatus")).toBeHidden();
   await page.unroute("**/api/workspace");
 
   await page.evaluate((key) => localStorage.setItem(key, "{broken"), key);
@@ -104,6 +104,7 @@ test("工作区隔离、损坏状态和失效文件均可正常恢复到可用�
   await expect(page.locator("#editorEmpty")).toBeVisible();
   await expect.poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key)).file, key)).toBeNull();
   expect(new URL(page.url()).searchParams.has("file")).toBe(false);
+  await page.locator("#librariesTab").click();
   await page.locator(`.file-row[data-path='${fileA}']`).click();
   await expect(page.locator("#editorInput")).toHaveValue(original);
 });
