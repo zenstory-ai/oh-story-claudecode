@@ -2,7 +2,7 @@
 
 > 仅在短篇正文写完进入终检、去味与交付时读取；Phase 1–3 不预加载本文件。
 
-1. **写后自检（必核 4 项）**：有对标跑 `recall_short_benchmark.js --stage revise --project {短篇目录}` 核数据与避坑，再跑 `node {skill 根}/scripts/slice-genre-pack.js --stage audit --project {短篇目录}` 逐条排雷本篇流派包「（四）常见毒点」；自查导语兑现并核 3 项（可派 `consistency-checker`）：
+1. **写后自检（必核 3 项）**：有对标跑 `recall_short_benchmark.js --stage revise --project {短篇目录}` 核数据与避坑；自查导语兑现并核 3 项（可派 `consistency-checker`）：
    - ① 跨节伏笔、时间线天数与道具账目闭环（**高潮掀牌要用的外援、实证或反杀底牌须在中段提前落地具体准备动作，绝不临场空降，亮证前别让反派无端先慌**）；
    - ② 人物在场、视角与口供一致（禁中途硬切反派视角、不在场不凭空知情）；
    - ③ 地域、时代与行业常识不穿帮（不熟专业写日常博弈，禁硬编）。

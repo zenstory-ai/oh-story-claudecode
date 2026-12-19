@@ -2894,7 +2894,7 @@ console.log('V5_SLICE_UNIT_OK');
             self.assertIn('## 4. 正文技巧', w_data['text'])
             self.assertNotIn('## 5. 案例片段', w_data['text'])
 
-            # --stage character (sec 3) & --stage audit (2.(四) 常见毒点)
+            # --stage character (sec 3)
             char_res = run_node(slicer, '--stage', 'character', '--genre', '都市脑洞系统', '--json')
             self.assertEqual(char_res.returncode, 0, char_res.stderr)
             c_data = json.loads(char_res.stdout)
@@ -2903,14 +2903,6 @@ console.log('V5_SLICE_UNIT_OK');
             self.assertIn('## 3. 人物设计', c_data['text'])
             self.assertNotIn('## 4. 正文技巧', c_data['text'])
 
-            audit_res = run_node(slicer, '--stage', 'audit', '--genre', '都市脑洞系统', '--json')
-            self.assertEqual(audit_res.returncode, 0, audit_res.stderr)
-            a_data = json.loads(audit_res.stdout)
-            self.assertTrue(a_data['sliced'])
-            self.assertEqual(a_data['sections'], ['2.4'])
-            self.assertIn('常见毒点', a_data['text'])
-            self.assertLess(a_data['char_count'], 800)
-
             # build_architect_brief.js injects 辅题材包 (secondary genre pack) into planning brief
             write_text(proj / '设定/题材定位.md', '# 题材定位\n- 题材参考包：历史架空权谋\n- 辅题材包：美食日常经营\n## 对标登记\n- 主对标书：无\n')
             brief_res = run_node(SCRIPTS / 'build_architect_brief.js', '--project', proj, '--task', 'world')
@@ -2918,7 +2910,7 @@ console.log('V5_SLICE_UNIT_OK');
             brief_info = json.loads(brief_res.stdout)
             brief_txt = read_text(Path(brief_info['brief']))
             self.assertIn('辅题材包 genre-styles/美食日常经营.md', brief_txt)
-            self.assertIn('常见毒点', brief_txt)
+            self.assertIn('## 1. 故事线设计', brief_txt)
 
         bad = run_node(slicer, '--stage', 'write', '--genre', '不存在的流派包')
         self.assertEqual(bad.returncode, 2)

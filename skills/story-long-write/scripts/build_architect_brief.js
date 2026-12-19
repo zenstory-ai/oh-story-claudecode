@@ -15,7 +15,6 @@ const {
   selectedGenreCards,
   isPrimaryBenchmarkCrossGenre,
   sliceGenrePack,
-  extractGenreAuditPitfalls,
   findPrimaryBenchmarkDir,
   findSecondaryBenchmarkDirs,
   benchmarkRegistry,
@@ -832,14 +831,10 @@ function build(task, volume, chapters, project = null, rulesOnly = false) {
     if (secText) {
       const secBase = path.basename(secondaryPack);
       const secLine = sliceGenrePack(secText, [1], { includeHeader: true });
-      const secPitfalls = extractGenreAuditPitfalls(secText);
-      const chunks = [];
-      if (secLine.sliced && secLine.text) chunks.push(secLine.text);
-      if (secPitfalls) chunks.push(secPitfalls);
-      if (chunks.length) {
+      if (secLine.sliced && secLine.text) {
         parts.push([
-          `辅题材包 genre-styles/${secBase}（故事线与常见毒点，仅作副线参考，不压主包）`,
-          chunks.join('\n\n'),
+          `辅题材包 genre-styles/${secBase}（故事线设计，仅作副线参考，不压主包）`,
+          secLine.text,
         ]);
       }
     }

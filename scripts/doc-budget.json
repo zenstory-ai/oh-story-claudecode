@@ -1192,7 +1192,7 @@
       "files": [
         "skills/story-long-write/SKILL.md",
         "skills/story-long-write/references/flow-opening-plan.md",
-        "skills/story-long-write/references/genre-styles/青春校园甜宠.md"
+        "skills/story-long-write/references/genre-styles/玄幻脑洞反套路.md"
       ],
       "branches": [
         {
@@ -1233,7 +1233,7 @@
       "files": [
         "skills/story-long-write/SKILL.md",
         "skills/story-long-write/references/flow-outline.md",
-        "skills/story-long-write/references/genre-styles/青春校园甜宠.md"
+        "skills/story-long-write/references/genre-styles/玄幻脑洞反套路.md"
       ],
       "branches": [
         {
@@ -1274,7 +1274,7 @@
       "files": [
         "skills/story-long-write/SKILL.md",
         "skills/story-long-write/references/flow-drafting.md",
-        "skills/story-long-write/references/genre-styles/青春校园甜宠.md"
+        "skills/story-long-write/references/genre-styles/玄幻脑洞反套路.md"
       ],
       "branches": [
         {
@@ -1326,7 +1326,7 @@
         "skills/story-long-write/SKILL.md",
         "skills/story-long-write/references/flow-revision.md",
         "skills/story-long-write/references/flow-drafting.md#正文笔法与竖屏网感",
-        "skills/story-long-write/references/genre-styles/青春校园甜宠.md"
+        "skills/story-long-write/references/genre-styles/玄幻脑洞反套路.md"
       ],
       "branches": [
         {
@@ -1366,7 +1366,7 @@
       "label": "长篇开书·定设定（story-architect 任务包）",
       "agent": "skills/story-setup/references/templates/agents/story-architect.md",
       "files": [
-        "skills/story-long-write/references/genre-styles/青春校园甜宠.md"
+        "skills/story-long-write/references/genre-styles/玄幻脑洞反套路.md"
       ],
       "generated": [
         {
@@ -1398,7 +1398,7 @@
       "label": "长篇出卷纲（story-architect 任务包）",
       "agent": "skills/story-setup/references/templates/agents/story-architect.md",
       "files": [
-        "skills/story-long-write/references/genre-styles/青春校园甜宠.md"
+        "skills/story-long-write/references/genre-styles/玄幻脑洞反套路.md"
       ],
       "generated": [
         {
@@ -1430,7 +1430,7 @@
       "label": "长篇出一批细纲（story-architect 任务包）",
       "agent": "skills/story-setup/references/templates/agents/story-architect.md",
       "files": [
-        "skills/story-long-write/references/genre-styles/青春校园甜宠.md"
+        "skills/story-long-write/references/genre-styles/玄幻脑洞反套路.md"
       ],
       "generated": [
         {
@@ -1473,7 +1473,7 @@
             "skills/story-setup/references/agent-references/long-architect-rules.md",
             "skills/story-setup/references/agent-references/flow-opening-plan.md",
             "skills/story-setup/references/agent-references/genre-readers.md",
-            "skills/story-setup/references/agent-references/genre-styles/青春校园甜宠.md"
+            "skills/story-setup/references/agent-references/genre-styles/玄幻脑洞反套路.md"
           ],
           "budget": 20500
         },
@@ -1509,7 +1509,7 @@
           "files": [
             "skills/story-setup/references/agent-references/long-writer-rules.md",
             "skills/story-setup/references/agent-references/flow-drafting.md#正文笔法与竖屏网感",
-            "skills/story-setup/references/agent-references/genre-styles/青春校园甜宠.md"
+            "skills/story-setup/references/agent-references/genre-styles/玄幻脑洞反套路.md"
           ],
           "budget": 15200
         },

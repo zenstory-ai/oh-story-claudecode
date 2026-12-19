@@ -1268,25 +1268,6 @@ function extractGenreProseTechniques(rawText) {
   return body || null;
 }
 
-function extractGenreAuditPitfalls(rawText) {
-  const sec2 = sliceGenrePack(rawText, [2], { includeHeader: false });
-  if (!sec2.sliced) return null;
-  const lines = sec2.text.split('\n');
-  let start = -1;
-  let end = lines.length;
-  for (let i = 0; i < lines.length; i += 1) {
-    if (start === -1 && /^###\s*[（(]四[）)].*?(?:毒点|劝退|雷区)/.test(lines[i])) {
-      start = i;
-    } else if (start !== -1 && /^#{2,3}\s+/.test(lines[i])) {
-      end = i;
-      break;
-    }
-  }
-  if (start === -1) return null;
-  const body = lines.slice(start, end).join('\n').trim();
-  return body || null;
-}
-
 function collectProseSlices(text, { allowUnheadedFence = true } = {}) {
   if (!text) return [];
   const lines = text.split('\n');
@@ -2508,7 +2489,6 @@ module.exports = {
   queryAuthorMemory,
   sliceGenrePack,
   extractGenreProseTechniques,
-  extractGenreAuditPitfalls,
   findPrimaryBenchmarkDir,
   findSecondaryBenchmarkDirs,
   benchmarkRegistry,
