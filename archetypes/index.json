@@ -76,12 +76,13 @@
     "short": [
       {
         "genre": "追妻火葬场",
-        "status": "completed_50",
-        "books_count": 50,
-        "raw_units_count": 149,
-        "prototype_count": 24,
-        "compression_ratio": 0.839,
-        "marginal_new_last_10": 0.6,
+        "schema_version": 2,
+        "status": "completed_248",
+        "books_count": 248,
+        "raw_units_count": 742,
+        "prototype_count": 404,
+        "compression_ratio": 0.456,
+        "marginal_new_last_10": 1.2,
         "json": "archetypes/short/追妻火葬场.json",
         "report": "archetypes/short/追妻火葬场.md"
       },
