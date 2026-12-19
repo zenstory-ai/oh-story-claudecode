@@ -6,7 +6,7 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
 ---
 # story-review：多视角总编审稿（只诊不改）
 
-> 版本：先读项目根 `.story-deployed` 的 `agents_version`。与本版 `agents_version: 48` 不一致时（缺失/非整数/小于或大于 48）**照常按当前宿主角色来源检查并 spawn**，只在「这次怎么审的」用一句白话提示更新（小于 48 提示跑 `/story-setup` 后新开会话，ZCode 先更新插件；大于 48 额外提示先更新 oh-story-claudecode，勿旧版降级覆盖）。版本提示不触发降级。
+> 版本：先读项目根 `.story-deployed` 的 `agents_version`。与本版 `agents_version: 49` 不一致时（缺失/非整数/小于或大于 49）**照常按当前宿主角色来源检查并 spawn**，只在「这次怎么审的」用一句白话提示更新（小于 49 提示跑 `/story-setup` 后新开会话，ZCode 先更新插件；大于 49 额外提示先更新 oh-story-claudecode，勿旧版降级覆盖）。版本提示不触发降级。
 
 **定位**：查「故事好不好看、逻不逻辑、留不留人、设不设崩」——专审商业毒点、首屏滑走、卖点节奏钩子、人物 OOC/CP 张力、跨章事实与伏笔一致性；只给诊断和最小修改方向，不动正文（可修订长篇追踪）。**表层文字、AI 腔、标点与竖屏排版归 `/story-deslop`，本 skill 不做表层文字 S1–S4 定级。** **黄金顺序**：先 `/story-review` 定剧情与逻辑，再 `/story-deslop` 磨文笔去 AI 味。
 

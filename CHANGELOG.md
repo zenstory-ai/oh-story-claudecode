@@ -12,6 +12,31 @@ compare 链接；小节名使用 Keep a Changelog 的六个英文类别（`Added
 
 ## [Unreleased]
 
+## [0.13.4] - 2026-12-19
+
+> 本版 `agents_version: 49`、`setup_skill_version: 1.3.17`。更新技能包后，在写作项目根重跑一次 `/story-setup`（Codex 用 `$story-setup`；ZCode 先在插件面板更新 `oh-story`），再新开会话，让拆离后的长短篇助手模板、冷路径规则文件和五端 Hook 生效。书稿、设定、大纲和追踪不用迁移。
+
+本版围绕长短篇物理拆离、写作热路径减重、62 份题材包全链路落地、拆书与排纲方法升级，以及本地 Dashboard 视觉与交互改版做了集中迭代：长短篇检测器、Hook 策略与助手规则按篇幅拆离；62 份题材包打通立项、角色设计、起草、审稿到扫榜的全部环节；拆书补齐「目标 × 认同 × 上位补偿」三层同轴诊断，长篇建立四档详略与按变化节点切章体系；本地 Dashboard 完成 ZenStory 视觉对齐并新增 SSE 实时热刷新与双击就地编辑。
+
+### Added
+
+- **62 份题材包打通创作全链路与扫榜覆盖。** 新增长篇题材包按阶段切片脚本 `slice_long_genre_pack.js`，长短篇切片器同步支持 `--stage character` 与 `--stage audit`；`story-architect` 立项支持可选「辅题材包」提供第二视角约束，`character-designer` 建角与 `story-review` 审稿自动读取题材切片；长短篇扫榜补齐此前遗漏的 24 份题材包，全量 62 份题材包均可在扫榜与选包中命中。（#600）
+- **长短篇拆文补齐「目标 × 认同 × 上位补偿」三层同轴诊断。** 长篇拆文在 `## 故事框架` 新增「三层核（目标×认同×补偿）」并同步到 `拆文报告.md`，要求拆出牵引前中段的中期目标、被踩中的具体认同感与同维度上位补偿；短篇拆文在故事核、爆点 6 维度与短板速查中同步区分止损泄愤与上位补偿。（#596）
+- **建立贯穿排纲、大修、审稿与拆文的长篇剧情详略体系。** 确立四档详略与按变化节点切章标准、由已埋不同期待条数反推高潮篇幅、以及随连载阶段迁移详略的规则；大修、审稿与拆文同步落地「删过程留结果」反向体检与「详略与时间」拆解。（#596）
+- **本地 Dashboard 新增 SSE 实时热刷新与双击就地编辑。** `dashboard-server.mjs` 新增 `fs.watch` 与 `/api/events` SSE 推送，在预览态静默刷新并保持滚动位置，在编辑态保护未保存草稿并在外部冲突时弹出 409 合并提示；支持预览区双击正文直达对应行编辑、`⌘E` / `Ctrl+E` 切换读写模式及底部上一章 / 细纲 / 正文 / 下一章联动导航。（#597, #598）
+
+### Changed
+
+- **长短篇检测器、Hook 策略与助手规则物理拆离。** 去 AI 味检测拆为 `ai-patterns-long.js` 与 `ai-patterns-short.js`，`check-ai-patterns.js` 收敛为纯 profile 调度入口；五端共享 `story_hook_core.js` 显式拆分 `LONG_HOOK_POLICY` 与 `SHORT_HOOK_POLICY`；长篇专属写法、架构、一致性与类型读者规则独立迁入 `long-writer-rules.md`、`long-architect-rules.md`、`long-consistency-rules.md` 与 `signal-index.md`，消除跨篇幅 `if/else` 混用与上下文互相污染。（#599, #600）
+- **回调五处去 AI 味召回防线（部分检测门槛收紧）。** 经真实网文语料验证并回调漏检防线：章尾预告腔扫描窗口由末 4 行扩至 `min(末 8 行, 末 350 字)`；长篇破折号复核门槛由 `10` 收紧至 `8`；短篇省略号复核门槛由 `10 次 / 6‰` 收紧至 `6 次 / 3.5‰`；收紧「本书世界 / 人物视角」内容泄露语境判定，减少真实漏检；补回长篇高密排比与结构化列举提醒。（#599）
+- **写作热路径大幅减重并消除重复读盘。** `story-short-write/SKILL.md` 将立项与交付冷路径迁入 `short-plan.md` 与 `short-delivery.md`（热路径由 7.1K 降至 4.4K）；`story-review` 去除重复流程段（减少 2.1K）；`build_writer_prompt.js` 在已内联题材切片时不再要求写手重复读盘；`story-publish` 与 `story-import` 同步隔离长篇冷路径示例。（#600）
+- **本地 Dashboard 对齐 ZenStory 视觉规范并减噪。** 统一浅色纸面与克制深色主题、官方无框 `ZenStoryMark` 图标与 720px 居中阅读栏宽；移除冗余状态条、装饰线与重复后缀，将移动端（`<= 720px`）合并为单行 48px 顶栏，并同步刷新 README 中的工作台截图。（#597, #598）
+
+### Fixed
+
+- **修复多处长短篇流程混用与检测遗漏。** 退化检查 `check-degeneration.js` 支持识别短篇 `### 1.` 与 `### 第1章` 节标题，不再只认长篇章节头；大纲抄袭检查与短篇构思校验补齐 `题材与大纲.md` 兼容；`story-import` 按篇幅严格分流长短篇结构映射。（#599）
+- **修复本地 Dashboard 审计问题。** 修复纯文本 / JSON / YAML 预览缩进丢失、重名搜索结果缺少父路径区分、行号污染标题无障碍名称、短篇目录不识别 `构思.md` / `大纲.md`、以及移动端横向溢出与 409 弹窗叠层冲突。（#597, #598）
+
 ## [0.13.3] - 2026-12-15
 
 > 本版 `agents_version: 48`、`setup_skill_version: 1.3.16`。更新技能包后，在写作项目根重跑一次 `/story-setup`（Codex 用 `$story-setup`；ZCode 先在插件面板更新 `oh-story`），再新开会话，让 38 份长篇题材包、新的审稿分工和一致性检查助手生效。5 个题材包改了名，旧名不再识别：旧书写下一章前，让助手读一遍故事，在 `设定/题材定位.md`（长篇）或 `设定.md`（短篇）里补选一个现有包名。书稿、大纲和追踪不用迁移。
@@ -1605,7 +1630,8 @@ npx skills add zenstory-ai/oh-story-claudecode -y -g
 - 初始版本：长篇/短篇写作、拆文、扫榜、去 AI 味、浏览器操控
 - 用 52000+ 本真实数据增强知识库
 
-[Unreleased]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.13.3...HEAD
+[Unreleased]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.13.4...HEAD
+[0.13.4]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.13.3...v0.13.4
 [0.13.3]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.13.2...v0.13.3
 [0.13.2]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.13.0...v0.13.1
