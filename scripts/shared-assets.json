@@ -11,6 +11,24 @@
       ]
     },
     {
+      "name": "prose-ai-pattern-profile-long",
+      "source": "skills/story-deslop/scripts/ai-patterns-long.js",
+      "targets": [
+        "skills/story-long-write/scripts/ai-patterns-long.js",
+        "skills/story-review/scripts/ai-patterns-long.js",
+        "skills/story-short-write/scripts/ai-patterns-long.js"
+      ]
+    },
+    {
+      "name": "prose-ai-pattern-profile-short",
+      "source": "skills/story-deslop/scripts/ai-patterns-short.js",
+      "targets": [
+        "skills/story-long-write/scripts/ai-patterns-short.js",
+        "skills/story-review/scripts/ai-patterns-short.js",
+        "skills/story-short-write/scripts/ai-patterns-short.js"
+      ]
+    },
+    {
       "name": "prose-outline-copy-detector",
       "source": "skills/story-long-write/scripts/check-outline-copy.js",
       "targets": [

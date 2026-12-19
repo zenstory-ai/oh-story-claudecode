@@ -1044,7 +1044,7 @@ class PipelineTests(unittest.TestCase):
 
     def test_all_writing_deslop_review_cli_scripts_support_help(self):
         # 系统性回归：长篇/短篇/去味/审稿全部 CLI 脚本都必须干净支持 --help 与 -h（exit 0、stdout 非空、stderr 为空）。
-        library_only = {'wordcount_core.js', 'style-whitelist.js'}
+        library_only = {'wordcount_core.js', 'style-whitelist.js', 'ai-patterns-long.js', 'ai-patterns-short.js'}
         skill_dirs = [
             ROOT / 'skills/story-long-write/scripts',
             ROOT / 'skills/story-short-write/scripts',

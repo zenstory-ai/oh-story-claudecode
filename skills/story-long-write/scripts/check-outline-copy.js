@@ -96,13 +96,7 @@ function stripCompletionRecord(outline) {
   }).join('\n')
 }
 
-/**
- * 抽出细纲「原样出现的原话」（旧名「复沓锚句」）字段下的原话，一行一条。
- * 只认这一个字段，不扫情节点序列——锚句集中在固定区块，情节点保持只写「要发生什么」。
- * 区块终止于行首无缩进的下一个字段（`- xxx`）或下一个小节标题，因此条目本身
- * 用 `1.` 编号、缩进 `-` 列表或纯文本都能正确提取，不必额外标记。
- */
-function extractAnchors(outline) {
+function extractCommonDeclaredAnchors(outline) {
   const anchors = []
   const m = outline.match(/(?:原样出现的原话|复沓锚句)[^：:\n]*[：:]([\s\S]*?)(?=\n[-*+]\s|\n#{1,6}\s|$)/)
   if (m) {
@@ -112,25 +106,169 @@ function extractAnchors(outline) {
       if (cleaned.length >= 2) anchors.push(cleaned)
     }
   }
-  // 细纲「章首钩子 / 章尾钩子」字段若预设具体原话（如引号内台词/短信/面板句），允许落地不误判照搬；
-  // 章首钩子只放行引号内台词原话，不放行无引号长叙述，避免把开篇成品叙述段顺手照抄。
-  const hookRe = /^\s*[-*+]\s*\*{0,2}章([首尾])钩子\*{0,2}\s*[：:]\s*(.+)$/gm
-  let hm
-  while ((hm = hookRe.exec(outline)) !== null) {
-    const kind = hm[1]
-    const rawHook = hm[2]
-    const quoted = rawHook.match(/[“「『"【][^”」』"】\n]{2,}[”」』"】]/g)
-    if (quoted) {
-      for (const q of quoted) {
-        const cleaned = hanOnly(q)
-        if (cleaned.length >= 2) anchors.push(cleaned)
-      }
-    } else if (kind === '尾') {
-      const cleaned = hanOnly(rawHook)
-      if (cleaned.length >= 2 && cleaned.length <= 45) anchors.push(cleaned)
+  return anchors
+}
+
+const RANGE_OUTLINE_RE = /^细纲_第(\d+)[-–—~～至到]第?(\d+)章.*\.md$/
+const SHORT_TABLE_HOOK_HEADER_RE = /\|[^|\n]*(?:节尾停在哪|结尾承接\/钩子)[^|\n]*\|/
+
+function extractChapterSlice(text, chapter) {
+  const lines = text.split(/\r?\n/)
+  const targetRe = new RegExp(`^#{2,3}\\s*第\\s*0*${chapter}\\s*章(?:[：:\\s]|$)`)
+  const anyChapterRe = /^#{2,3}\s*第\s*\d+\s*章(?:[：:\s]|$)/
+  const start = lines.findIndex((line) => targetRe.test(line))
+  if (start === -1) return null
+  let end = lines.length
+  for (let i = start + 1; i < lines.length; i += 1) {
+    if (anyChapterRe.test(lines[i])) {
+      end = i
+      break
     }
   }
-  return [...new Set(anchors)]
+  return lines.slice(start, end).join('\n')
+}
+
+function parseProseChapter(proseFile) {
+  const m = path.basename(proseFile).match(/^第\s*(\d+)\s*章/)
+  return m ? Number(m[1]) : null
+}
+
+// ── 长短篇细纲/小节大纲策略分离 ─────────────────────────────────────────────
+const LONG_OUTLINE_STRATEGY = Object.freeze({
+  kind: 'long',
+  outlineKindName: '细纲',
+  detectLabel: '细纲照搬检测',
+  findOutline(proseFile) {
+    const wanted = parseProseChapter(proseFile)
+    if (!wanted) return null
+    const dir = path.join(path.dirname(path.dirname(proseFile)), '大纲')
+    try {
+      const entries = fs.readdirSync(dir).sort()
+      for (const file of entries) {
+        const fm = file.match(/^细纲_第(\d+)章.*\.md$/)
+        if (fm && Number(fm[1]) === wanted) {
+          return { file: path.join(dir, file), chapter: wanted, fromRangeFile: false }
+        }
+      }
+      for (const file of entries) {
+        const rm = file.match(RANGE_OUTLINE_RE)
+        if (!rm) continue
+        const start = Number(rm[1])
+        const end = Number(rm[2])
+        if (Number.isInteger(start) && Number.isInteger(end) && start <= wanted && wanted <= end) {
+          return { file: path.join(dir, file), chapter: wanted, fromRangeFile: true }
+        }
+      }
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error
+    }
+    return null
+  },
+  prepareOutline(outline, proseFile, outlineFile, discovered) {
+    const chapter = discovered ? discovered.chapter : parseProseChapter(proseFile)
+    const fromRangeFile = discovered
+      ? discovered.fromRangeFile
+      : Boolean(chapter && RANGE_OUTLINE_RE.test(path.basename(outlineFile)))
+    if (!fromRangeFile || !chapter) return { ok: true, text: outline }
+    const slice = extractChapterSlice(outline, chapter)
+    if (slice === null) {
+      return {
+        ok: false,
+        reason: 'chapter_slice_not_found',
+        skipMessage: `${this.detectLabel}：跳过 "${proseFile}"（范围细纲 "${path.basename(outlineFile)}" 中未找到第 ${chapter} 章小节）。\n`,
+      }
+    }
+    return { ok: true, text: slice }
+  },
+  extractExtraAnchors(outline) {
+    const anchors = []
+    // 细纲「章首钩子 / 章尾钩子」字段若预设具体原话（如引号内台词/短信/面板句），允许落地不误判照搬；
+    // 章首钩子只放行引号内台词原话，不放行无引号长叙述，避免把开篇成品叙述段顺手照抄。
+    const hookRe = /^\s*[-*+]\s*\*{0,2}章([首尾])钩子\*{0,2}\s*[：:]\s*(.+)$/gm
+    let hm
+    while ((hm = hookRe.exec(outline)) !== null) {
+      const kind = hm[1]
+      const rawHook = hm[2]
+      const quoted = rawHook.match(/[“「『"【][^”」』"】\n]{2,}[”」』"】]/g)
+      if (quoted) {
+        for (const q of quoted) {
+          const cleaned = hanOnly(q)
+          if (cleaned.length >= 2) anchors.push(cleaned)
+        }
+      } else if (kind === '尾') {
+        const cleaned = hanOnly(rawHook)
+        if (cleaned.length >= 2 && cleaned.length <= 45) anchors.push(cleaned)
+      }
+    }
+    return anchors
+  },
+  guidance:
+    '逐条对照原文判断：确属把细纲叙述搬进正文就重写——细纲只锁功能与结果，句子在正文现场写；系统面板、誓词、案卷原话、固定专名等功能性重合可保留。每条都要有结论，不为归零机械改写。保留项由主会话补进细纲「原样出现的原话」——子代理只重写正文或标 `[需复核]` 交回，不改大纲细纲。',
+})
+
+const SHORT_OUTLINE_STRATEGY = Object.freeze({
+  kind: 'short',
+  outlineKindName: '小节大纲',
+  detectLabel: '小节大纲照搬检测',
+  findOutline(proseFile) {
+    const sibling = path.join(path.dirname(proseFile), '小节大纲.md')
+    return fs.existsSync(sibling) ? { file: sibling, chapter: null, fromRangeFile: false } : null
+  },
+  prepareOutline(outline) {
+    return { ok: true, text: outline }
+  },
+  extractExtraAnchors(outline) {
+    const anchors = []
+    // 短篇小节大纲表格「节尾停在哪」（旧名「结尾承接/钩子」）列若含引号内预设台词/面板原话，
+    // 同样放行（只放行成对引号内原话，不放行无引号长叙述）。
+    const outlineLines = outline.split(/\r?\n/)
+    let hookColIdx = -1
+    for (const line of outlineLines) {
+      const trimmed = line.trim()
+      if (!trimmed.startsWith('|') || !trimmed.endsWith('|')) {
+        if (hookColIdx >= 0) hookColIdx = -1
+        continue
+      }
+      const cells = trimmed.slice(1, -1).split('|').map((c) => c.replace(/\*\*/g, '').replace(/`/g, '').trim())
+      if (cells.every((c) => /^:?-{3,}:?$/.test(c))) continue
+      if (hookColIdx === -1) {
+        const idx = cells.findIndex((c) => c === '节尾停在哪' || c === '结尾承接/钩子')
+        if (idx >= 0) hookColIdx = idx
+        continue
+      }
+      const hookCell = cells[hookColIdx] || ''
+      const quoted = hookCell.match(/[“「『"【][^”」』"】\n]{2,}[”」』"】]/g)
+      if (quoted) {
+        for (const q of quoted) {
+          const cleaned = hanOnly(q)
+          if (cleaned.length >= 2) anchors.push(cleaned)
+        }
+      }
+    }
+    return anchors
+  },
+  guidance:
+    '逐条对照原文判断：确属把小节大纲叙述搬进正文就重写——大纲只锁功能与结果，句子在正文现场写；誓词、关键原话、固定专名等功能性重合可保留。每条都要有结论，不为归零机械改写。保留项由主会话登记进小节大纲.md 表格下方「原样出现的原话：」行下（每行一条原话，缩进写；旧书叫「复沓锚句」，照认）再复检——子代理只重写正文或标 `[需复核]` 交回，不改小节大纲。',
+})
+
+function resolveOutlineStrategy(proseFile, outlineFile = null, outlineText = '') {
+  if (
+    path.basename(proseFile) === '正文.md' ||
+    (outlineFile && path.basename(outlineFile) === '小节大纲.md')
+  ) {
+    return SHORT_OUTLINE_STRATEGY
+  }
+  if (parseProseChapter(proseFile) !== null) {
+    return LONG_OUTLINE_STRATEGY
+  }
+  if (outlineText && SHORT_TABLE_HOOK_HEADER_RE.test(outlineText)) {
+    return SHORT_OUTLINE_STRATEGY
+  }
+  return LONG_OUTLINE_STRATEGY
+}
+
+function extractAnchors(outline, strategy = LONG_OUTLINE_STRATEGY) {
+  return [...new Set([...extractCommonDeclaredAnchors(outline), ...strategy.extractExtraAnchors(outline)])]
 }
 
 /**
@@ -173,61 +311,8 @@ function splitByAnchors(frag, anchors) {
   return { rest, anchoredLen }
 }
 
-const RANGE_OUTLINE_RE = /^细纲_第(\d+)[-–—~～至到]第?(\d+)章.*\.md$/
-
-function extractChapterSlice(text, chapter) {
-  const lines = text.split(/\r?\n/)
-  const targetRe = new RegExp(`^#{2,3}\\s*第\\s*0*${chapter}\\s*章(?:[：:\\s]|$)`)
-  const anyChapterRe = /^#{2,3}\s*第\s*\d+\s*章(?:[：:\s]|$)/
-  const start = lines.findIndex((line) => targetRe.test(line))
-  if (start === -1) return null
-  let end = lines.length
-  for (let i = start + 1; i < lines.length; i += 1) {
-    if (anyChapterRe.test(lines[i])) {
-      end = i
-      break
-    }
-  }
-  return lines.slice(start, end).join('\n')
-}
-
-function parseProseChapter(proseFile) {
-  const m = path.basename(proseFile).match(/^第\s*(\d+)\s*章/)
-  return m ? Number(m[1]) : null
-}
-
-/** 定位同章细纲：遍历 大纲/ 先找单章细纲，再回落范围细纲（细纲_第A-B章*.md） */
 function findOutline(proseFile) {
-  const base = path.basename(proseFile)
-  // 短篇没有章号：正文.md 与 小节大纲.md 在同目录平铺
-  if (base === '正文.md') {
-    const sibling = path.join(path.dirname(proseFile), '小节大纲.md')
-    return fs.existsSync(sibling) ? { file: sibling, chapter: null, fromRangeFile: false } : null
-  }
-  const wanted = parseProseChapter(proseFile)
-  if (!wanted) return null
-  const dir = path.join(path.dirname(path.dirname(proseFile)), '大纲')
-  try {
-    const entries = fs.readdirSync(dir).sort()
-    for (const file of entries) {
-      const fm = file.match(/^细纲_第(\d+)章.*\.md$/)
-      if (fm && Number(fm[1]) === wanted) {
-        return { file: path.join(dir, file), chapter: wanted, fromRangeFile: false }
-      }
-    }
-    for (const file of entries) {
-      const rm = file.match(RANGE_OUTLINE_RE)
-      if (!rm) continue
-      const start = Number(rm[1])
-      const end = Number(rm[2])
-      if (Number.isInteger(start) && Number.isInteger(end) && start <= wanted && wanted <= end) {
-        return { file: path.join(dir, file), chapter: wanted, fromRangeFile: true }
-      }
-    }
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error
-  }
-  return null
+  return resolveOutlineStrategy(proseFile).findOutline(proseFile)
 }
 
 function main() {
@@ -298,43 +383,34 @@ function checkOne(proseFile, explicitOutline, { quiet = false } = {}) {
   }
   const prose = proseResult.text
 
-  const discovered = explicitOutline ? null : findOutline(proseFile)
+  const initialStrategy = resolveOutlineStrategy(proseFile, explicitOutline)
+  const discovered = explicitOutline ? null : initialStrategy.findOutline(proseFile)
   const outlineFile = explicitOutline || (discovered ? discovered.file : null)
-  const isShortContext =
-    (outlineFile && path.basename(outlineFile) === '小节大纲.md') ||
-    path.basename(proseFile) === '正文.md'
-  const detectLabel = isShortContext ? '小节大纲照搬检测' : '细纲照搬检测'
+  const pathStrategy = resolveOutlineStrategy(proseFile, outlineFile)
   if (!outlineFile) {
     if (!quiet) {
-      process.stdout.write(`${detectLabel}：跳过 "${proseFile}"（未自动发现${isShortContext ? '小节大纲' : '细纲'}）。\n`)
+      process.stdout.write(`${pathStrategy.detectLabel}：跳过 "${proseFile}"（未自动发现${pathStrategy.outlineKindName}）。\n`)
     }
     return { prose_file: proseFile, outline_file: null, status: 0, skipped: true, reason: 'outline_not_found', hits: [] }
   }
   const outlineResult = readTextFile(outlineFile)
   if (!outlineResult.ok) {
-    const kindName = isShortContext ? '小节大纲' : '细纲'
     if (!quiet) {
-      reportInputError(explicitOutline ? `显式${kindName}` : `自动发现的${kindName}`, outlineFile, outlineResult.reason)
+      reportInputError(
+        explicitOutline ? `显式${pathStrategy.outlineKindName}` : `自动发现的${pathStrategy.outlineKindName}`,
+        outlineFile,
+        outlineResult.reason
+      )
     }
-    return { prose_file: proseFile, outline_file: outlineFile, status: 2, error: `无法读取${kindName} "${outlineFile}"：${outlineResult.reason}` }
+    return { prose_file: proseFile, outline_file: outlineFile, status: 2, error: `无法读取${pathStrategy.outlineKindName} "${outlineFile}"：${outlineResult.reason}` }
   }
-  let outline = outlineResult.text
-  const chapter = discovered ? discovered.chapter : parseProseChapter(proseFile)
-  const fromRangeFile = discovered
-    ? discovered.fromRangeFile
-    : Boolean(chapter && RANGE_OUTLINE_RE.test(path.basename(outlineFile)))
-  if (fromRangeFile && chapter) {
-    const slice = extractChapterSlice(outline, chapter)
-    if (slice === null) {
-      if (!quiet) {
-        process.stdout.write(
-          `${detectLabel}：跳过 "${proseFile}"（范围细纲 "${path.basename(outlineFile)}" 中未找到第 ${chapter} 章小节）。\n`
-        )
-      }
-      return { prose_file: proseFile, outline_file: outlineFile, status: 0, skipped: true, reason: 'chapter_slice_not_found', hits: [] }
-    }
-    outline = slice
+  const strategy = resolveOutlineStrategy(proseFile, outlineFile, outlineResult.text)
+  const prepared = strategy.prepareOutline(outlineResult.text, proseFile, outlineFile, discovered)
+  if (!prepared.ok) {
+    if (!quiet) process.stdout.write(prepared.skipMessage)
+    return { prose_file: proseFile, outline_file: outlineFile, status: 0, skipped: true, reason: prepared.reason, hits: [] }
   }
+  const outline = prepared.text
 
   // 正文去掉标题行（含 `#` 标题与无 `#` 纯文本章标题）后比对
   const P = hanOnly(
@@ -348,7 +424,7 @@ function checkOne(proseFile, explicitOutline, { quiet = false } = {}) {
   }
 
   // 登记的原话允许逐字落地，命中后计入豁免、不判誊抄
-  const anchors = extractAnchors(outline)
+  const anchors = extractAnchors(outline, strategy)
 
   // 贪心扫描：每个起点二分求「仍是细纲子串」的最长延伸，命中区间不重叠
   const hits = []
@@ -391,7 +467,7 @@ function checkOne(proseFile, explicitOutline, { quiet = false } = {}) {
     // 全部命中都是锚句豁免：静默放行，但把豁免量报出来供人工复核滥用
     if (anchoredCount && !quiet) {
       process.stdout.write(
-        `${detectLabel}（${path.basename(proseFile)}）：无未授权誊抄；` +
+        `${strategy.detectLabel}（${path.basename(proseFile)}）：无未授权誊抄；` +
           `另有 ${anchoredCount} 处 ${anchored} 字为登记原话的逐字落地。\n`
       )
     }
@@ -413,16 +489,10 @@ function checkOne(proseFile, explicitOutline, { quiet = false } = {}) {
   const rate = ((copied * 100) / P.length).toFixed(1)
   const sortedHits = hits.slice().sort((a, b) => b.len - a.len)
   if (!quiet) {
-    // 短篇没有细纲：原话登记在 小节大纲.md 表格下方，措辞按短篇说，长篇原文不变。
-    // 这一分支的提示文字归短篇写作维护：改短篇的小节大纲字段名时同改这里，再同步副本。
-    const isShort = path.basename(outlineFile) === '小节大纲.md'
-    const guidance = isShort
-      ? `逐条对照原文判断：确属把小节大纲叙述搬进正文就重写——大纲只锁功能与结果，句子在正文现场写；誓词、关键原话、固定专名等功能性重合可保留。每条都要有结论，不为归零机械改写。保留项由主会话登记进小节大纲.md 表格下方「原样出现的原话：」行下（每行一条原话，缩进写；旧书叫「复沓锚句」，照认）再复检——子代理只重写正文或标 \`[需复核]\` 交回，不改小节大纲。`
-      : `逐条对照原文判断：确属把细纲叙述搬进正文就重写——细纲只锁功能与结果，句子在正文现场写；系统面板、誓词、案卷原话、固定专名等功能性重合可保留。每条都要有结论，不为归零机械改写。保留项由主会话补进细纲「原样出现的原话」——子代理只重写正文或标 \`[需复核]\` 交回，不改大纲细纲。`
     const out = [
-      `=== ${isShort ? '小节大纲' : '细纲'}照搬检测（${path.basename(proseFile)}）===`,
+      `=== ${strategy.detectLabel}（${path.basename(proseFile)}）===`,
       `去标点正文 ${P.length} 字（按汉字比对），与 ${path.basename(outlineFile)} 连续重合 >${MIN_RUN - 1} 字的片段 ${hits.length} 处，共 ${copied} 字（${rate}%）。`,
-      guidance,
+      strategy.guidance,
     ]
     sortedHits
       .slice(0, REPORT_TOP)

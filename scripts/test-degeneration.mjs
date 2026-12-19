@@ -529,6 +529,55 @@ describe("check-degeneration.js", () => {
       assert.ok(invoked, `${skillMd} carries check-degeneration.js without invoking it in skill docs`);
     }
   });
+
+  test("exempts lead callbacks in standard ###1. and ###第1章 short-story documents from near-repeat", () => {
+    for (const marker of ["###1.", "###第1章"]) {
+      const leadLine = "婚礼当天，他当着全城宾客的面，把离婚协议摔在我脸上。";
+      const lines = [
+        leadLine,
+        "我没哭，只是把签好字的股权转让书反手拍回他胸口。",
+        marker,
+        "礼堂灯光刺眼，司仪还在念誓词，宾客席却突然炸开了锅。",
+        ...Array.from({ length: 10 }, (_, i) => `前段第${i + 1}拍铺垫各自立场与具体证据，完全没有重复句子，人物神情各异。`),
+        leadLine,
+        ...Array.from({ length: 105 }, (_, i) => `中后段第${i + 1}节推进不同回合的账目核验、人证到场与利益博弈${String.fromCharCode(65 + (i % 26))}${i * 7}。`),
+        "我合上文件夹，转身走出了礼堂。",
+      ];
+      const f = writeFixture(`short-lead-callback-${marker.replace(/[^0-9a-zA-Z]/g, "")}.md`, lines.join("\n"));
+      const res = runDetector(["--check", "--json", f]);
+      const data = JSON.parse(res.stdout);
+      const nearHits = data.findings.filter((x) => x.type === "near-repeat" && x.excerpt.includes("离婚协议"));
+      assert.equal(nearHits.length, 0, `${marker} lead callback must be exempted: ${JSON.stringify(nearHits)}`);
+    }
+
+    // Recall guard: non-adjacent loop inside Section 1 (AFTER ###1., even within first 35 lines) MUST still be caught
+    const sec1LoopLine = "他脸色铁青地把茶杯砸在青石阶上，茶水顺着鞋面流了一地。";
+    const loopLines = [
+      "婚礼当天，他当着全城宾客的面，把离婚协议摔在我脸上。",
+      "###1.",
+      "礼堂灯光刺眼，司仪还在念誓词。",
+      sec1LoopLine,
+      "周围宾客瞬间安静下来，没人敢先开口接话。",
+      "我低头扫了眼地上的碎瓷片，伸手按下录音键。",
+      sec1LoopLine,
+      ...Array.from({ length: 105 }, (_, i) => `后续第${i + 1}节推进不同回合的账目核验、人证到场与利益博弈${String.fromCharCode(65 + (i % 26))}${i * 11}。`),
+      "我合上文件夹，转身走出了礼堂。",
+    ];
+    const fLoop = writeFixture("short-sec1-loop-recall.md", loopLines.join("\n"));
+    const loopRes = runDetector(["--check", "--json", fLoop]);
+    const loopHits = JSON.parse(loopRes.stdout).findings.filter((x) => x.type === "near-repeat" && x.excerpt.includes("青石阶"));
+    assert.equal(loopHits.length, 1, `Section-1 copy-paste loop after ###1. must still be caught: ${JSON.stringify(loopHits)}`);
+
+    // Historical recall guard: everyday 监控系统 / 旅游攻略 must NOT trigger full-doc BOOK_WORLD exemption for 第3章 / 读者
+    const nonBookWorld = writeFixture("non-bookworld-meta-recall.md", [
+      "保安调出大楼监控系统，把昨晚十点的录像导进移动硬盘。",
+      "正如第3章交代的那样，这笔款项根本没进公账。",
+      "读者一眼就能看出他在撒谎。",
+    ].join("\n"));
+    const nbwRes = runDetector(["--check", "--json", nonBookWorld]);
+    const nbwMeta = JSON.parse(nbwRes.stdout).findings.filter((x) => x.type === "meta-leak");
+    assert.equal(nbwMeta.length, 2, `监控系统 must not silently exempt 第3章/读者 meta-leak: ${JSON.stringify(nbwMeta)}`);
+  });
 });
 
 test("a real-world event exempts only the role mentioned in that event", () => {

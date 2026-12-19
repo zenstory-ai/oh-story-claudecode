@@ -382,4 +382,30 @@ fs.readFileSync = function (file, ...args) {
     assert.equal(hitData.files[0].hit_count, 1);
     assert.equal(hitData.files[0].hits[0].frag, COPIED);
   });
+
+  test("35. short outline table 节尾停在哪 exempts quoted dialogue but still flags unquoted narration", () => {
+    const oShortQuoted = writeFile(
+      "short-quoted-hook.md",
+      [
+        "| 在全篇哪一段 | 这节发生的事 | 情绪 | 节尾停在哪 | 目标字数 |",
+        "|---|---|---|---|---|",
+        `| 付费卡点 | 当场亮出账本对质 | 紧绷 | 主角合上账本抛出一句“${COPIED}” | 1200 |`,
+      ].join("\n") + "\n"
+    );
+    const pShortQuoted = writeFile("short-quoted-body.md", `###1.\n他合上账本：“${COPIED}”\n`);
+    const rShortQuoted = runDetector(["--outline", oShortQuoted, pShortQuoted]);
+    assert.equal(rShortQuoted.status, 0, rShortQuoted.output);
+
+    const oShortNarr = writeFile(
+      "short-narr-hook.md",
+      [
+        "| 在全篇哪一段 | 这节发生的事 | 情绪 | 节尾停在哪 | 目标字数 |",
+        "|---|---|---|---|---|",
+        `| 付费卡点 | 当场亮出账本对质 | 紧绷 | ${COPIED} | 1200 |`,
+      ].join("\n") + "\n"
+    );
+    const pShortNarr = writeFile("short-narr-body.md", `###1.\n${COPIED}。\n`);
+    const rShortNarr = runDetector(["--outline", oShortNarr, pShortNarr]);
+    assert.equal(rShortNarr.status, 1, rShortNarr.output);
+  });
 });

@@ -24,7 +24,7 @@ const ASSET_DIR = fileURLToPath(new URL("../assets/", import.meta.url));
 const EDITABLE_EXTENSIONS = new Set([".md", ".txt", ".json", ".yaml", ".yml", ".toml"]);
 const LONG_PROJECT_DIRECTORY_MARKERS = new Set(["正文", "大纲", "设定", "追踪"]);
 const SHORT_PROJECT_BODY_FILE = "正文.md";
-const SHORT_PROJECT_COMPANION_FILES = new Set(["小节大纲.md", "设定.md", "构思.md", "大纲.md"]);
+const SHORT_PROJECT_COMPANION_FILES = new Set(["小节大纲.md", "设定.md", "题材与大纲.md", "构思.md", "大纲.md"]);
 const SHORT_PROJECT_DRAFT_MARKERS = ["小节大纲.md", "设定.md"];
 const IGNORED_DIRECTORIES = new Set([
   ".git",

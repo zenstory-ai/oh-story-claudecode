@@ -959,7 +959,12 @@ describe("check-ai-patterns.js", () => {
     const listRes = runDetector(["--list-review-classes"]);
     assert.equal(listRes.status, 0);
     const table = listRes.json();
-    const source = fs.readFileSync(SCRIPT, "utf8");
+    const scriptDir = path.dirname(SCRIPT);
+    const source = [
+      SCRIPT,
+      path.join(scriptDir, "ai-patterns-long.js"),
+      path.join(scriptDir, "ai-patterns-short.js"),
+    ].map((p) => fs.readFileSync(p, "utf8")).join("\n");
     const emitted = new Set([...source.matchAll(/\btype: '([a-z-]+)'/g)].map((m) => m[1]));
     assert.ok(emitted.size >= 20, `too few emitted types: ${[...emitted]}`);
     const classified = new Set(Object.keys(table));
@@ -2249,4 +2254,94 @@ test("panel masking stays linear on 200k chars with no closing bracket", () => {
   const result = runDetector(["--json", file]);
   assert.ok(Date.now() - started < 10000, "detector must finish 200k unclosed-panel input quickly");
   assert.ok(result.json().findings.some((f) => f.type === "dialectic-hedging-tic"));
+});
+
+test("long/short profile split: 题材与大纲.md auto-mode, short headings, trailer window, and recall thresholds", () => {
+  // 1) resolveMode recognizes 题材与大纲.md alongside 设定.md / 小节大纲.md
+  const shortProjDir = path.join(tmpDir, "short-with-ticai-outline");
+  fs.mkdirSync(shortProjDir, { recursive: true });
+  fs.writeFileSync(path.join(shortProjDir, "题材与大纲.md"), "# 题材\n- 题材：追妻火葬场\n", "utf8");
+  const shortBody = path.join(shortProjDir, "正文.md");
+  fs.writeFileSync(
+    shortBody,
+    [
+      "###导语",
+      "婚礼当天他当众把离婚协议摔在我脸上。",
+      "###第1章",
+      "她走到门口停下脚步，转身看着客厅里所有亲戚，语气平静得没有一丝波澜，把那份签好字的股权转让协议一页一页摊开放在了茶几最中间的位置上，让在座每一个人都清清楚楚看见了签名栏上那一串鲜红刺眼的指印和公证处盖下的钢印章。",
+    ].join("\n"),
+    "utf8"
+  );
+  const autoShortFindings = runDetector(["--mode=auto", "--json", shortBody]).json().findings;
+  assert.ok(
+    autoShortFindings.some((f) => f.type === "long-paragraph"),
+    "正文.md paired with 题材与大纲.md must auto-resolve to short mode (100-char limit)"
+  );
+
+  // 2) Short-form trailer-ending uses short wording (no 章尾/下一章) & 8-line/350-char mobile window catches line -6
+  const mobilePad = Array.from({ length: 40 }, (_, i) => `第${i + 1}拍他拎着帆布包穿过菜场，顺手买了两斤排骨带回家。`);
+  const fTrailerWindow = writeFixture("trailer-window-8lines.md", [
+    ...mobilePad,
+    "没人知道，这场风波才刚刚开始。",
+    "她合上门。",
+    "楼道灯灭了。",
+    "风灌进窗缝。",
+    "雨点敲在铁皮上。",
+    "夜还长着。",
+  ]);
+  const longTrailer = runDetector(["--mode=long", "--json", fTrailerWindow]).json().findings.filter((f) => f.type === "trailer-ending");
+  assert.equal(longTrailer.length, 2, `8-line/350-char window must catch trailer-ending 6 short lines before end: ${JSON.stringify(longTrailer)}`);
+  const shortTrailer = runDetector(["--mode=short", "--json", fTrailerWindow]).json().findings.filter((f) => f.type === "trailer-ending");
+  const clicheMsg = shortTrailer.find((f) => f.excerpt.includes("才刚刚开始"))?.message || "";
+  assert.ok(!clicheMsg.includes("下一章"), `short trailer message must not mention 下一章: ${clicheMsg}`);
+
+  // 3) #hashtag# is NOT swallowed as structural heading while ###第1章 and bare 1-60 are structural
+  const fHashtag = writeFixture("hashtag-vs-structural.md", [
+    "###导语",
+    "###第1章",
+    "1",
+    "#总裁夫人当众撕婚书#",
+    "他不是心软，而是怕曝光。",
+    "那不是巧合，而是设局。",
+    "门口站的不是她弟弟，而是她父亲。",
+  ]);
+  const hashFindings = runDetector(["--mode=long", "--json", fHashtag]).json().findings;
+  assert.ok(hashFindings.some((f) => f.type === "not-is-comparison"));
+
+  // 4) Short ellipsis catches 6 hits & 3.5/k while long stays silent at 7 hits & 4.5/k
+  const fEllipsis = writeFixture("ellipsis-short-vs-long.md", [
+    ...Array.from({ length: 7 }, (_, i) => `第${i + 1}段她站在窗边……反复核对那张泛黄的旧收据和抽屉里压着的存折，心里把前后三年的账目全都重新算了一遍，越算越觉得不对劲，手里的圆珠笔也在纸背上划出了深深的折痕，始终拿不定主意要不要现在就把真相捅到老太太面前去说个明白。`),
+    ...Array.from({ length: 4 }, (_, i) => `第${i + 8}段屋外的雨渐渐停了，走廊上传来护士推车经过的轱辘声，她顺手把窗帘拉严实，转身把手机调成静音放进口袋里，打算等天亮以后再去银行柜台查一查流水明细。`),
+  ]);
+  assert.equal(
+    runDetector(["--mode=short", "--json", fEllipsis]).json().findings.filter((f) => f.type === "ellipsis-density-tic").length,
+    1,
+    "short mode must catch 7 narration ellipses at ~4.5/k (>=6 & >=3.5/k)"
+  );
+  assert.equal(
+    runDetector(["--mode=long", "--json", fEllipsis]).json().findings.filter((f) => f.type === "ellipsis-density-tic").length,
+    0,
+    "long mode must keep 10 & 6.0/k threshold so 7 hits at ~4.5/k stay silent"
+  );
+
+  // 5) Long em-dash review_required triggers at 8 hits & >=2.5/k (restored from #543/#584 audit)
+  const fEmDash8 = writeFixture("long-emdash-8hits.md", [
+    ...Array.from({ length: 8 }, (_, i) => `第${i + 1}步他推开铁门——里面只有一张空桌，墙上挂着发黄的旧值班表和半截生锈的挂钩，灰尘在午后的斜光里慢慢往下落，走廊尽头传来一阵拖沓的脚步声，听不出是保安还是隔壁仓库的搬运工。`),
+  ]);
+  const em8 = runDetector(["--mode=long", "--json", fEmDash8]).json().findings.filter((f) => f.type === "em-dash");
+  assert.equal(em8.length, 1);
+  assert.equal(em8[0].severity, "review_required", `long mode 8 narration em-dashes at >2.5/k must be review_required: ${JSON.stringify(em8)}`);
+
+  // 6) 微不可察 >=2 stays caught in 10k-char short stories
+  const pad10k = "她翻开台账核对每一笔回款，窗外梧桐叶被风吹得沙沙作响，楼下早点铺飘来豆浆香味。\n".repeat(250);
+  const fWeibu = writeFixture("short-weibu-2hits.md", [
+    pad10k,
+    "他眉梢微不可察地动了一下。",
+    "她指尖微不可察地顿了半秒。",
+  ]);
+  assert.equal(
+    runDetector(["--mode=short", "--json", fWeibu]).json().findings.filter((f) => f.type === "romance-cliche-tic").length,
+    1,
+    "2 微不可察 hits in a 10k short story must still trigger romance-cliche-tic"
+  );
 });
