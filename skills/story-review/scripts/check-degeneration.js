@@ -66,7 +66,9 @@ const QUOTED_SPAN_PATTERNS = [
 // 细纲字段名改白话后（0.10），新旧字段名都算工程词；「分寸」「作用」是常用词，不收；穿书常见词「剧情节点」不收。短篇小节大纲的节尾列新旧名同收。
 const META_TIER1_RE = /细纲|(?<!剧)情节点|卷纲|功能标签|目标情绪|字数目标|字数口径|章首钩子|章尾钩子|这章不能说破|本章禁止提前释放|排纲笔记|排纲底稿|节尾停在哪|结尾承接/;
 const META_TIER2_RE = /第[一二三四五六七八九十百千万两0-9]+章|本章|这一章|上一章|下一章|上章|下章|前一章|后一章|(?<![天日月年周秒此目之])(?<!小时|分钟)前文(?!创|物|件|化|字|书|学|章|稿|档|艺|博|旅)|(?<![往以日之然随而最背太皇课餐术婚战雨午夜])后文(?!创|物|件|化|字|书|学|章|稿|档|艺|博|旅|远|武|官|人|明|士|臣|脉|房|雅|静|弱|秀|华|昌|轩|渊)|伏笔|读者|任务描述|(?<![男女])主角|(?<!大)男主(?!播|持|唱|厨|任|治|委|管|编|笔|席|讲|人|角)|(?<!大)女主(?!播|持|唱|厨|任|治|委|管|编|笔|席|讲|人|角)|反派/;
-const BOOK_WORLD_CTX_RE = /穿书|快穿|穿成|原书|原著|原剧情|话本|攻略|弹幕|系统|剧本|炮灰|救赎任务|暴君|霸总|甜宠文|虐文|爽文|书里/;
+// 仅限真穿书/快穿/原书世界强信号豁免「主角/反派/男主/女主/读者/第X章」：
+// 移出泛用词 系统/剧本/攻略/弹幕/暴君/霸总/书里，防止普通都市/历史/职场文因出现「监控系统/旅游攻略/暴君」整篇免检。
+const BOOK_WORLD_CTX_RE = /穿书|快穿|穿成|原书|原著|原剧情|话本|炮灰|救赎任务|甜宠文|虐文|爽文/;
 const BOOK_WORLD_EXEMPT_META_RE = /^(?:主角|反派|男主|女主|读者|第[零〇一二三四五六七八九十百千万两0-9]+章)$/;
 // 日常现实语境里的「主角/反派/读者」（如今晚的主角、庆功宴主角、大戏缺了主角、闹剧的主角、读者现场提问互动）属正常中文，不报 meta-leak。
 // 角色拿别人家的主角比自己（人家主角穿越都自带主角模板）或同句谈主角光环/模板，也属故事内吐槽。
@@ -306,7 +308,23 @@ function findRepetition(content) {
   // Catches 2x copy-paste loops missed by adjacent (distance 1) and 3x sentence repeat,
   // while skipping pure dialogue, system panels, short-form lead callbacks (first 35 body lines),
   // and lines already flagged above.
-  const isShortDoc = body.length > 100 && body.some((b) => /^(?:###\s*\d+\.?|\d+\.)\s*$/.test(b.trimmed));
+  // Check raw content (before isContent strips `#` headings) so standard `###1.` / `###第1章` short markers are detected.
+  // Tighten lead-callback exemption strictly to lead lines before the first section marker (or first 20 body lines
+  // for embedded-lead openings) and only when the repeat occurs AFTER the lead — prevents hiding intra-lead or Section-1 loops.
+  const SHORT_MARKER_RE = /^(?:###\s*(?:\d+\.?|第\s*[零〇一二三四五六七八九十百千万两0-9]+\s*章)|\d+\.)\s*$/;
+  const firstShortMarker = body.length > 100 ? content.find((c) => SHORT_MARKER_RE.test(c.trimmed)) : null;
+  const isShortDoc = Boolean(firstShortMarker);
+  let leadEndIdx = 0;
+  if (isShortDoc) {
+    let bodyBeforeMarker = 0;
+    for (const item of body) {
+      if (item.lineNo < firstShortMarker.lineNo) bodyBeforeMarker += 1;
+      else break;
+    }
+    leadEndIdx = bodyBeforeMarker > 0
+      ? Math.min(NEAR_REPEAT_SHORT_SKIP_LINES, bodyBeforeMarker)
+      : Math.min(NEAR_REPEAT_SHORT_SKIP_LINES, 20);
+  }
   const normVis = (s) => (s.match(/[一-鿿Ａ-ｚA-Za-z0-9]/g) || []).join('');
   const bigrams = (s) => {
     const set = new Set();
@@ -333,7 +351,7 @@ function findRepetition(content) {
     if (!cur) continue;
     const startIdx = Math.max(0, i - NEAR_REPEAT_WINDOW);
     for (let j = i - 2; j >= startIdx; j -= 1) {
-      if (isShortDoc && j < NEAR_REPEAT_SHORT_SKIP_LINES) continue;
+      if (isShortDoc && j < leadEndIdx && i >= leadEndIdx) continue;
       if (reportedLines.has(body[j].lineNo)) continue;
       const prev = norms[j];
       if (!prev) continue;

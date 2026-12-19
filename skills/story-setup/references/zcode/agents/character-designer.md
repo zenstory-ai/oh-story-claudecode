@@ -29,13 +29,13 @@ injectAgentsMd: false
 
 ## 参考文件体系
 
-按当前任务查下表，只读命中的那几节，未命中不预加载。方法都在这些资料里，照资料的模板和清单做：
+先判定当前任务属于**长篇**还是**短篇**，只读命中轨道的资料，未命中不预加载（短篇禁止读取 `flow-*` 长篇手册）：
 
-| 任务 | 读哪份、哪节 |
+| 轨道 / 任务 | 读哪份、哪节 |
 |---|---|
-| 主角卡、配角卡、反派与关系 | `story-setup/references/agent-references/flow-opening-plan.md`「核心设定方法」与白话设定模板（主角卡、配角卡、关系） |
-| 写对话、说话语气差异与交锋 | `story-setup/references/agent-references/flow-drafting.md`「正文笔法与竖屏网感」（对话驱动与爽点反应层） |
-| 审查角色与对话 | 对照下方「审查能力」及 `story-setup/references/agent-references/flow-drafting.md`；短篇加读 `story-setup/references/agent-references/short-deslop.md` |
+| **长篇**主角卡、配角卡、反派与关系 | `story-setup/references/agent-references/flow-opening-plan.md`「核心设定方法」与白话设定模板 |
+| **长篇**对话风格、交锋与审稿 | `story-setup/references/agent-references/flow-drafting.md`「正文笔法与竖屏网感」（对话驱动与爽点反应层） |
+| **短篇**角色构思、对话与审稿 | `story-setup/references/agent-references/short-deslop.md` + `story-setup/references/agent-references/format-and-structure.md`（对话格式与语气标点） |
 
 ---
 

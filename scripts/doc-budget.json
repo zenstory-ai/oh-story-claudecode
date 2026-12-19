@@ -442,8 +442,18 @@
     },
     {
       "path": "skills/story-setup/references/templates/agents/narrative-writer.md",
-      "budget": 6050,
-      "why": "共享写手模板（更新至 flow-drafting / deslop-guide / short-deslop / genre-styles）。"
+      "budget": 4600,
+      "why": "2026-12-19 物理拆离长短篇指令：长篇专属细纲/申报/格式规范抽至 long-writer-rules.md，薄壳模板供长短篇按轨道互斥加载。"
+    },
+    {
+      "path": "skills/story-setup/references/agent-references/long-writer-rules.md",
+      "budget": 1950,
+      "why": "2026-12-19 物理拆离：长篇写手专属细纲蓝图、新增物三级申报表与交付附件规范，短篇不加载。"
+    },
+    {
+      "path": "skills/story-setup/references/agent-references/long-architect-rules.md",
+      "budget": 1350,
+      "why": "2026-12-19 物理拆离：长篇架构师专属对标登记、卷纲剧情段与章节蓝图细纲规范，短篇不加载。"
     }
   ],
   "paths": [
@@ -1409,20 +1419,22 @@
         {
           "label": "长篇立项与卷结构",
           "files": [
+            "skills/story-setup/references/agent-references/long-architect-rules.md",
             "skills/story-setup/references/agent-references/flow-opening-plan.md",
             "skills/story-setup/references/agent-references/genre-readers.md",
             "skills/story-setup/references/agent-references/genre-styles/青春校园甜宠.md"
           ],
-          "budget": 20200
+          "budget": 20500
         },
         {
           "label": "长篇细纲与结构审查",
           "files": [
+            "skills/story-setup/references/agent-references/long-architect-rules.md",
             "skills/story-setup/references/agent-references/flow-outline.md",
             "skills/story-setup/references/agent-references/agent-quality.md",
             "skills/story-setup/references/agent-references/long-quality.md"
           ],
-          "budget": 13560
+          "budget": 14500
         },
         {
           "label": "短篇审查（short profile）",
@@ -1444,10 +1456,11 @@
         {
           "label": "长篇常规（含最重流派包）",
           "files": [
+            "skills/story-setup/references/agent-references/long-writer-rules.md",
             "skills/story-setup/references/agent-references/flow-drafting.md#正文笔法与竖屏网感",
             "skills/story-setup/references/agent-references/genre-styles/青春校园甜宠.md"
           ],
-          "budget": 14700
+          "budget": 15200
         },
         {
           "label": "短篇正文",
@@ -1455,10 +1468,10 @@
             "skills/story-setup/references/agent-references/format-and-structure.md",
             "skills/story-setup/references/agent-references/short-deslop.md"
           ],
-          "budget": 11500
+          "budget": 8000
         }
       ],
-      "why": "2026-11-26：短篇写手解耦长篇 flow-drafting.md（立省 ~2K 且消除规则混读）；长篇仍读 flow-drafting「正文笔法与竖屏网感」+ 1 份最重流派包。"
+      "why": "2026-12-19 物理拆离长短篇指令：长篇写手读 long-writer-rules.md + flow-drafting + 1 份流派包；短篇写手不载长篇规则，总上下文从 ~11.5K 降至 ~7.6K。"
     },
     {
       "label": "角色设计与对话（character-designer 每次调用）",
@@ -1466,22 +1479,29 @@
       "files": [],
       "branches": [
         {
-          "label": "主角与配角建卡",
+          "label": "长篇主角与配角建卡",
           "files": [
             "skills/story-setup/references/agent-references/flow-opening-plan.md"
           ],
           "budget": 8050
         },
         {
-          "label": "对话与审查（短篇含卖点保护）",
+          "label": "长篇对话与审查",
           "files": [
-            "skills/story-setup/references/agent-references/flow-drafting.md#正文笔法与竖屏网感",
-            "skills/story-setup/references/agent-references/short-deslop.md"
+            "skills/story-setup/references/agent-references/flow-drafting.md#正文笔法与竖屏网感"
           ],
-          "budget": 6200
+          "budget": 5500
+        },
+        {
+          "label": "短篇角色构思、对话与审查",
+          "files": [
+            "skills/story-setup/references/agent-references/short-deslop.md",
+            "skills/story-setup/references/agent-references/format-and-structure.md"
+          ],
+          "budget": 6600
         }
       ],
-      "why": "2026-11-26：补齐第 6 个专业助手预算监控。"
+      "why": "2026-12-19 物理拆离长短篇轨道：短篇角色与对话不读长篇 flow-opening-plan / flow-drafting。"
     },
     {
       "label": "外部资料研究（story-researcher 每次调用）",

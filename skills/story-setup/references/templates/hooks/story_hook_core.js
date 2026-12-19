@@ -784,127 +784,248 @@ function outlineIsEmpty(file) {
   return Array.from(body.replace(/[ \t\r\n\f\v\u3000]/g, "")).length < OUTLINE_MIN_CHARS
 }
 
-function proseBlockReason(root, absolute) {
+function hasShortProjectMeta(dir) {
+  return fs.existsSync(path.join(dir, "设定.md")) || fs.existsSync(path.join(dir, "题材与大纲.md"))
+}
+
+// ── 长短篇 Hook 策略分离（单文件五端共用，内部按长短篇彻底解耦）─────────────────
+function classifyProseTarget(absolute) {
+  if (typeof absolute !== "string" || !absolute) return null
   const base = path.basename(absolute)
-  const parent = path.basename(path.dirname(absolute))
+  const dir = path.dirname(absolute)
   if (base === "正文.md") {
-    if (fs.existsSync(absolute)) return null
-    const book = path.dirname(absolute)
-    if (fs.existsSync(path.join(root, "拆文库", path.basename(book)))) return null
-    if (!fs.existsSync(path.join(book, "设定.md"))) return null
-    if (!fs.existsSync(path.join(book, "小节大纲.md"))) {
-      return `⛔ 写正文被拦截：${safeRelative(root, absolute)} 缺少同目录 小节大纲.md。先按 story-short-write 完成「小节大纲.md」再写正文。`
-    }
-    return null
+    return { kind: "short", book: dir, chapter: null }
   }
-  if (parent !== "正文" || !/^第.*章.*\.md$/.test(base)) return null
-  const match = base.match(/^第0*(\d+)章/)
-  if (!match) return null
-  const chapter = match[1]
-  const book = path.dirname(path.dirname(absolute))
-  const state = path.join(book, "追踪", "_tracking-state.json")
-  // 这是守卫的 canonical case：agent 可能在任何脚手架存在前就首建 {书}/正文/第N章.md。
-  // 是否“像一本书”不能作为放行条件；相对路径误判应在宿主 adapter 按 cwd 正确解析，而不是
-  // 让核心守卫 fail open。
-  // story-import 在复制既有正文、尚未执行 tracking init 的窗口可以写；一旦 state 存在，
-  // 即进入当前追踪协议，不再因为保留了 拆文库/ 分析资产而永久绕过守卫。
-  if (fs.existsSync(path.join(root, "拆文库", path.basename(book))) && !fs.existsSync(state)) return null
-  const exists = fs.existsSync(absolute)
-  const outlineDir = path.join(book, "大纲")
-  let found = false
-  if (!exists) {
-    const chapterNum = Number(chapter)
-    let outlines = []
-    try {
-      outlines = fs.readdirSync(outlineDir).filter((file) => {
-        const single = file.match(/^细纲_第0*(\d+)章.*\.md$/)
-        if (single) return Number(single[1]) === chapterNum
-        const range = file.match(/^细纲_第0*(\d+)[-–—~～至到]第?0*(\d+)章.*\.md$/)
-        if (range) {
-          const start = Number(range[1])
-          const end = Number(range[2])
-          return start <= end && chapterNum >= start && chapterNum <= end
-        }
-        return false
-      }).sort()
-    } catch {}
-    found = outlines.length > 0
-    // 同章有多份细纲（单章/区间、补零差异/带标题）时任一份写了内容就放行。
-    if (found && outlines.every((file) => outlineIsEmpty(path.join(outlineDir, file)))) {
-      return `⛔ 写正文被拦截：第 ${chapter} 章的细纲（${safeRelative(root, path.join(outlineDir, outlines[0]))}）是空的（不计 # 号和空白不到 ${OUTLINE_MIN_CHARS} 字）。先按 story-long-write 单章流程把细纲写完整（这章发生什么、主角做什么选择），再写正文。`
-    }
-    if (!found) {
-      // `cat > "$PROJ/正文/第001章.md"` 这类目标里的 shell 变量守卫展开不了，书目录按字面拼出来
-      // 必然找不到细纲。仍然拦（fail closed），但如实说路径没解析出来，不谎报「缺少细纲」。
-      if (UNEXPANDED_SHELL_VAR.test(safeRelative(root, absolute)) && !fs.existsSync(book)) {
-        return `⛔ 写正文被拦截：写入路径含未展开的 shell 变量（${safeRelative(root, absolute)}），守卫无法确认对应细纲。改用字面项目路径（如 书名/正文/第${chapter.padStart(3, "0")}章_标题.md）重新写入。`
-      }
-      return `⛔ 写正文被拦截：第 ${chapter} 章缺少细纲（${safeRelative(root, outlineDir)}/细纲_第${chapter.padStart(3, "0")}章.md）。先按 story-long-write 单章流程补建细纲再写正文。`
-    }
-  }
-  const checkpointIssue = trackingCheckpointIssue(book, true, exists ? null : Number(chapter) - 1)
-  if (checkpointIssue) {
-    return `⛔ 写正文被拦截：${safeRelative(root, book)} 的${checkpointIssue}。`
+  if (path.basename(dir) === "正文" && /^第.*章.*\.md$/.test(base)) {
+    const match = base.match(/^第0*(\d+)章/)
+    return { kind: "long", book: path.dirname(dir), chapter: match ? match[1] : null }
   }
   return null
 }
 
-// 写正文前软门禁提醒（非阻断）：只承载启发式/协作灵活性信号，永不拦截 Write/Edit/Bash。
-// 1. 追踪派生视图修订号不一致（作者可能手工编辑了 上下文.md）或跳章首建；
-// 2. 首建第 N 章时若上一章（非 _原稿_ 备份，且未标「去味:跳过」）检出疑似毒句式，提醒 Agent 重点复核。
-function prosePreWriteWarnings(root, absolute) {
-  const base = path.basename(absolute)
-  const parent = path.basename(path.dirname(absolute))
-  if (base === "正文.md") return []
-  if (parent !== "正文" || !/^第.*章.*\.md$/.test(base)) return []
-  const match = base.match(/^第0*(\d+)章/)
-  if (!match) return []
-  const chapter = match[1]
-  const book = path.dirname(path.dirname(absolute))
-  const state = path.join(book, "追踪", "_tracking-state.json")
-  if (fs.existsSync(path.join(root, "拆文库", path.basename(book))) && !fs.existsSync(state)) return []
-  const exists = fs.existsSync(absolute)
-  const warnings = []
+function classifyBookKind(book) {
+  if (existingDir(path.join(book, "正文")) || existingDir(path.join(book, "追踪"))) return "long"
+  if (fs.existsSync(path.join(book, "正文.md"))) return "short"
+  return "unknown"
+}
 
-  const checkpoint = inspectTrackingCheckpoint(book, true, exists ? null : Number(chapter) - 1)
-  if (!checkpoint.hard) {
-    for (const item of checkpoint.warnings) {
-      warnings.push(`⚠ 写前复核提醒（${safeRelative(root, book)}）：${item}。`)
+const SHORT_HOOK_POLICY = Object.freeze({
+  kind: "short",
+  isProsePath(target) {
+    return hasShortProjectMeta(target.book) || fs.existsSync(path.join(target.book, "小节大纲.md"))
+  },
+  blockReason(root, absolute, target) {
+    if (fs.existsSync(absolute)) return null
+    if (fs.existsSync(path.join(root, "拆文库", path.basename(target.book)))) return null
+    if (!hasShortProjectMeta(target.book)) return null
+    if (!fs.existsSync(path.join(target.book, "小节大纲.md"))) {
+      return `⛔ 写正文被拦截：${safeRelative(root, absolute)} 缺少同目录 小节大纲.md。先按 story-short-write 完成「小节大纲.md」再写正文。`
     }
-  }
+    return null
+  },
+  preWriteWarnings() {
+    return []
+  },
+  rescanHint() {
+    return "完整扫描：node <skill>/scripts/check-ai-patterns.js --check <正文文件>"
+  },
+  toxicConfig: Object.freeze({
+    notIsThreshold: (scale) => Math.max(6, Math.round(3 * scale)),
+    checkTrailerEnding: (docChars) => docChars >= TOXIC_SHORT_TRAILER_MIN_CHARS,
+    trailerPatternSource: () => TOXIC_TRAILER_CLICHE_PATTERN.source,
+    trailerEndingFix: "删结尾预告腔，停在具体决定、动作、画面或首尾呼应的台词上。",
+    trailerSummaryFix: "删结尾状态总结句，收尾落到具体动作、清算画面或台词，别替读者盖章。",
+    footer: (rescan) => `短篇风格复核提醒（非阻断；确属情绪或节奏需要可保留）。${rescan}`,
+  }),
+  afterWriteSectionHeader(hasHard) {
+    return hasHard
+      ? "【退化/工程词/毒句式】（硬信号：截断/拒绝语/工程词→重写该段；毒句式→就地改写；命中即处理，别留给后文）"
+      : "【短篇风格复核提醒（非阻断）】（确属情绪、反转或节奏需要可保留，其余精修时一并处理）"
+  },
+  afterWriteLead(hasHard) {
+    return hasHard
+      ? "轻量确定性网自动复扫（模型无关，防主会话漏跑收尾）。按类型处理后复扫到净："
+      : "轻量确定性网自动复扫（短篇软提醒，非阻断）："
+  },
+  extraAfterWriteFindings() {
+    return []
+  },
+  detectGaps(book, bookName) {
+    const warnings = []
+    if (!fs.existsSync(path.join(book, "小节大纲.md"))) {
+      warnings.push(`[WARN] ${bookName}：已有正文但缺少 小节大纲.md，建议先搭大纲。`)
+    }
+    return warnings
+  },
+})
 
-  if (!exists) {
-    const prevNum = Number(chapter) - 1
-    if (prevNum >= 1) {
-      let prevFile = null
+const LONG_HOOK_POLICY = Object.freeze({
+  kind: "long",
+  isProsePath(target) {
+    // 大纲/追踪/设定 must be directories; 设定.md a file (unified across all 5 Node hook hosts).
+    return ["大纲", "追踪", "设定"].some((name) => existingDir(path.join(target.book, name)))
+      || fs.existsSync(path.join(target.book, "设定.md"))
+  },
+  blockReason(root, absolute, target) {
+    if (!target.chapter) return null
+    const { book, chapter } = target
+    const state = path.join(book, "追踪", "_tracking-state.json")
+    // 这是守卫的 canonical case：agent 可能在任何脚手架存在前就首建 {书}/正文/第N章.md。
+    // 是否“像一本书”不能作为放行条件；相对路径误判应在宿主 adapter 按 cwd 正确解析，而不是
+    // 让核心守卫 fail open。
+    // story-import 在复制既有正文、尚未执行 tracking init 的窗口可以写；一旦 state 存在，
+    // 即进入当前追踪协议，不再因为保留了 拆文库/ 分析资产而永久绕过守卫。
+    if (fs.existsSync(path.join(root, "拆文库", path.basename(book))) && !fs.existsSync(state)) return null
+    const exists = fs.existsSync(absolute)
+    const outlineDir = path.join(book, "大纲")
+    let found = false
+    if (!exists) {
+      const chapterNum = Number(chapter)
+      let outlines = []
       try {
-        // readdir 顺序在 ext4/overlayfs 上是哈希序：排除 _原稿_ 备份并排序，保证五端取到同一「上一章」。
-        const candidates = fs.readdirSync(path.dirname(absolute))
-          .filter((file) => {
-            const pm = file.match(/^第0*(\d+)章.*\.md$/)
-            return pm && Number(pm[1]) === prevNum && !file.includes("_原稿_")
-          })
-          .sort()
-        if (candidates.length) prevFile = path.join(path.dirname(absolute), candidates[0])
+        outlines = fs.readdirSync(outlineDir).filter((file) => {
+          const single = file.match(/^细纲_第0*(\d+)章.*\.md$/)
+          if (single) return Number(single[1]) === chapterNum
+          const range = file.match(/^细纲_第0*(\d+)[-–—~～至到]第?0*(\d+)章.*\.md$/)
+          if (range) {
+            const start = Number(range[1])
+            const end = Number(range[2])
+            return start <= end && chapterNum >= start && chapterNum <= end
+          }
+          return false
+        }).sort()
       } catch {}
-      if (prevFile) {
-        let prevText = null
-        try { prevText = fs.readFileSync(prevFile, "utf8") } catch {}
-        if (prevText !== null && !hasDeslopSkipMarker(prevText)) {
-          const hits = toxicPhraseFindings(prevText, loadStyleWhitelist(prevFile)).filter((line) => line.startsWith("第"))
-          if (hits.length) {
-            const shown = hits.slice(0, 6)
-            const more = hits.length - shown.length
-            let note = `⚠ 写前复核提醒（非阻断）：上一章（${path.basename(prevFile)}）检出 ${hits.length} 处疑似 AI 毒句式，建议开写第 ${chapter} 章前重点复核（确认剧情需要可保留，或按单章检查收口）：\n${shown.join("\n")}`
-            if (more > 0) note += `\n（另有 ${more} 处，${toxicRescanHint(prevFile)}）`
-            warnings.push(note)
+      found = outlines.length > 0
+      // 同章有多份细纲（单章/区间、补零差异/带标题）时任一份写了内容就放行。
+      if (found && outlines.every((file) => outlineIsEmpty(path.join(outlineDir, file)))) {
+        return `⛔ 写正文被拦截：第 ${chapter} 章的细纲（${safeRelative(root, path.join(outlineDir, outlines[0]))}）是空的（不计 # 号和空白不到 ${OUTLINE_MIN_CHARS} 字）。先按 story-long-write 单章流程把细纲写完整（这章发生什么、主角做什么选择），再写正文。`
+      }
+      if (!found) {
+        // `cat > "$PROJ/正文/第001章.md"` 这类目标里的 shell 变量守卫展开不了，书目录按字面拼出来
+        // 必然找不到细纲。仍然拦（fail closed），但如实说路径没解析出来，不谎报「缺少细纲」。
+        if (UNEXPANDED_SHELL_VAR.test(safeRelative(root, absolute)) && !fs.existsSync(book)) {
+          return `⛔ 写正文被拦截：写入路径含未展开的 shell 变量（${safeRelative(root, absolute)}），守卫无法确认对应细纲。改用字面项目路径（如 书名/正文/第${chapter.padStart(3, "0")}章_标题.md）重新写入。`
+        }
+        return `⛔ 写正文被拦截：第 ${chapter} 章缺少细纲（${safeRelative(root, outlineDir)}/细纲_第${chapter.padStart(3, "0")}章.md）。先按 story-long-write 单章流程补建细纲再写正文。`
+      }
+    }
+    const checkpointIssue = trackingCheckpointIssue(book, true, exists ? null : Number(chapter) - 1)
+    if (checkpointIssue) {
+      return `⛔ 写正文被拦截：${safeRelative(root, book)} 的${checkpointIssue}。`
+    }
+    return null
+  },
+  preWriteWarnings(root, absolute, target) {
+    if (!target.chapter) return []
+    const { book, chapter } = target
+    const state = path.join(book, "追踪", "_tracking-state.json")
+    if (fs.existsSync(path.join(root, "拆文库", path.basename(book))) && !fs.existsSync(state)) return []
+    const exists = fs.existsSync(absolute)
+    const warnings = []
+
+    const checkpoint = inspectTrackingCheckpoint(book, true, exists ? null : Number(chapter) - 1)
+    if (!checkpoint.hard) {
+      for (const item of checkpoint.warnings) {
+        warnings.push(`⚠ 写前复核提醒（${safeRelative(root, book)}）：${item}。`)
+      }
+    }
+
+    if (!exists) {
+      const prevNum = Number(chapter) - 1
+      if (prevNum >= 1) {
+        let prevFile = null
+        try {
+          // readdir 顺序在 ext4/overlayfs 上是哈希序：排除 _原稿_ 备份并排序，保证五端取到同一「上一章」。
+          const candidates = fs.readdirSync(path.dirname(absolute))
+            .filter((file) => {
+              const pm = file.match(/^第0*(\d+)章.*\.md$/)
+              return pm && Number(pm[1]) === prevNum && !file.includes("_原稿_")
+            })
+            .sort()
+          if (candidates.length) prevFile = path.join(path.dirname(absolute), candidates[0])
+        } catch {}
+        if (prevFile) {
+          let prevText = null
+          try { prevText = fs.readFileSync(prevFile, "utf8") } catch {}
+          if (prevText !== null && !hasDeslopSkipMarker(prevText)) {
+            const hits = toxicPhraseFindings(prevText, loadStyleWhitelist(prevFile)).filter((line) => line.startsWith("第"))
+            if (hits.length) {
+              const shown = hits.slice(0, 6)
+              const more = hits.length - shown.length
+              let note = `⚠ 写前复核提醒（非阻断）：上一章（${path.basename(prevFile)}）检出 ${hits.length} 处疑似 AI 毒句式，建议开写第 ${chapter} 章前重点复核（确认剧情需要可保留，或按单章检查收口）：\n${shown.join("\n")}`
+              if (more > 0) note += `\n（另有 ${more} 处，${toxicRescanHint(prevFile)}）`
+              warnings.push(note)
+            }
           }
         }
       }
     }
-  }
 
-  return warnings
+    return warnings
+  },
+  rescanHint(_absolute, target) {
+    if (target && target.chapter) {
+      return `完整检查：node <story-long-write>/scripts/storyctl.js chapter check --project <书目录> --chapter ${target.chapter}`
+    }
+    return "完整扫描：node <skill>/scripts/check-ai-patterns.js --check <正文文件>"
+  },
+  toxicConfig: Object.freeze({
+    notIsThreshold: (scale) => TOXIC_NOT_IS_MIN_HITS * scale,
+    checkTrailerEnding: () => true,
+    trailerPatternSource: () => TOXIC_TRAILER_PATTERN.source,
+    trailerEndingFix: "删章尾预告腔，用正在发生的动作或画面收章。",
+    trailerSummaryFix: "删章尾状态总结句，细纲的结尾设定要落成最后的具体动作、画面或台词。",
+    footer: (rescan) => `风格软门禁复核提醒（非阻断）：优先自然改写，确属剧情需要可保留并在提交时用 --ack 说明理由。${rescan}`,
+  }),
+  afterWriteSectionHeader() {
+    return "【退化/工程词/毒句式】（硬信号：截断/拒绝语/工程词→重写该段；毒句式→就地改写；命中即处理，别留给下一章）"
+  },
+  afterWriteLead() {
+    return "轻量确定性网自动复扫（模型无关，防主会话漏跑收尾）。按类型处理后复扫到净："
+  },
+  extraAfterWriteFindings(absolute) {
+    return duplicateTitleFindings(absolute)
+  },
+  detectGaps(book, bookName) {
+    const warnings = []
+    const bodyDir = path.join(book, "正文")
+    const settingDir = path.join(book, "设定")
+    const trackingDir = path.join(book, "追踪")
+    const outlineDir = path.join(book, "大纲")
+
+    const hasBodyDir = existingDir(bodyDir)
+    const chapterCount = hasBodyDir ? countMarkdownFiles(bodyDir) : 0
+    const settingCount = existingDir(settingDir) ? countMarkdownFiles(settingDir) : 0
+    if (chapterCount > 10 && settingCount < 3) {
+      warnings.push(`[WARN] ${bookName}：正文 ${chapterCount} 章，但设定文件只有 ${settingCount} 个，建议补充设定。`)
+    }
+
+    const foreshadowFile = path.join(trackingDir, "伏笔.md")
+    if (fs.existsSync(foreshadowFile) && hasAbnormalForeshadowing(foreshadowFile)) {
+      warnings.push(`[WARN] ${bookName}：伏笔.md 中检测到过期或异常的伏笔条目，建议跑 /story-review lean 或做一次伏笔审计。`)
+    }
+
+    if (hasBodyDir && !existingDir(outlineDir)) {
+      warnings.push(`[WARN] ${bookName}：已有 正文/ 但缺少 大纲/，建议先搭大纲。`)
+    }
+    return warnings
+  },
+})
+
+const HOOK_POLICIES = Object.freeze({
+  long: LONG_HOOK_POLICY,
+  short: SHORT_HOOK_POLICY,
+})
+
+function proseBlockReason(root, absolute) {
+  const target = classifyProseTarget(absolute)
+  return target ? HOOK_POLICIES[target.kind].blockReason(root, absolute, target) : null
+}
+
+// 写正文前软门禁提醒（非阻断）：只承载启发式/协作灵活性信号，永不拦截 Write/Edit/Bash。
+function prosePreWriteWarnings(root, absolute) {
+  const target = classifyProseTarget(absolute)
+  return target ? HOOK_POLICIES[target.kind].preWriteWarnings(root, absolute, target) : []
 }
 
 function formatPreWriteAdvisory(warnings) {
@@ -961,8 +1082,8 @@ const TOXIC_CLAUSE_BOUNDARY = new Set(Array.from("，,。.！!？?；;：:、…
 // 排除逻辑移植自 check-ai-patterns.js 的 TAG_PARTICLES / AFFIRMATION_TAG_PARTICLES。
 const TOXIC_TAG_PARTICLES = new Set(["吗", "吧", "嘛"])
 const TOXIC_AFFIRM_PARTICLES = new Set(["的", "啊", "呀", "呢"])
-const TOXIC_TRAILER_WINDOW = 250
-const TOXIC_TRAILER_MAX_LINES = 4
+const TOXIC_TRAILER_WINDOW = 350
+const TOXIC_TRAILER_MAX_LINES = 8
 const TOXIC_TRAILER_LINE_CAP_MIN_DOC_CHARS = 500
 const TOXIC_SCALE_UNIT_CHARS = 4500
 const TOXIC_NOT_IS_MIN_HITS = 3
@@ -984,7 +1105,7 @@ const TOXIC_SENTENCE_PATTERNS = [
 ]
 // 「正式拉开序幕/帷幕」是场内事件的报幕式陈述，不是叙述者预告，lookbehind 排除（同 check-ai-patterns.js）。
 const TOXIC_TRAILER_CLICHE_PATTERN = /(?:这)?才刚刚开(?:始|头)|正(?:朝着|向着)[^。！？!?\n]{0,24}(?:压|涌|袭|逼)(?:了?过去|了?过来|来)|(?<!正式)拉开(?:序幕|帷幕)|即将(?:开始|来临|降临)/
-const TOXIC_TRAILER_PATTERN = new RegExp(`没人知道|谁也不知道|谁也没想到|[他她它]们?不知道的是|殊不知|${TOXIC_TRAILER_CLICHE_PATTERN.source}`)
+const TOXIC_TRAILER_PATTERN = new RegExp(`没人知道(?!怎么|哪|谁|啥|什么|的)|谁也不知道(?!怎么|哪|谁|啥|什么|的)|谁也没想到|[他她它]们?不知道的是|殊不知|${TOXIC_TRAILER_CLICHE_PATTERN.source}`)
 const TOXIC_SHORT_TRAILER_MIN_CHARS = 6000
 // 章尾状态总结体：与 trailer-ending 共用文末窗口，盖章过去而非预告将来（同 check-ai-patterns.js）。
 // 收的都是 banned-words 已按名禁掉的形态；不收「(这|那)一刻…终于明白」——真人叙述里那是正常认知
@@ -1102,15 +1223,13 @@ function maskStyleText(text, whitelist) {
 }
 
 
-// 毒句式末行的完整复扫指引：长篇分章正文（{书}/正文/第N章*.md）指 storyctl chapter check——长篇写作
-// 流程只认这一个检查入口；其余（短篇 正文.md、调用方没给路径）指 check-ai-patterns.js。
+// 毒句式末行的完整复扫指引：按 classifyProseTarget 派发给对应长短篇策略。
 // 五端共用本核，路径分流由 scripts/test-story-hook-core.mjs 覆盖。
 function toxicRescanHint(absolute) {
-  const match = absolute ? path.basename(absolute).match(/^第0*(\d+)章.*\.md$/) : null
-  if (match && path.basename(path.dirname(absolute)) === "正文") {
-    return `完整检查：node <story-long-write>/scripts/storyctl.js chapter check --project <书目录> --chapter ${match[1]}`
-  }
-  return "完整扫描：node <skill>/scripts/check-ai-patterns.js --check <正文文件>"
+  const target = classifyProseTarget(absolute)
+  return target
+    ? HOOK_POLICIES[target.kind].rescanHint(absolute, target)
+    : SHORT_HOOK_POLICY.rescanHint()
 }
 
 // HTML 注释（如 `<!-- 去味:跳过 -->`、作者备注）是元信息不是正文，与 check-ai-patterns.js scanDocument
@@ -1159,6 +1278,7 @@ function stripZeroWidth(text) {
 
 function toxicPhraseFindings(text, whitelist = [], rescan = toxicRescanHint(""), options = {}) {
   const mode = options && options.mode === "short" ? "short" : "long"
+  const toxicCfg = HOOK_POLICIES[mode].toxicConfig
   const findings = []
   const content = []
   let docChars = 0
@@ -1173,9 +1293,7 @@ function toxicPhraseFindings(text, whitelist = [], rescan = toxicRescanHint(""),
     content.push([index + 1, masked])
   })
   const scale = Math.max(1, Math.floor((docChars + Math.floor(TOXIC_SCALE_UNIT_CHARS / 2)) / TOXIC_SCALE_UNIT_CHARS))
-  const notIsThreshold = mode === "short"
-    ? Math.max(6, Math.round(3 * scale))
-    : TOXIC_NOT_IS_MIN_HITS * scale
+  const notIsThreshold = toxicCfg.notIsThreshold(scale)
   const sentenceHits = []
   const counts = new Map()
   const crossLineNotIsEnd = /不是[^。！？!?\n，,]{1,18}[。！？!?]$/
@@ -1216,7 +1334,7 @@ function toxicPhraseFindings(text, whitelist = [], rescan = toxicRescanHint(""),
     if (label === "negation-parade" && (counts.get("negation-parade") || 0) < TOXIC_PARADE_MIN_HITS * scale) continue
     findings.push(`第${lineNo}行 毒句式[${label}]：『${codePointSlice(matched, 0, 20)}』——${fix}`)
   }
-  // trailer-ending 只扫文末窗口（正文 ≥500 字时收紧为 min(末 4 行, 末 250 字)，与 check-ai-patterns.js parity 对齐）。
+  // trailer-ending 只扫文末窗口（正文 ≥500 字时收紧为 min(末 8 行, 末 350 字)，与 check-ai-patterns.js parity 对齐）。
   // 短篇模式分批写作时文末常是中段小节/付费卡点，字数不足 6000 时跳过 trailer-ending；达到后也只拦 AI 预告腔，不拦信息差剧透钩。
   const maxWindowLines = docChars >= TOXIC_TRAILER_LINE_CAP_MIN_DOC_CHARS ? TOXIC_TRAILER_MAX_LINES : Infinity
   let acc = 0
@@ -1227,8 +1345,8 @@ function toxicPhraseFindings(text, whitelist = [], rescan = toxicRescanHint(""),
     linesTaken += 1
     acc += Array.from(content[cut][1]).length
   }
-  const checkTrailerEnding = mode !== "short" || docChars >= TOXIC_SHORT_TRAILER_MIN_CHARS
-  const trailerRe = new RegExp((mode === "short" ? TOXIC_TRAILER_CLICHE_PATTERN : TOXIC_TRAILER_PATTERN).source, "g")
+  const checkTrailerEnding = toxicCfg.checkTrailerEnding(docChars)
+  const trailerRe = new RegExp(toxicCfg.trailerPatternSource(), "g")
   const summaryRe = new RegExp(TOXIC_TRAILER_SUMMARY_PATTERN.source, "g")
   const windowRows = []
   let totalTrailers = 0
@@ -1249,19 +1367,15 @@ function toxicPhraseFindings(text, whitelist = [], rescan = toxicRescanHint(""),
   for (const [lineNo, trailers, summaries] of windowRows) {
     if (totalTrailers >= TOXIC_TRAILER_MIN_HITS) {
       for (const hit of trailers) {
-        findings.push(`第${lineNo}行 毒句式[trailer-ending]：『${codePointSlice(hit, 0, 20)}』——删章尾预告腔，用正在发生的动作或画面收章。`)
+        findings.push(`第${lineNo}行 毒句式[trailer-ending]：『${codePointSlice(hit, 0, 20)}』——${toxicCfg.trailerEndingFix}`)
       }
     }
     for (const hit of summaries) {
-      findings.push(`第${lineNo}行 毒句式[trailer-summary]：『${codePointSlice(hit, 0, 20)}』——删章尾状态总结句，细纲的结尾设定要落成最后的具体动作、画面或台词。`)
+      findings.push(`第${lineNo}行 毒句式[trailer-summary]：『${codePointSlice(hit, 0, 20)}』——${toxicCfg.trailerSummaryFix}`)
     }
   }
   if (findings.length) {
-    if (mode === "short") {
-      findings.push(`短篇风格复核提醒（非阻断；确属情绪或节奏需要可保留）。${rescan}`)
-    } else {
-      findings.push(`风格软门禁复核提醒（非阻断）：优先自然改写，确属剧情需要可保留并在提交时用 --ack 说明理由。${rescan}`)
-    }
+    findings.push(toxicCfg.footer(rescan))
   }
   return findings
 }
@@ -1316,7 +1430,7 @@ function proseDegenerationFindings(text) {
   return findings
 }
 
-const BLANK_LINE_STRUCTURAL_RE = /^(?:#{1,6}(?:\s|\d)|(?:[—\-]{2,}|(?:…\s*){2,}|(?:\.\s*){3,}|(?:·\s*){3,}|[*_=~]{3,})$|\d+\.$|【[^】]{1,20}(?:视角|番外|后记|尾声)(?:[（(][^）)】]{1,16}[）)])?】$|<!--)/
+const BLANK_LINE_STRUCTURAL_RE = /^(?:#{1,6}(?:\s|\d|第\s*[零〇一二三四五六七八九十百千万两0-9]+\s*[章节回]|导语(?:\s|$))|(?:[—\-]{2,}|(?:…\s*){2,}|(?:\.\s*){3,}|(?:·\s*){3,}|[*_=~]{3,})$|\d+\.$|【[^】]{1,20}(?:视角|番外|后记|尾声)(?:[（(][^）)】]{1,16}[）)])?】$|<!--)/
 
 function proseBlankLineFindings(text) {
   const lines = stripZeroWidth(text).replace(/\r\n?/g, "\n").split("\n")
@@ -1443,16 +1557,8 @@ function hasHardProseFindings(root, absolute) {
 }
 
 function isProsePath(absolute) {
-  const base = path.basename(absolute)
-  const parent = path.basename(path.dirname(absolute))
-  if (base === "正文.md") {
-    const dir = path.dirname(absolute)
-    return fs.existsSync(path.join(dir, "设定.md")) || fs.existsSync(path.join(dir, "小节大纲.md"))
-  }
-  if (parent !== "正文" || !/^第.*章.*\.md$/.test(base)) return false
-  const book = path.dirname(path.dirname(absolute))
-  // 大纲/追踪/设定 must be directories; 设定.md a file (unified across all 5 Node hook hosts).
-  return ["大纲", "追踪", "设定"].some((name) => existingDir(path.join(book, name))) || fs.existsSync(path.join(book, "设定.md"))
+  const target = classifyProseTarget(absolute)
+  return target ? HOOK_POLICIES[target.kind].isProsePath(target) : false
 }
 
 function duplicateTitleFindings(absolute) {
@@ -1477,8 +1583,10 @@ function duplicateTitleFindings(absolute) {
 function proseAfterWrite(root, absolute) {
   if (typeof absolute !== "string" || !absolute) return ""
   const safeRoot = typeof root === "string" ? root : ""
-  if (!fs.existsSync(absolute) || !isProsePath(absolute)) return ""
-  const isShort = path.basename(absolute) === "正文.md"
+  const target = classifyProseTarget(absolute)
+  if (!target || !fs.existsSync(absolute)) return ""
+  const policy = HOOK_POLICIES[target.kind]
+  if (!policy.isProsePath(target)) return ""
   const findings = []
   let hasHard = false
   try {
@@ -1490,26 +1598,19 @@ function proseAfterWrite(root, absolute) {
     const text = fs.readFileSync(absolute, "utf8")
     const hard = proseDegenerationFindings(text)
     if (hard.length) hasHard = true
-    const net = proseNetFindings(text, loadStyleWhitelist(absolute), toxicRescanHint(absolute), {
-      mode: isShort ? "short" : "long",
+    const net = proseNetFindings(text, loadStyleWhitelist(absolute), policy.rescanHint(absolute, target), {
+      mode: policy.kind,
     })
     if (net.length) {
-      if (isShort && !hasHard) {
-        findings.push("【短篇风格复核提醒（非阻断）】（确属情绪、反转或节奏需要可保留，其余精修时一并处理）")
-      } else {
-        findings.push("【退化/工程词/毒句式】（硬信号：截断/拒绝语/工程词→重写该段；毒句式→就地改写；命中即处理，别留给下一章）")
-      }
+      findings.push(policy.afterWriteSectionHeader(hasHard))
       findings.push(...net)
     }
   } catch {
     return ""
   }
-  findings.push(...duplicateTitleFindings(absolute))
+  findings.push(...policy.extraAfterWriteFindings(absolute))
   if (!findings.length) return ""
-  const lead = isShort && !hasHard
-    ? "轻量确定性网自动复扫（短篇软提醒，非阻断）："
-    : "轻量确定性网自动复扫（模型无关，防主会话漏跑收尾）。按类型处理后复扫到净："
-  return `=== 正文兜底检测（${safeRelative(safeRoot, absolute)}）===\n${lead}\n${findings.join("\n")}`
+  return `=== 正文兜底检测（${safeRelative(safeRoot, absolute)}）===\n${policy.afterWriteLead(hasHard)}\n${findings.join("\n")}`
 }
 
 // 线性手写分词，不用带歧义交替的正则：旧式 /"(?:\\.|[^"])*"|'[^']*'|[^\s]+/ 里 \\. 与 [^"] 都能吃
@@ -1784,34 +1885,8 @@ function detectStoryGaps(root) {
   const blocks = []
   for (const book of books) {
     const bookName = path.basename(book)
-    const warnings = []
-    const bodyDir = path.join(book, "正文")
-    const bodyFile = path.join(book, "正文.md")
-    const settingDir = path.join(book, "设定")
-    const trackingDir = path.join(book, "追踪")
-    const outlineDir = path.join(book, "大纲")
-
-    let chapterCount = 0
-    if (existingDir(bodyDir)) chapterCount = countMarkdownFiles(bodyDir)
-    else if (fs.existsSync(bodyFile)) chapterCount = 1
-    const settingCount = existingDir(settingDir) ? countMarkdownFiles(settingDir) : 0
-    if (chapterCount > 10 && settingCount < 3) {
-      warnings.push(`[WARN] ${bookName}：正文 ${chapterCount} 章，但设定文件只有 ${settingCount} 个，建议补充设定。`)
-    }
-
-    const foreshadowFile = path.join(trackingDir, "伏笔.md")
-    if (fs.existsSync(foreshadowFile) && hasAbnormalForeshadowing(foreshadowFile)) {
-      warnings.push(`[WARN] ${bookName}：伏笔.md 中检测到过期或异常的伏笔条目，建议跑 /story-review lean 或做一次伏笔审计。`)
-    }
-
-    if (existingDir(bodyDir) || fs.existsSync(bodyFile)) {
-      if (existingDir(trackingDir) && !existingDir(outlineDir)) {
-        warnings.push(`[WARN] ${bookName}：已有 正文/ 但缺少 大纲/，建议先搭大纲。`)
-      } else if (!existingDir(trackingDir) && !fs.existsSync(path.join(book, "小节大纲.md"))) {
-        warnings.push(`[WARN] ${bookName}：已有正文但缺少 小节大纲.md，建议先搭大纲。`)
-      }
-    }
-
+    const kind = classifyBookKind(book)
+    const warnings = HOOK_POLICIES[kind] ? HOOK_POLICIES[kind].detectGaps(book, bookName) : []
     if (warnings.length) {
       blocks.push(`检查：${bookName}\n${warnings.join("\n")}`)
     }

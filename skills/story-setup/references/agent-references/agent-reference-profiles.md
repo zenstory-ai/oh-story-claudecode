@@ -16,12 +16,13 @@
 | 文件 | 读取条件 |
 |---|---|
 | [agent-quality.md](agent-quality.md) | 审查、评分或交付前检查；只提供跨体裁质量核心，必须同时加载当前 profile 的质量覆盖 |
-| [genre-readers.md](genre-readers.md) | 判断目标读者、平台与期待 |
 
 ## Long profile
 
 | 文件 | 读取条件 |
 |---|---|
+| [long-architect-rules.md](long-architect-rules.md) | 长篇立项、对标登记、卷纲剧情段、章节蓝图细纲与卷情绪走势规则 |
+| [genre-readers.md](genre-readers.md) | 长篇判断目标读者、平台、赛道边界与暂定书名 |
 | [flow-opening-plan.md](flow-opening-plan.md) | 长篇立项、定设定、人设关系与出卷纲（任务包已切片时优先以任务包为准） |
 | [flow-outline.md](flow-outline.md) | 排或审长篇细纲、黄金三章、钩子与悬念反转节奏 |
 | [flow-drafting.md](flow-drafting.md) | 核对长篇正文笔法、竖屏网感、对话与爽点反应层 |
@@ -37,7 +38,7 @@ Long profile 禁止读取 `short-*` 文件，不得套用短篇固定小节数�
 | [short-quality.md](short-quality.md) | 设计或审查短篇开门见山导语、付费卡点、连环反击/反转节奏与明账清算收尾 |
 | [short-deslop.md](short-deslop.md) | 短篇写作、去味或审查时的卖点保护与长篇默认规则覆盖 |
 
-Short profile 禁止读取 `long-*`、`flow-*`、`benchmark-recall.md` 或 `genre-styles/*`（长篇流派包）；不得把卷级、日更或跨十几章指标当硬门槛。
+Short profile 禁止读取 `long-*`、`flow-*`、`genre-readers.md`、`benchmark-recall.md` 或 `genre-styles/*`（长篇流派包）；不得把卷级、日更或跨十几章指标当硬门槛。
 
 ## 长篇流派包索引（Long profile 按书只读选定的主包，共 38 份）
 
