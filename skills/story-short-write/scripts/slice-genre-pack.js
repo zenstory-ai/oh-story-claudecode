@@ -26,32 +26,7 @@ const STAGE_SECTIONS = {
   plan: [1, 2, 3],
   write: [4, 5],
   character: [3],
-  audit: ['2.4'],
 };
-
-function extractAuditPitfalls(rawText) {
-  const body = stripFrontmatter(rawText);
-  const fullNws = countNws(body);
-  const lines = body.split(/\r?\n/);
-  let start = -1;
-  let end = lines.length;
-  for (let i = 0; i < lines.length; i += 1) {
-    if (start === -1 && /^###\s*[（(]四[）)].*?(?:毒点|劝退|雷区)/.test(lines[i])) {
-      start = i;
-    } else if (start !== -1 && /^#{2,3}\s+/.test(lines[i])) {
-      end = i;
-      break;
-    }
-  }
-  if (start === -1) {
-    const trimmed = body.trim();
-    return { sliced: false, sections: [], full_nws: fullNws, slice_nws: countNws(trimmed), saved_pct: 0, content: trimmed };
-  }
-  const content = lines.slice(start, end).join('\n').trim();
-  const sliceNws = countNws(content);
-  const savedPct = fullNws > 0 ? Number((((fullNws - sliceNws) / fullNws) * 100).toFixed(1)) : 0;
-  return { sliced: true, sections: ['2.(四) 常见毒点 / 劝退点'], full_nws: fullNws, slice_nws: sliceNws, saved_pct: savedPct, content };
-}
 
 function countNws(text) {
   return String(text || '').replace(/\s+/g, '').length;
@@ -269,12 +244,12 @@ function main() {
   }
   if (opts.help || !STAGE_SECTIONS[opts.stage]) {
     const usage =
-      '用法: node slice-genre-pack.js --list [--json] 或 --stage plan|write|character|audit (--genre <正式包名> | --project <短篇目录> | --file <路径>) [--no-examples] [--json]';
+      '用法: node slice-genre-pack.js --list [--json] 或 --stage plan|write|character (--genre <正式包名> | --project <短篇目录> | --file <路径>) [--no-examples] [--json]';
     if (opts.help) {
       console.log(usage);
       process.exit(0);
     }
-    console.error(`参数错误：需要 --stage plan / write / character / audit。\n${usage}`);
+    console.error(`参数错误：需要 --stage plan / write / character。\n${usage}`);
     process.exit(2);
   }
 
@@ -312,16 +287,11 @@ function main() {
   }
 
   const rawText = fs.readFileSync(packPath, 'utf8');
-  let sliced;
-  if (opts.stage === 'audit') {
-    sliced = extractAuditPitfalls(rawText);
-  } else {
-    const wantedNums = opts.stage === 'write' && opts.noExamples ? [4] : STAGE_SECTIONS[opts.stage];
-    sliced = sliceGenrePack(rawText, wantedNums, { noExamples: opts.noExamples });
-    if (!sliced) {
-      console.error('非标准五节题材包无法隔离案例，请主会话单独读取正文技巧。');
-      process.exit(2);
-    }
+  const wantedNums = opts.stage === 'write' && opts.noExamples ? [4] : STAGE_SECTIONS[opts.stage];
+  const sliced = sliceGenrePack(rawText, wantedNums, { noExamples: opts.noExamples });
+  if (!sliced) {
+    console.error('非标准五节题材包无法隔离案例，请主会话单独读取正文技巧。');
+    process.exit(2);
   }
 
   if (opts.json) {
@@ -349,11 +319,9 @@ function main() {
       ? '1–3 节：故事线/常见剧情/人物设计'
       : opts.stage === 'character'
         ? '3 节：人物设计'
-        : opts.stage === 'audit'
-          ? '2.(四) 常见毒点 / 劝退点'
-          : opts.noExamples
-            ? '4 节：正文技巧（已跳过案例片段）'
-            : '4–5 节：正文技巧/案例片段';
+        : opts.noExamples
+          ? '4 节：正文技巧（已跳过案例片段）'
+          : '4–5 节：正文技巧/案例片段';
   const header = sliced.sliced
     ? `<!-- genre-pack: ${packName}.md (${label}; ${sliced.slice_nws}/${sliced.full_nws} NWS, -${sliced.saved_pct}%) -->`
     : `<!-- genre-pack: ${packName}.md (non-v5 fallback: full text) -->`;
@@ -372,6 +340,5 @@ module.exports = {
   resolveGenreSelection,
   findGenrePack,
   sliceGenrePack,
-  extractAuditPitfalls,
   STAGE_SECTIONS,
 };

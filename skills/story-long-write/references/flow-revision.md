@@ -1,6 +1,6 @@
 # 回炉大修与症状诊断（flow-revision）
 
-> 谁读：主会话修改/回炉/重写时读，配 `flow-drafting.md`「正文笔法与竖屏网感」与 `slice_long_genre_pack.js --stage write|audit`。
+> 谁读：主会话修改/回炉/重写时读，配 `flow-drafting.md`「正文笔法与竖屏网感」与 `slice_long_genre_pack.js --stage write`。
 
 只改细纲走 `flow-outline.md`。作者只给模糊感受、没点名章号时，先按下方诊断定位请作者确认再进 Step 1。
 

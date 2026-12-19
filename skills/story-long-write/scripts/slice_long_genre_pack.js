@@ -4,26 +4,25 @@
 /**
  * 长篇题材包按节切片器（v5 五段标准结构）
  *
- * 与短篇 slice-genre-pack.js 对齐，复用 build_writer_prompt.js 的 sliceGenrePack / selectedGenreCards / extractGenreAuditPitfalls，
+ * 与短篇 slice-genre-pack.js 对齐，复用 build_writer_prompt.js 的 sliceGenrePack / selectedGenreCards，
  * 避免直接调用 narrative-writer / story-architect / character-designer 时把整份 ~5.5K 流派包全量塞进上下文。
  *
  * 用法：
  *   node skills/story-long-write/scripts/slice_long_genre_pack.js --list [--json]
- *   node skills/story-long-write/scripts/slice_long_genre_pack.js --stage plan|write|character|audit --genre <正式包名> [--no-examples] [--json]
- *   node skills/story-long-write/scripts/slice_long_genre_pack.js --stage plan|write|character|audit --project <长篇目录> [--no-examples] [--json]
- *   node skills/story-long-write/scripts/slice_long_genre_pack.js --stage plan|write|character|audit --file <流派包路径> [--no-examples] [--json]
+ *   node skills/story-long-write/scripts/slice_long_genre_pack.js --stage plan|write|character --genre <正式包名> [--no-examples] [--json]
+ *   node skills/story-long-write/scripts/slice_long_genre_pack.js --stage plan|write|character --project <长篇目录> [--no-examples] [--json]
+ *   node skills/story-long-write/scripts/slice_long_genre_pack.js --stage plan|write|character --file <流派包路径> [--no-examples] [--json]
  */
 
 const fs = require('fs');
 const path = require('path');
-const { selectedGenreCards, sliceGenrePack, extractGenreAuditPitfalls } = require('./build_writer_prompt.js');
+const { selectedGenreCards, sliceGenrePack } = require('./build_writer_prompt.js');
 
 const GENRE_DIR = path.resolve(__dirname, '..', 'references', 'genre-styles');
 const STAGE_SECTIONS = {
   plan: [1, 2, 3],
   write: [4, 5],
   character: [3],
-  audit: ['2.4'],
 };
 
 function listGenrePacks(genreDir = GENRE_DIR) {
@@ -69,7 +68,7 @@ function main() {
     return;
   }
   if (opts.help || !STAGE_SECTIONS[opts.stage]) {
-    const usage = '用法: node slice_long_genre_pack.js --list [--json] 或 --stage plan|write|character|audit (--genre <正式包名> | --project <长篇目录> | --file <路径>) [--no-examples] [--json]';
+    const usage = '用法: node slice_long_genre_pack.js --list [--json] 或 --stage plan|write|character (--genre <正式包名> | --project <长篇目录> | --file <路径>) [--no-examples] [--json]';
     if (opts.help) {
       console.log(usage);
       process.exit(0);
@@ -112,19 +111,11 @@ function main() {
   }
 
   const rawText = fs.readFileSync(packPath, 'utf8');
-  let sliced;
-  let wantedNums;
-  if (opts.stage === 'audit') {
-    wantedNums = ['2.4'];
-    const pitfalls = extractGenreAuditPitfalls(rawText);
-    sliced = pitfalls ? { text: `# ${packName}｜常见毒点与劝退点\n\n${pitfalls}`, sliced: true } : { text: rawText, sliced: false };
-  } else {
-    wantedNums = opts.stage === 'write' && opts.noExamples ? [4] : STAGE_SECTIONS[opts.stage];
-    sliced = sliceGenrePack(rawText, wantedNums);
-    if (opts.noExamples && !sliced.sliced) {
-      console.error('非标准五节题材包无法隔离案例，请主会话单独读取正文技巧。');
-      process.exit(2);
-    }
+  const wantedNums = opts.stage === 'write' && opts.noExamples ? [4] : STAGE_SECTIONS[opts.stage];
+  const sliced = sliceGenrePack(rawText, wantedNums);
+  if (opts.noExamples && !sliced.sliced) {
+    console.error('非标准五节题材包无法隔离案例，请主会话单独读取正文技巧。');
+    process.exit(2);
   }
 
   if (opts.json) {
