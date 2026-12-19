@@ -31,11 +31,10 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
 - **导入记录**：`{书目录}/.story/work/导入记录.md`，Phase 1 建立；每时刻开头先读它、交付前把新决定与进度写回它。
 - **换上下文**：深度分析、每批细纲、追踪初始化内容多，时刻交付后建议「下一步建议新开对话，说『继续导入』，会更专注」；作者在本对话继续也照做。说「继续导入」时找未勾完的 `*/.story/work/导入记录.md` 续跑。
 
-## 常见答疑与旧追踪迁移
+## 常见答疑
 
 - **流程答疑**（先答结论再收原文）：推荐先 `/story-setup` → 新开对话 `/story-import` → 完后 `/story-long-write 写第N章`（或短篇 `/story-short-write`）；也可直接 `/story-import`，缺环境时 Step 4 给选择。
-- **已导入项目**（已有 `追踪/_tracking-state.json`）：先查导入记录，未完项续跑；已导入完则核对 `.active-book` 后直接续写，不重复导入。
-- **旧追踪项目**（有 `追踪/` 与正文但无 `_tracking-state.json`）：不重跑全书拆解、不动正文与设定，直接重建追踪：① 查最大完整章号 `N`；② 从旧 `追踪/` 与近 3–5 章正文反推角色快照、未收伏笔、时间线、长期约束与下章承诺（规则见 [import-tracking.md](references/import-tracking.md)）；③ 以 `last_chapter=N` 跑 `tracking_commit.js init`（旧文件自动归档至 `追踪/_旧追踪存档/`）并过 `check`，再回 `/story-long-write` 续写第 `N+1` 章。
+- **已导入或旧追踪长篇**：已有 `追踪/_tracking-state.json` 先查导入记录续跑或直接续写；有旧 `追踪/` 但缺 `_tracking-state.json` 时，不重跑全书拆解，按 [import-tracking.md](references/import-tracking.md)「旧追踪直接迁移」直接重建追踪。
 
 ---
 

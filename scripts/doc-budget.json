@@ -17,13 +17,13 @@
     },
     {
       "path": "skills/story-publish/SKILL.md",
-      "budget": 3400,
-      "why": "发布资料准备入口：状态与定稿原则、作品材料定位、封面交接、输出模板与格式检查；番茄规则只在参考文件里写一次。发布资料文件是以后自动填表的格式契约（元信息、三种字段取值、文件名），随入口读。 2026-11-04：调用即保存缺项草案，短故事省略简介；显式更新预算。 每次调用必须交付资料，补齐写入失败、未适配及覆盖冲突的交付规则。"
+      "budget": 3150,
+      "why": "2026-12-19 瘦身：把番茄长篇骨架示例下沉至 fanqie.md，入口文件保持平台与长短篇无关。"
     },
     {
       "path": "skills/story-publish/references/fanqie.md",
-      "budget": 1600,
-      "why": "番茄字段规则与核验范围，每次必读；历史取证截图不进运行时。"
+      "budget": 1950,
+      "why": "2026-12-19：承接从 SKILL.md 下沉的番茄长篇骨架示例，长篇发布总负载不变，短故事/非番茄发布不再携带长篇示例。"
     },
     {
       "path": "skills/story-publish/references/fanqie-reading-male.md",
@@ -287,8 +287,18 @@
     },
     {
       "path": "skills/story-short-write/SKILL.md",
-      "budget": 7250,
-      "why": "短篇自包含主入口：核心笔法、竖屏排版、平台表、Phase 1–4 流程、白话模板与计字命令（2026-12-13 扩至 24 流派索引与情绪路由表，显式调增，整篇热路径仍 ~15K 远低于 35K）。"
+      "budget": 4550,
+      "why": "2026-12-19 按阶段拆冷热路径：保留短篇笔法铁律、平台表、阶段路由与 Phase 3 落稿；Phase 1–2 拆入 short-plan.md，Phase 4 拆入 short-delivery.md（入口减 ~2.7K）。"
+    },
+    {
+      "path": "skills/story-short-write/references/short-plan.md",
+      "budget": 2350,
+      "why": "2026-12-19：短篇 Phase 1–2 情绪路由与设定/小节大纲模板，仅构思立项阶段读取，Phase 3 写正文不加载。"
+    },
+    {
+      "path": "skills/story-short-write/references/short-delivery.md",
+      "budget": 1150,
+      "why": "2026-12-19：短篇 Phase 4 写后自检、短篇去味与 5 脚本验收交付，仅成稿验收阶段读取。"
     },
     {
       "path": "skills/story-short-write/references/benchmark-recall.md",
@@ -427,8 +437,13 @@
     },
     {
       "path": "skills/story-deslop/references/deslop-guide.md",
-      "budget": 3700,
-      "why": "2026-12-14 补入 2025–2026 AI 味盲区（三层同义复述、辩证评述腔、僵化过渡连刷）及 dialectic-hedging-tic 索引，同时收窄故事层边界。"
+      "budget": 2800,
+      "why": "2026-12-19 瘦身：把 31 类脚本信号索引表拆入按需查阅的 signal-index.md，主会话与 narrative-writer 双端每次去味各省 ~1K。"
+    },
+    {
+      "path": "skills/story-deslop/references/signal-index.md",
+      "budget": 1300,
+      "why": "2026-12-19：31 类去味脚本信号语义判断索引（同步至 agent-references），仅脚本命中非自明类别时按需查阅。"
     },
     {
       "path": "skills/story-deslop/references/banned-words.md",
@@ -452,8 +467,13 @@
     },
     {
       "path": "skills/story-setup/references/agent-references/long-architect-rules.md",
-      "budget": 1350,
-      "why": "2026-12-19 物理拆离：长篇架构师专属对标登记、卷纲剧情段与章节蓝图细纲规范，短篇不加载。"
+      "budget": 2650,
+      "why": "2026-12-19：承接从 agent-reference-profiles.md 迁出的 38 份长篇流派包索引（~1.3K），长篇总负载不变，短篇架构师不再携带长篇流派索引。"
+    },
+    {
+      "path": "skills/story-setup/references/agent-references/long-consistency-rules.md",
+      "budget": 1300,
+      "why": "2026-12-19：长篇一致性取证 7 步与 DECLARED 规范，短篇检查员不加载。"
     }
   ],
   "paths": [
@@ -561,11 +581,24 @@
     {
       "label": "一致性检查（consistency-checker 每次调用）",
       "agent": "skills/story-setup/references/templates/agents/consistency-checker.md",
-      "budget": 6300,
       "files": [
         "skills/story-setup/references/agent-references/agent-quality.md"
       ],
-      "why": "v0.8：规则部分；书内资料按检查范围定点读，不在此计。"
+      "branches": [
+        {
+          "label": "短篇项目",
+          "files": [],
+          "budget": 5500
+        },
+        {
+          "label": "长篇项目",
+          "files": [
+            "skills/story-setup/references/agent-references/long-consistency-rules.md"
+          ],
+          "budget": 6600
+        }
+      ],
+      "why": "2026-12-19 物理拆离：长篇 7 步追踪/细纲取证拆入 long-consistency-rules.md，短篇不再加载长篇追踪规则（省 ~1K）。"
     },
     {
       "label": "长篇管理作者习惯（主会话）",
@@ -1133,8 +1166,26 @@
         "skills/story-short-write/SKILL.md",
         "skills/story-short-write/references/author-memory.md"
       ],
-      "budget": 10800,
-      "why": "管理作者习惯只读入口和作者记忆协议，完成即停。"
+      "budget": 8200,
+      "why": "2026-12-19：随 SKILL.md 按阶段瘦身同步下调（-2.6K）。"
+    },
+    {
+      "label": "短篇 Phase 1–2 构思与列纲（主会话）",
+      "files": [
+        "skills/story-short-write/SKILL.md",
+        "skills/story-short-write/references/short-plan.md"
+      ],
+      "budget": 7600,
+      "why": "2026-12-19：Phase 1–2 独立加载 short-plan.md，不含 Phase 4 验收与整份流派包。"
+    },
+    {
+      "label": "短篇 Phase 4 终检与交付（主会话）",
+      "files": [
+        "skills/story-short-write/SKILL.md",
+        "skills/story-short-write/references/short-delivery.md"
+      ],
+      "budget": 6000,
+      "why": "2026-12-19：Phase 4 独立加载 short-delivery.md，不含 Phase 1–2 模板。"
     },
     {
       "label": "长篇立项·定设定·出卷纲（主会话）",
@@ -1543,7 +1594,7 @@
         {
           "label": "长篇或独立改写",
           "files": [],
-          "budget": 11900
+          "budget": 9800
         },
         {
           "label": "短篇",
@@ -1551,10 +1602,10 @@
             "skills/story-setup/references/agent-references/format-and-structure.md",
             "skills/story-setup/references/agent-references/short-deslop.md"
           ],
-          "budget": 15600
+          "budget": 13000
         }
       ],
-      "why": "2026-11-22 重构：三层方法收口为 deslop-guide.md，短篇叠加 short-deslop.md 与 format-and-structure.md。"
+      "why": "2026-12-19 瘦身：narrative-writer 薄壳化 + deslop-guide 拆出 signal-index.md，长/短篇去味写手热路径分别降 ~2.1K / ~2.6K。"
     },
     {
       "label": "审稿 full/lean 主会话",
@@ -1568,7 +1619,7 @@
         {
           "label": "通用 rubric",
           "files": [],
-          "budget": 14250
+          "budget": 12400
         },
         {
           "label": "短篇平台 rubric + 卖点保护",
@@ -1576,14 +1627,14 @@
             "skills/story-review/references/rubrics/short-shuang.md",
             "skills/story-review/references/short-deslop.md"
           ],
-          "budget": 15750
+          "budget": 14000
         },
         {
           "label": "长篇收尾维护追踪",
           "files": [
             "skills/story-review/references/review-tracking.md"
           ],
-          "budget": 16250
+          "budget": 14500
         },
         {
           "label": "女频长篇（晋江或番茄/七猫女频叠加）",
@@ -1591,7 +1642,7 @@
             "skills/story-review/references/rubrics/fanqie.md",
             "skills/story-review/references/rubrics/female.md"
           ],
-          "budget": 16300
+          "budget": 14000
         },
         {
           "label": "分批审查（平台 rubric＋追踪）",
@@ -1600,10 +1651,10 @@
             "skills/story-review/references/review-tracking.md",
             "skills/story-review/references/batch-review.md"
           ],
-          "budget": 17850
+          "budget": 16000
         }
       ],
-      "why": "2026-11-22 重构：review-tracking.md 自包含修订追踪规则，短篇接入 short-shuang.md 与 short-deslop.md。"
+      "why": "2026-12-19 去重复读：压缩内置兜底表、去除 agent-prompts 与 quality-rubric 三重复读并隔离长短篇审稿条目，各分支实降 ~1.9K–2.3K。"
     },
     {
       "label": "审稿 solo（主会话一人审）",
@@ -1617,7 +1668,7 @@
         {
           "label": "通用 rubric",
           "files": [],
-          "budget": 10800
+          "budget": 10500
         },
         {
           "label": "短篇平台 rubric + 卖点保护",
@@ -1625,7 +1676,7 @@
             "skills/story-review/references/rubrics/short-shuang.md",
             "skills/story-review/references/short-deslop.md"
           ],
-          "budget": 12800
+          "budget": 12200
         },
         {
           "label": "女频长篇（晋江或番茄/七猫女频叠加）",
@@ -1633,7 +1684,7 @@
             "skills/story-review/references/rubrics/fanqie.md",
             "skills/story-review/references/rubrics/female.md"
           ],
-          "budget": 12800
+          "budget": 12200
         },
         {
           "label": "分批审查（短篇平台 + 卖点保护）",
@@ -1642,10 +1693,10 @@
             "skills/story-review/references/short-deslop.md",
             "skills/story-review/references/batch-review.md"
           ],
-          "budget": 13600
+          "budget": 13000
         }
       ],
-      "why": "2026-12-14 方案 A+ 解耦：story-review solo 剥离 deslop-guide.md 与 banned-words.md，最坏分支大幅降至 ~13K。"
+      "why": "2026-12-19：随 story-review 压缩兜底与 quality-rubric 同步下调各分支预算。"
     },
     {
       "label": "去AI味主会话",
@@ -1659,17 +1710,17 @@
         {
           "label": "长篇或独立改写",
           "files": [],
-          "budget": 10300
+          "budget": 9600
         },
         {
           "label": "短篇（含卖点保护）",
           "files": [
             "skills/story-deslop/references/short-deslop.md"
           ],
-          "budget": 11200
+          "budget": 10500
         }
       ],
-      "why": "2026-12-14 补齐 2025–2026 AI 味盲区与 Tier 1A/1B 语境分层，长/短篇主会话加载 ~10.2K/11.0K（远低于 35K 上限，同时 story-review 节省 ~5K–15.6K）。"
+      "why": "2026-12-19：deslop-guide.md 拆出按需查阅的 signal-index.md，主会话长/短篇各省 ~1K。"
     },
     {
       "label": "导入·确认来源与范围",

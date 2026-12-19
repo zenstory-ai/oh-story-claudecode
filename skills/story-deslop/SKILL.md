@@ -24,7 +24,7 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
 
 主会话按作者与项目约定确定篇幅，未指定时读梗概、正文和章节结构判断。路径用于定位书目录，文件名不决定篇幅。短篇必读 [references/short-deslop.md](references/short-deslop.md)，其规则覆盖表优先于通用默认值。
 
-读取 [references/deslop-guide.md](references/deslop-guide.md)（含表达/用笔/局部因果三层方法、deslop-guide.md「按检测类别或问题限定范围」与 31 类脚本信号索引）；需核对具体词条时再查 [references/banned-words.md](references/banned-words.md)。通读本次正文并按需查相关前文/已定设计，不整读无关全书；资料缺失标明未知。多章时逐章跑完 Phase 1–4 再进下一章。
+读取 [references/deslop-guide.md](references/deslop-guide.md)（含表达/用笔/局部因果三层方法与 deslop-guide.md「按检测类别或问题限定范围」）；脚本命中非自明类别时按需查 [references/signal-index.md](references/signal-index.md)，需核对具体词条时再查 [references/banned-words.md](references/banned-words.md)。通读本次正文并按需查相关前文/已定设计，不整读无关全书；资料缺失标明未知。多章时逐章跑完 Phase 1–4 再进下一章。
 
 本地正文先预检（在本 skill 根执行，正文用绝对路径）。下列 `MODE` 换成已判定的 `short`（含独立正文和任意文件名）或 `long`，长短篇分批运行：
 

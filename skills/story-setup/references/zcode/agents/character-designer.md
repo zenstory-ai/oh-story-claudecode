@@ -33,7 +33,7 @@ injectAgentsMd: false
 
 | 轨道 / 任务 | 读哪份、哪节 |
 |---|---|
-| **长篇**主角卡、配角卡、反派与关系 | `story-setup/references/agent-references/flow-opening-plan.md`「核心设定方法」与白话设定模板 |
+| **长篇**主角卡、配角卡、反派与关系 | `story-setup/references/agent-references/flow-opening-plan.md`「核心设定方法」与白话设定模板 + 主会话指定 `story-setup/references/agent-references/genre-styles/{流派}.md`「3. 人物设计」（核对题材人设反差、反派生态与雷区） |
 | **长篇**对话风格、交锋与审稿 | `story-setup/references/agent-references/flow-drafting.md`「正文笔法与竖屏网感」（对话驱动与爽点反应层） |
 | **短篇**角色构思、对话与审稿 | `story-setup/references/agent-references/short-deslop.md` + `story-setup/references/agent-references/format-and-structure.md`（对话格式与语气标点） |
 

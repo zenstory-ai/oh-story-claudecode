@@ -40,7 +40,7 @@ injectAgentsMd: false
 
 | 轨道 / 任务 | 必读参考文件 | 禁止混读 |
 |---|---|---|
-| **长篇**写新章 / 剧情重写 | `story-setup/references/agent-references/long-writer-rules.md` + `story-setup/references/agent-references/flow-drafting.md`（读「正文笔法与竖屏网感」）+ 主会话指定 `story-setup/references/agent-references/genre-styles/{流派}.md` **4–5 节**（冷门也须明确选定 `story-setup/references/agent-references/genre-styles/通用长篇.md`；索引见 `story-setup/references/agent-references/agent-reference-profiles.md`；案例不抄原句） | 不读短篇格式规范与短篇卖点保护 |
+| **长篇**写新章 / 剧情重写 | `story-setup/references/agent-references/long-writer-rules.md` + `story-setup/references/agent-references/flow-drafting.md`（读「正文笔法与竖屏网感」）+ 主会话指定 `story-setup/references/agent-references/genre-styles/{流派}.md` **4–5 节**（任务包已注入第 4 节与语感切片时直接照用，不再重复 Read 整包；冷门选 `story-setup/references/agent-references/genre-styles/通用长篇.md`；索引见 `story-setup/references/agent-references/long-architect-rules.md`；案例不抄原句） | 不读短篇格式规范与短篇卖点保护 |
 | **短篇**写正文 | `story-setup/references/agent-references/format-and-structure.md` + `story-setup/references/agent-references/short-deslop.md` | 不读长篇写作规范、长篇流程手册与长篇流派包 |
 | **去味**（长短篇通用基底） | `story-setup/references/agent-references/deslop-guide.md` + `story-setup/references/agent-references/banned-words.md` + `story-setup/references/agent-references/style-resolution.md`（调用方没附文风裁决时读；净删压缩不读去味指南与词表）；**短篇**叠加 `story-setup/references/agent-references/short-deslop.md` 与 `story-setup/references/agent-references/format-and-structure.md` | 长篇去味不读短篇卖点保护；短篇去味不读长篇规则与流程手册 |
 | **本书文风文件**（全轨道通用） | 长篇读 `设定/文风.md`、短篇读 `设定.md`「文风约定」（或 prompt 传入路径），**写作、改写与去味前必读全文**；无则按当前请求 | 文风只覆盖表达，不覆盖事实与大纲边界；原文锚点只借句法节奏，不抄字句 |

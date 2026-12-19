@@ -4,6 +4,10 @@ Phase 4 完整读取本文件。截止章、残稿决定与卷划分取自导入
 
 **强制规则**：必须通过 `scripts/tracking_commit.js init` 一次性生成 `追踪/`，禁模型手写追踪文件；已有 `_tracking-state.json` 时禁再次 `init`（旧追踪无此 JSON 时，`init` 自动原样归档至 `追踪/_旧追踪存档/`）。
 
+## 旧追踪直接迁移（已有 `追踪/` 与正文、缺 `_tracking-state.json`）
+
+不重跑全书拆解、不动正文与设定，直接重建追踪：① 查最大完整章号 `N`；② 从旧 `追踪/` 与近 3–5 章正文按下方步骤反推角色快照、未收伏笔、时间线、长期约束与下章承诺；③ 以 `last_chapter=N` 跑 `tracking_commit.js init`（旧文件自动归档至 `追踪/_旧追踪存档/`）并过 `check`，再回 `/story-long-write` 续写第 `N+1` 章。
+
 ## 一、反推与初始化步骤
 
 1. **截止章 `last_chapter`**：填最后完整章 `N`（写入 `imported_through_chapter=N`），第 1..N 章不伪造日更记录，续写从 N+1 起；末章残稿时快照/伏笔/时间线均截至残稿前完整章，残稿决定入 `continuity_risks`。

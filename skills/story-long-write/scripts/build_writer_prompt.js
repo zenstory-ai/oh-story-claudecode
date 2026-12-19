@@ -1268,6 +1268,25 @@ function extractGenreProseTechniques(rawText) {
   return body || null;
 }
 
+function extractGenreAuditPitfalls(rawText) {
+  const sec2 = sliceGenrePack(rawText, [2], { includeHeader: false });
+  if (!sec2.sliced) return null;
+  const lines = sec2.text.split('\n');
+  let start = -1;
+  let end = lines.length;
+  for (let i = 0; i < lines.length; i += 1) {
+    if (start === -1 && /^###\s*[（(]四[）)].*?(?:毒点|劝退|雷区)/.test(lines[i])) {
+      start = i;
+    } else if (start !== -1 && /^#{2,3}\s+/.test(lines[i])) {
+      end = i;
+      break;
+    }
+  }
+  if (start === -1) return null;
+  const body = lines.slice(start, end).join('\n').trim();
+  return body || null;
+}
+
 function collectProseSlices(text, { allowUnheadedFence = true } = {}) {
   if (!text) return [];
   const lines = text.split('\n');
@@ -2154,7 +2173,7 @@ function build(project, chapter, report, options = {}) {
             const deployed = isDeployedPack(base);
             const sectionHint =
               i === 0
-                ? (genreProseTech ? '（仅读 4. 正文技巧 与 5. 案例片段；已注入下方）' : '（写正文只看正文技巧与案例片段）')
+                ? (genreProseTech ? '（仅读 4. 正文技巧 与 5. 案例片段；已注入下方，直接照用、无需再 Read 整份流派包文件）' : '（写正文只看 4. 正文技巧 与 5. 案例片段）')
                 : '（主读主流派包，辅包仅跨题材冲突时按需对照 4–5 节）';
             const undeployedHint = deployed ? '' : '（未部署环境若读不到此相对路径，按主会话核对报告里的本机路径或直接依下方已注入正文技巧与案例片段执行）';
             return `${i === 0 ? '主' : '辅'}流派包：agent-references/genre-styles/${base}（置信度 ${level}）${sectionHint}${undeployedHint}`;
@@ -2489,6 +2508,7 @@ module.exports = {
   queryAuthorMemory,
   sliceGenrePack,
   extractGenreProseTechniques,
+  extractGenreAuditPitfalls,
   findPrimaryBenchmarkDir,
   findSecondaryBenchmarkDirs,
   benchmarkRegistry,
