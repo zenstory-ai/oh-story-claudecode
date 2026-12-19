@@ -60,7 +60,7 @@ SHORT_STAGE46 = "skills/story-short-analyze/references/stage4-6-reversal-summary
 SHORT_CONTRACT = "skills/story-short-analyze/references/output-contract.md"
 IMPORT_DEEP = "skills/story-import/references/deep-analysis.md"
 SHORT_RECALL = "skills/story-short-write/references/benchmark-recall.md"
-SHORT_DESIGN = "skills/story-short-write/SKILL.md"
+SHORT_DESIGN = "skills/story-short-write/references/short-plan.md"
 SHORT_DRAFT = "skills/story-short-write/SKILL.md"
 PHASE2_CHECK = "skills/story-short-write/scripts/check-phase2-contract.js"
 SHORT_SCAN_SKILL = "skills/story-short-scan/SKILL.md"
@@ -525,7 +525,7 @@ def check_short_platforms(repo: Repo) -> list[str]:
 
 # ---------- 短篇扫榜结论 → 写作端 Phase 1 ----------
 
-SHORT_WRITE_SKILL = "skills/story-short-write/SKILL.md"
+SHORT_WRITE_SKILL = "skills/story-short-write/references/short-plan.md"
 
 
 def short_write_emotions(repo: Repo) -> list[str]:
@@ -939,7 +939,7 @@ def check_review_checker_fields(repo: Repo) -> list[str]:
 # ---------- 去味 → 写手 ----------
 
 DESLOP_DETECTOR = "skills/story-deslop/scripts/check-ai-patterns.js"
-DESLOP_EXPRESSION = "skills/story-deslop/references/deslop-guide.md"
+DESLOP_EXPRESSION = "skills/story-deslop/references/signal-index.md"
 DESLOP_GATES = "skills/story-deslop/references/deslop-guide.md"
 WRITER_TEMPLATE = f"{AGENT_TEMPLATES}/narrative-writer.md"
 # 派 narrative-writer 去味的调用方；任务标签必须是写手「被调用协议」认得的那个。
@@ -1490,7 +1490,7 @@ NEGATIVE_CASES = (
     ("导入卷纲剧情段丢了这段让读者图什么", IMPORT_LONG, "- 这段让读者图什么：", "- 情绪引擎：", "这段让读者图什么"),
     ("审稿平台映射漏了晋江", REVIEW_SKILL, "| 长篇 | 晋江 | `story-review/references/rubrics/female.md` |\n", "", "晋江"),
     ("审稿平台映射漏了黑岩", REVIEW_SKILL, "七猫、黑岩、小程序", "七猫、小程序", "黑岩"),
-    ("审稿端不给 consistency-checker 传修订号", REVIEW_PROMPTS, "  state_revision：", "  修订号：", "state_revision"),
+    ("审稿端不给 consistency-checker 传修订号", REVIEW_PROMPTS, "state_revision：", "修订号：", "state_revision"),
     ("去味索引漏了一类 blocking", DESLOP_EXPRESSION, "**`em-dash`**", "**`em_dash`**", "em-dash"),
     ("短篇派写手用了写手不认的去味标签", "skills/story-short-write/references/agent-calls.md",
      "任务描述：审查+去AI味", "任务描述：去AI味+格式检查", "写手不认得"),

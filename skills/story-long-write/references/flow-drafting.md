@@ -1,6 +1,6 @@
 # 正文写作、日更调度与竖屏网感（flow-drafting）
 
-> 谁读：主会话写章/日更整份读；`narrative-writer` 读「正文笔法与竖屏网感」与题材包 **4–5 节（正文技巧/案例片段）**。
+> 谁读：主会话写章/日更整份读（用 `slice_long_genre_pack.js --stage write` 取题材包 4–5 节）；`narrative-writer` 读「正文笔法与竖屏网感」与题材包 4–5 节（任务包已注入时不重读）。
 
 ---
 

@@ -9,6 +9,13 @@
       ]
     },
     {
+      "name": "deslop-signal-index",
+      "source": "skills/story-deslop/references/signal-index.md",
+      "targets": [
+        "skills/story-setup/references/agent-references/signal-index.md"
+      ]
+    },
+    {
       "name": "author-memory-reference",
       "source": "skills/story-long-write/references/author-memory.md",
       "targets": [

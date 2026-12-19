@@ -15,6 +15,7 @@ const {
   selectedGenreCards,
   isPrimaryBenchmarkCrossGenre,
   sliceGenrePack,
+  extractGenreAuditPitfalls,
   findPrimaryBenchmarkDir,
   findSecondaryBenchmarkDirs,
   benchmarkRegistry,
@@ -732,7 +733,9 @@ function buildBenchmarkPlanningDigest(project, task, chapters, unitTexts = []) {
 
 function build(task, volume, chapters, project = null, rulesOnly = false) {
   const outside = '写作技法只读本包，外加包末「按条件可读」里条件满足的项。';
-  const matchedPack = selectedGenreCards(project)[0]?.[0];
+  const matchedCards = selectedGenreCards(project);
+  const matchedPack = matchedCards[0]?.[0];
+  const secondaryPack = matchedCards[1]?.[0];
   let head;
   let parts;
   if (task === 'world') {
@@ -822,6 +825,23 @@ function build(task, volume, chapters, project = null, rulesOnly = false) {
         ? `genre-styles/${baseName}（1–3节：故事线/剧情/人物）`
         : `genre-styles/${baseName}`;
       parts.push([label, sliced.text]);
+    }
+  }
+  if (secondaryPack) {
+    const secText = readText(secondaryPack);
+    if (secText) {
+      const secBase = path.basename(secondaryPack);
+      const secLine = sliceGenrePack(secText, [1], { includeHeader: true });
+      const secPitfalls = extractGenreAuditPitfalls(secText);
+      const chunks = [];
+      if (secLine.sliced && secLine.text) chunks.push(secLine.text);
+      if (secPitfalls) chunks.push(secPitfalls);
+      if (chunks.length) {
+        parts.push([
+          `辅题材包 genre-styles/${secBase}（故事线与常见毒点，仅作副线参考，不压主包）`,
+          chunks.join('\n\n'),
+        ]);
+      }
     }
   }
   if (!matchedPack) head += '\n请主会话读故事后在 设定/题材定位.md 补齐「题材参考包」正式包名，再重建任务包。';
