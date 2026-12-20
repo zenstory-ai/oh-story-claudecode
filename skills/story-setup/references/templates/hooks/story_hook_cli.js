@@ -176,16 +176,19 @@ function checkVersionUpdate(root) {
   if (now - last < 86400) return ""
 
   latest = ""
+  let latestRepo = "zenstory-ai/oh-story-claudecode"
   try {
     const res = spawnSync(
       "curl",
-      ["-fsS", "--max-time", "5", "https://api.github.com/repos/zenstory-ai/oh-story-claudecode/releases/latest"],
+      ["-fsSL", "--max-time", "5", "https://api.github.com/repos/zenstory-ai/oh-story-claudecode/releases/latest"],
       { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], windowsHide: true }
     )
     if (res.status === 0 && res.stdout) {
       const tagMatch = res.stdout.match(/"tag_name"\s*:\s*"([^"]+)"/)
       const verMatch = tagMatch && tagMatch[1].match(/[0-9][0-9.]*/)
       if (verMatch) latest = verMatch[0]
+      const urlMatch = res.stdout.match(/"html_url"\s*:\s*"https:\/\/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/releases\//)
+      if (urlMatch) latestRepo = urlMatch[1]
     }
   } catch {}
 
@@ -195,7 +198,7 @@ function checkVersionUpdate(root) {
   } catch {}
 
   if (latest && latest !== cur && compareSemver(latest, cur) > 0) {
-    return `[INFO] 网文工具箱有新版本 v${latest}（当前 v${cur}）。更新：npx skills add zenstory-ai/oh-story-claudecode -y -g 后重跑 /story-setup；或对 /story 说“检查更新”。关掉提醒：export STORY_NO_UPDATE_CHECK=1\n`
+    return `[INFO] 网文工具箱有新版本 v${latest}（当前 v${cur}）。更新：npx skills add ${latestRepo} -y -g 后重跑 /story-setup；或对 /story 说“检查更新”。关掉提醒：export STORY_NO_UPDATE_CHECK=1\n`
   }
   return ""
 }
@@ -572,6 +575,7 @@ module.exports = {
   },
   REQUIRED_HOOK_FILES,
   projectRoot,
+  checkVersionUpdate,
   readSentinel(root) {
     const core = loadCoreOrNull()
     return core ? core.readSentinel(root) : null
