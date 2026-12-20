@@ -477,3 +477,55 @@ test("OpenCode pre-commit.sh delegates to shared story_hook_core.js and is valid
     fs.rmSync(repo, { recursive: true, force: true })
   }
 })
+
+test("Claude session-start update check follows 301 redirects (-fsSL) and adopts canonical repo from html_url", () => {
+  const root = mkTmp("claude-update-redirect-")
+  const fakeHome = path.join(root, "home")
+  const origSpawn = childProcess.spawnSync
+  const prevHome = process.env.HOME
+  const prevUserProfile = process.env.USERPROFILE
+  const prevNoCheck = process.env.STORY_NO_UPDATE_CHECK
+  const calls = []
+  try {
+    write(path.join(root, ".claude/skills/story/VERSION"), "0.13.4\n")
+    process.env.HOME = fakeHome
+    process.env.USERPROFILE = fakeHome
+    delete process.env.STORY_NO_UPDATE_CHECK
+
+    childProcess.spawnSync = (cmd, args, opts) => {
+      if (cmd === "curl") {
+        calls.push({ cmd, args, opts })
+        return {
+          status: 0,
+          stdout: JSON.stringify({
+            tag_name: "v0.14.0",
+            html_url: "https://github.com/zenstory-ai/oh-story/releases/tag/v0.14.0",
+          }),
+          stderr: "",
+        }
+      }
+      return origSpawn(cmd, args, opts)
+    }
+    syncBuiltinESMExports()
+    const cliSrc = path.join(HOOKS_SRC, "story_hook_cli.js")
+    delete require.cache[require.resolve(cliSrc)]
+    const mod = require(cliSrc)
+
+    const notice = mod.checkVersionUpdate(root)
+    assert.equal(calls.length, 1)
+    assert.ok(calls[0].args.includes("-fsSL"), `curl must pass -fsSL to follow GitHub repo-rename 301 redirects: ${calls[0].args.join(" ")}`)
+    assert.equal(calls[0].opts?.windowsHide, true)
+    assert.match(notice, /v0\.14\.0/)
+    assert.match(notice, /npx skills add zenstory-ai\/oh-story -y -g/)
+  } finally {
+    childProcess.spawnSync = origSpawn
+    syncBuiltinESMExports()
+    if (prevHome !== undefined) process.env.HOME = prevHome
+    else delete process.env.HOME
+    if (prevUserProfile !== undefined) process.env.USERPROFILE = prevUserProfile
+    else delete process.env.USERPROFILE
+    if (prevNoCheck !== undefined) process.env.STORY_NO_UPDATE_CHECK = prevNoCheck
+    else delete process.env.STORY_NO_UPDATE_CHECK
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
