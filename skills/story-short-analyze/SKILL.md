@@ -2,7 +2,7 @@
 name: story-short-analyze
 version: 3.3.0
 description: "短篇网文拆文。拆解番茄短故事、知乎盐言、七猫、黑岩、点众等商业短篇的故事核、五段节奏、付费卡点、情绪爽虐、清算收尾与竖屏网感，产出拆文报告、情节节点与含实测体检表和语感切片的写作手法。触发方式：/story-short-analyze、/短篇拆文、「拆短篇」「拆这篇短文」「短篇拆文」「精细拆解短篇」「分析这篇短篇」。"
-metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudecode"}}
+metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story"}}
 ---
 # story-short-analyze：短篇网文拆文
 

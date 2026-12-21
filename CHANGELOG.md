@@ -12,6 +12,16 @@ compare 链接；小节名使用 Keep a Changelog 的六个英文类别（`Added
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-21
+
+Oh Story 的 GitHub 仓库已从 `zenstory-ai/oh-story-claudecode` 改名为 [`zenstory-ai/oh-story`](https://github.com/zenstory-ai/oh-story)。插件仍叫 `oh-story`，14 个技能的名字和用法不变。已有书稿、设定、大纲和追踪记录无需迁移。
+
+### Changed
+
+- 全局安装或更新请用 `npx skills add zenstory-ai/oh-story -y -g`，只装在当前项目里的用户去掉 `-g`。从插件市场安装的用户直接更新 `oh-story`。
+- 更新后在写作项目根目录重跑 `/story-setup`（Codex 用 `$story-setup`），再新开会话。新版检查更新时直接访问新仓库。
+- 源码压缩包改用 `oh-story-0.14.0.tar.gz`。自行维护下载脚本的用户请同步更新文件名和解压目录。ClawHub 的发布者和包名保持不变。
+
 ## [0.13.5] - 2026-12-21
 
 > **仓库改名预告**。我们计划把 `zenstory-ai/oh-story-claudecode` 改为 `zenstory-ai/oh-story`。本版仍用原名发布。改名前请继续使用 `npx skills add zenstory-ai/oh-story-claudecode -y -g`，改名后再把命令中的仓库名换成 `zenstory-ai/oh-story`。通过插件市场安装的用户直接更新 `oh-story` 即可。
@@ -1644,34 +1654,35 @@ npx skills add zenstory-ai/oh-story-claudecode -y -g
 - 初始版本：长篇/短篇写作、拆文、扫榜、去 AI 味、浏览器操控
 - 用 52000+ 本真实数据增强知识库
 
-[Unreleased]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.13.5...HEAD
-[0.13.5]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.13.4...v0.13.5
-[0.13.4]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.13.3...v0.13.4
-[0.13.3]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.13.2...v0.13.3
-[0.13.2]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.13.1...v0.13.2
-[0.13.1]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.13.0...v0.13.1
-[0.13.0]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.12.1...v0.13.0
-[0.12.1]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.12.0...v0.12.1
-[0.12.0]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.11.0...v0.12.0
-[0.11.0]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.10.5...v0.11.0
-[0.10.5]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.10.4...v0.10.5
-[0.10.4]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.10.3...v0.10.4
-[0.10.3]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.10.2...v0.10.3
-[0.10.2]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.10.1...v0.10.2
-[0.10.1]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.10.0...v0.10.1
-[0.10.0]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.9.2...v0.10.0
-[0.9.2]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.9.1...v0.9.2
-[0.9.1]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.9.0...v0.9.1
-[0.9.0]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.8.6...v0.9.0
-[0.8.6]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.8.5...v0.8.6
-[0.8.5]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.8.4...v0.8.5
-[0.8.4]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.8.3...v0.8.4
-[0.8.3]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.8.2...v0.8.3
-[0.8.2]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.8.1...v0.8.2
-[0.8.1]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.8.0...v0.8.1
-[0.8.0]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.7.11...v0.8.0
-[0.7.11]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.7.10...v0.7.11
-[0.7.10]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.7.9...v0.7.10
-[0.7.9]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.7.8...v0.7.9
-[0.7.8]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.7.7...v0.7.8
-[0.7.7]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.7.6...v0.7.7
+[Unreleased]: https://github.com/zenstory-ai/oh-story/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/zenstory-ai/oh-story/compare/v0.13.5...v0.14.0
+[0.13.5]: https://github.com/zenstory-ai/oh-story/compare/v0.13.4...v0.13.5
+[0.13.4]: https://github.com/zenstory-ai/oh-story/compare/v0.13.3...v0.13.4
+[0.13.3]: https://github.com/zenstory-ai/oh-story/compare/v0.13.2...v0.13.3
+[0.13.2]: https://github.com/zenstory-ai/oh-story/compare/v0.13.1...v0.13.2
+[0.13.1]: https://github.com/zenstory-ai/oh-story/compare/v0.13.0...v0.13.1
+[0.13.0]: https://github.com/zenstory-ai/oh-story/compare/v0.12.1...v0.13.0
+[0.12.1]: https://github.com/zenstory-ai/oh-story/compare/v0.12.0...v0.12.1
+[0.12.0]: https://github.com/zenstory-ai/oh-story/compare/v0.11.0...v0.12.0
+[0.11.0]: https://github.com/zenstory-ai/oh-story/compare/v0.10.5...v0.11.0
+[0.10.5]: https://github.com/zenstory-ai/oh-story/compare/v0.10.4...v0.10.5
+[0.10.4]: https://github.com/zenstory-ai/oh-story/compare/v0.10.3...v0.10.4
+[0.10.3]: https://github.com/zenstory-ai/oh-story/compare/v0.10.2...v0.10.3
+[0.10.2]: https://github.com/zenstory-ai/oh-story/compare/v0.10.1...v0.10.2
+[0.10.1]: https://github.com/zenstory-ai/oh-story/compare/v0.10.0...v0.10.1
+[0.10.0]: https://github.com/zenstory-ai/oh-story/compare/v0.9.2...v0.10.0
+[0.9.2]: https://github.com/zenstory-ai/oh-story/compare/v0.9.1...v0.9.2
+[0.9.1]: https://github.com/zenstory-ai/oh-story/compare/v0.9.0...v0.9.1
+[0.9.0]: https://github.com/zenstory-ai/oh-story/compare/v0.8.6...v0.9.0
+[0.8.6]: https://github.com/zenstory-ai/oh-story/compare/v0.8.5...v0.8.6
+[0.8.5]: https://github.com/zenstory-ai/oh-story/compare/v0.8.4...v0.8.5
+[0.8.4]: https://github.com/zenstory-ai/oh-story/compare/v0.8.3...v0.8.4
+[0.8.3]: https://github.com/zenstory-ai/oh-story/compare/v0.8.2...v0.8.3
+[0.8.2]: https://github.com/zenstory-ai/oh-story/compare/v0.8.1...v0.8.2
+[0.8.1]: https://github.com/zenstory-ai/oh-story/compare/v0.8.0...v0.8.1
+[0.8.0]: https://github.com/zenstory-ai/oh-story/compare/v0.7.11...v0.8.0
+[0.7.11]: https://github.com/zenstory-ai/oh-story/compare/v0.7.10...v0.7.11
+[0.7.10]: https://github.com/zenstory-ai/oh-story/compare/v0.7.9...v0.7.10
+[0.7.9]: https://github.com/zenstory-ai/oh-story/compare/v0.7.8...v0.7.9
+[0.7.8]: https://github.com/zenstory-ai/oh-story/compare/v0.7.7...v0.7.8
+[0.7.7]: https://github.com/zenstory-ai/oh-story/compare/v0.7.6...v0.7.7

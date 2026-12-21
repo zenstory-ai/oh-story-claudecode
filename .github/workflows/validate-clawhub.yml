@@ -29,11 +29,11 @@ jobs:
   validate:
     name: ClawHub inventory validation
     needs: guard-central-ref
-    uses: zenstory-ai/.github/.github/workflows/clawhub-publish.yml@c584f3caac2f47168781f7165b38200f1bda2350
+    uses: zenstory-ai/.github/.github/workflows/clawhub-publish.yml@626b3fd6cbcc1e0ecfa83ed1d41da3d2592f23dd
     with:
       source_ref: ${{ github.event.pull_request.head.sha || github.sha }}
       policy_ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      control_ref: c584f3caac2f47168781f7165b38200f1bda2350
+      control_ref: 626b3fd6cbcc1e0ecfa83ed1d41da3d2592f23dd
       mode: validate
       manifest_path: .clawhub/publish.json
       dry_run: true

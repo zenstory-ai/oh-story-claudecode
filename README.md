@@ -21,15 +21,15 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/zenstory-ai/oh-story-claudecode/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/zenstory-ai/oh-story-claudecode?style=flat-square&color=22D3EE&logo=github&logoColor=white&label=Stars"></a>
-  <a href="https://github.com/zenstory-ai/oh-story-claudecode/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/zenstory-ai/oh-story-claudecode?style=flat-square&color=081431&label=Release"></a>
+  <a href="https://github.com/zenstory-ai/oh-story/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/zenstory-ai/oh-story?style=flat-square&color=22D3EE&logo=github&logoColor=white&label=Stars"></a>
+  <a href="https://github.com/zenstory-ai/oh-story/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/zenstory-ai/oh-story?style=flat-square&color=081431&label=Release"></a>
   <img alt="Skills 14" src="https://img.shields.io/badge/Skills-14-081431?style=flat-square">
   <a href="./LICENSE"><img alt="License MIT" src="https://img.shields.io/badge/License-MIT-1F6FEB?style=flat-square"></a>
 </p>
 
 <p align="center">
   <a href="https://t.me/ohstoryclaudecode"><img alt="Telegram 交流群" src="https://img.shields.io/badge/Telegram%20%E4%BA%A4%E6%B5%81%E7%BE%A4-26A5E4?style=for-the-badge&logo=telegram&logoColor=white"></a>
-  <a href="https://github.com/zenstory-ai/oh-story-claudecode/discussions"><img alt="GitHub Discussions" src="https://img.shields.io/badge/GitHub%20Discussions-181717?style=for-the-badge&logo=github&logoColor=white"></a>
+  <a href="https://github.com/zenstory-ai/oh-story/discussions"><img alt="GitHub Discussions" src="https://img.shields.io/badge/GitHub%20Discussions-181717?style=for-the-badge&logo=github&logoColor=white"></a>
 </p>
 
 ## 这是什么
@@ -48,7 +48,7 @@ Oh Story 覆盖长篇与短篇网文全流程：**扫榜选材 → 拆解爆款 
 ## 安装
 
 ```bash
-npx skills add zenstory-ai/oh-story-claudecode -y -g
+npx skills add zenstory-ai/oh-story -y -g
 ```
 
 `-g` 全局安装，所有目录可用；去掉 `-g` 只装到当前目录。**更新时重新执行同一条命令即可。**
@@ -56,12 +56,12 @@ npx skills add zenstory-ai/oh-story-claudecode -y -g
 也可以直接对编程 Agent 说一句话（支持导入 GitHub 仓库或 skill 的工具都适用，例如 WorkBuddy，见社区写的[开书实操](https://zhuanlan.zhihu.com/p/2087452622655592204)）：
 
 ```
-安装这个 skill https://github.com/zenstory-ai/oh-story-claudecode
+安装这个 skill https://github.com/zenstory-ai/oh-story
 ```
 
 装好后，在写作项目根目录运行 `/story-setup`（Codex 用 `$story-setup`）部署当前工具支持的 hooks、子代理与参考资料，**随后新开会话**。也可在 [ClawHub](https://clawhub.ai/) 查找，发布范围见 [ClawHub 发布清单](.clawhub/publish.json)。
 
-> 各编程 Agent 的部署差异、已知限制与安装排查（Windows `ENOENT`、Antigravity `agy -p`、旧目录残留等）见 **[部署与安装排查](docs/hosts.md)**。版本记录见 [CHANGELOG.md](CHANGELOG.md) 和 [Releases](https://github.com/zenstory-ai/oh-story-claudecode/releases)，旧项目更新见[升级指南](skills/story-setup/UPGRADING.md)。
+> 各编程 Agent 的部署差异、已知限制与安装排查（Windows `ENOENT`、Antigravity `agy -p`、旧目录残留等）见 **[部署与安装排查](docs/hosts.md)**。版本记录见 [CHANGELOG.md](CHANGELOG.md) 和 [Releases](https://github.com/zenstory-ai/oh-story/releases)，旧项目更新见[升级指南](skills/story-setup/UPGRADING.md)。
 
 ## 看看实际效果
 
@@ -322,7 +322,7 @@ Oh Story 是 [ZenStory AI](https://zenstory.ai/zh) 开源故事创作与改编�
 
 | 项目 | 用途 |
 | --- | --- |
-| [oh-story-claudecode](https://github.com/zenstory-ai/oh-story-claudecode) | 网文写作技能包：扫榜、拆文、大纲细纲、长短篇写作、伏笔追踪、去 AI 味与封面生成（本仓库） |
+| [oh-story](https://github.com/zenstory-ai/oh-story) | 网文写作技能包：扫榜、拆文、大纲细纲、长短篇写作、伏笔追踪、去 AI 味与封面生成（本仓库） |
 | [drama-skills](https://github.com/zenstory-ai/drama-skills) | AI 短剧与漫剧制作技能包：原著与对标拆解、剧本、视觉设定、分镜、生图/生视频提示词、确认后生产与剪辑成片 |
 | [novel-to-game](https://github.com/zenstory-ai/novel-to-game) | 小说改游戏技能包：通读拆书、玩法与美术设计、代码构建与盲玩验收，支持网页、互动影游与微信/抖音/TapTap 小游戏 |
 | [video-recap-skills](https://github.com/zenstory-ai/video-recap-skills) | AI 视频解说技能包：自动切镜、看画面写解说词、配音混音合成硬字幕成片，并可导出剪映 / CapCut 草稿 |

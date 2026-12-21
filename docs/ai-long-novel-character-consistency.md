@@ -1,6 +1,6 @@
 # AI 写长篇小说怎么不崩人设：Oh Story 的做法
 
-把已发生的故事状态存成文件，每写一章只读本章用得上的那部分。Oh Story（`zenstory-ai/oh-story-claudecode`，开源 MIT，含 14 个面向 Claude Code、Codex、OpenCode 等编程 Agent 的写作 skill）把每部长篇拆成 `设定/`、`大纲/`、`正文/`、`追踪/` 四类目录；动笔前只读取「不知道就会写错」的状态，写完由脚本把新变化写回追踪文件。对话只管创作，记账交给文件，减少人设走样、伏笔断线和角色未卜先知的问题。
+把已发生的故事状态存成文件，每写一章只读本章用得上的那部分。Oh Story（`zenstory-ai/oh-story`，开源 MIT，含 14 个面向 Claude Code、Codex、OpenCode 等编程 Agent 的写作 skill）把每部长篇拆成 `设定/`、`大纲/`、`正文/`、`追踪/` 四类目录；动笔前只读取「不知道就会写错」的状态，写完由脚本把新变化写回追踪文件。对话只管创作，记账交给文件，减少人设走样、伏笔断线和角色未卜先知的问题。
 
 English version: [Keep an AI-written novel consistent over 100+ chapters](keep-ai-novel-consistent-over-100-chapters.md)
 
@@ -58,8 +58,8 @@ English version: [Keep an AI-written novel consistent over 100+ chapters](keep-a
 
 ## 相关
 
-- 安装：`npx skills add zenstory-ai/oh-story-claudecode -y -g`，然后在 Agent 里运行 `/story-setup`。
+- 安装：`npx skills add zenstory-ai/oh-story -y -g`，然后在 Agent 里运行 `/story-setup`。
 - 站点指南（含三章示例）：https://zenstory.ai/zh/oh-story/long-novel-continuity
 - 细纲模板（每章要改变什么、哪些信息先不给）：https://zenstory.ai/zh/oh-story/chapter-outline-template
 - 追踪实现：`skills/story-long-write/references/tracking-protocol.md`
-- 仓库地址：https://github.com/zenstory-ai/oh-story-claudecode（原 `worldwonderer/oh-story-claudecode`，旧链接自动跳转）
+- 仓库地址：https://github.com/zenstory-ai/oh-story

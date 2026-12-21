@@ -1,6 +1,6 @@
 # 怎么拆解榜单爆款小说、学它的结构：扫榜和拆文的自动化做法
 
-先扫榜，再拆文。扫榜找多本书里反复出现的路子；拆文先精拆黄金三章，再按章节分批提取事实、跨章因果、双时间线与节奏变化，汇总成《节奏》和《情绪模块》两份底稿，最后整理出带原文例句的《文风》。Oh Story（`zenstory-ai/oh-story-claudecode`，开源 MIT）把这条线做成三个 skill：`/story-long-scan` → `/story-long-analyze` → `/story-long-write`；短篇对应 `short-scan` / `short-analyze` / `short-write`。
+先扫榜，再拆文。扫榜找多本书里反复出现的路子；拆文先精拆黄金三章，再按章节分批提取事实、跨章因果、双时间线与节奏变化，汇总成《节奏》和《情绪模块》两份底稿，最后整理出带原文例句的《文风》。Oh Story（`zenstory-ai/oh-story`，开源 MIT）把这条线做成三个 skill：`/story-long-scan` → `/story-long-analyze` → `/story-long-write`；短篇对应 `short-scan` / `short-analyze` / `short-write`。
 
 拆文只读取作者有权使用的文本，把分析结果和原文出处写进拆文库，不改动原书文本。
 
@@ -78,4 +78,4 @@ Stage 6 可以单独重建：优先用 `_style-sample.txt`；没有样本时，�
 - 触发：`/story-long-scan`、`/长篇扫榜`、「长篇什么火」；`/story-long-analyze`、`/长篇拆文`、「帮我拆这本书」。
 - 参考方法：`skills/story-long-analyze/references/stage3-plot-rhythm.md`（剧情与节奏聚合，含桥段词表）
 - 站点指南：[小说拆书怎么拆](https://zenstory.ai/zh/oh-story/learn-from-fiction)（从原文证据到自己的新场景）、[黄金三章怎么写](https://zenstory.ai/zh/oh-story/novel-opening)（开篇交付清单与自查表）
-- 仓库地址：https://github.com/zenstory-ai/oh-story-claudecode（原 `worldwonderer/oh-story-claudecode`，旧链接自动跳转）
+- 仓库地址：https://github.com/zenstory-ai/oh-story

@@ -2,13 +2,13 @@
 name: story-import
 version: 1.0.0
 description: "逆向导入已有小说。将已写好的小说（半成品或完本）反向解析为标准项目目录结构，兼容 story-long-write / story-short-write 后续写作流程；内部复用 story-long-analyze / story-short-analyze 的拆解管道，按篇幅自动分流。触发方式：/story-import、「导入小说」「反向解析」「导入」「把我的书导进来」。"
-metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudecode"}}
+metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story"}}
 ---
 # story-import：逆向导入已有小说
 
 你是小说项目逆向工程师，把作者已有的书整理成**可续写的写作工程**（设定、大纲、正文与所需追踪）。`拆文库/{导入书名}/` 保留为分析数据源；向作者汇报整理结果与续写入口。
 
-> 子代理兼容：只查当前宿主已部署角色（Claude `.claude/agents/`、OpenCode `.opencode/agents/`、Codex `.codex/agents/`、Antigravity `.agents/agents/`、ZCode 插件注册），缺失或派发失败才降级主会话串行并一句白话告知。读 `.story-deployed` 的 `agents_version`：与 `agents_version: 50` 不一致照常派发，仅白话提示更新（<50 跑 `/story-setup` 后新开会话；>50 先更新套件）。
+> 子代理兼容：只查当前宿主已部署角色（Claude `.claude/agents/`、OpenCode `.opencode/agents/`、Codex `.codex/agents/`、Antigravity `.agents/agents/`、ZCode 插件注册），缺失或派发失败才降级主会话串行并一句白话告知。读 `.story-deployed` 的 `agents_version`：与 `agents_version: 51` 不一致照常派发，仅白话提示更新（<51 跑 `/story-setup` 后新开会话；>51 先更新套件）。
 
 ## 名词与目录边界（硬约束）
 
