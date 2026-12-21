@@ -12,6 +12,20 @@ compare 链接；小节名使用 Keep a Changelog 的六个英文类别（`Added
 
 ## [Unreleased]
 
+## [0.13.5] - 2026-12-21
+
+> **仓库改名预告**。我们计划把 `zenstory-ai/oh-story-claudecode` 改为 `zenstory-ai/oh-story`。本版仍用原名发布。改名前请继续使用 `npx skills add zenstory-ai/oh-story-claudecode -y -g`，改名后再把命令中的仓库名换成 `zenstory-ai/oh-story`。通过插件市场安装的用户直接更新 `oh-story` 即可。
+
+为让旧项目在改名后继续收到更新提醒，请先更新技能包，再到写作项目根目录重跑 `/story-setup`（Codex 用 `$story-setup`）并新开会话。书稿、设定、大纲和追踪记录都不用迁移。
+
+### Changed
+
+- **更新 14 份题材包（11 份短篇、3 份长篇）**。补充了追妻火葬场、世情打脸、仙侠奇幻等题材的典型情节和组合方式。全部 62 份题材包移除“常见毒点 / 劝退点”小节。长短篇题材包提取工具不再接受 `--stage audit`，自定义脚本请移除这一步。日常使用 `/story-review` 的方式不变。（#603）
+
+### Fixed
+
+- **修复仓库改名后可能收不到更新提醒的问题**。Claude Code 在会话开始时检查新版本，会跟随 GitHub 的地址跳转，并用发布页返回的仓库名生成更新命令。（#604）
+
 ## [0.13.4] - 2026-12-19
 
 > 本版 `agents_version: 49`、`setup_skill_version: 1.3.17`。更新技能包后，在写作项目根重跑一次 `/story-setup`（Codex 用 `$story-setup`；ZCode 先在插件面板更新 `oh-story`），再新开会话，让拆离后的长短篇助手模板、冷路径规则文件和五端 Hook 生效。书稿、设定、大纲和追踪不用迁移。
@@ -1630,7 +1644,8 @@ npx skills add zenstory-ai/oh-story-claudecode -y -g
 - 初始版本：长篇/短篇写作、拆文、扫榜、去 AI 味、浏览器操控
 - 用 52000+ 本真实数据增强知识库
 
-[Unreleased]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.13.4...HEAD
+[Unreleased]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.13.5...HEAD
+[0.13.5]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.13.4...v0.13.5
 [0.13.4]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.13.3...v0.13.4
 [0.13.3]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.13.2...v0.13.3
 [0.13.2]: https://github.com/zenstory-ai/oh-story-claudecode/compare/v0.13.1...v0.13.2
