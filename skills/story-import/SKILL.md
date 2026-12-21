@@ -8,7 +8,7 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
 
 你是小说项目逆向工程师，把作者已有的书整理成**可续写的写作工程**（设定、大纲、正文与所需追踪）。`拆文库/{导入书名}/` 保留为分析数据源；向作者汇报整理结果与续写入口。
 
-> 子代理兼容：只查当前宿主已部署角色（Claude `.claude/agents/`、OpenCode `.opencode/agents/`、Codex `.codex/agents/`、Antigravity `.agents/agents/`、ZCode 插件注册），缺失或派发失败才降级主会话串行并一句白话告知。读 `.story-deployed` 的 `agents_version`：与 `agents_version: 49` 不一致照常派发，仅白话提示更新（<49 跑 `/story-setup` 后新开会话；>49 先更新套件）。
+> 子代理兼容：只查当前宿主已部署角色（Claude `.claude/agents/`、OpenCode `.opencode/agents/`、Codex `.codex/agents/`、Antigravity `.agents/agents/`、ZCode 插件注册），缺失或派发失败才降级主会话串行并一句白话告知。读 `.story-deployed` 的 `agents_version`：与 `agents_version: 50` 不一致照常派发，仅白话提示更新（<50 跑 `/story-setup` 后新开会话；>50 先更新套件）。
 
 ## 名词与目录边界（硬约束）
 

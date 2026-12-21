@@ -2,12 +2,12 @@
 
 ## 当前版本
 
-助手版本 49（v0.13.4）。已有项目更新技能包后，在项目根重跑 `/story-setup`（Codex 用 `$story-setup`，Antigravity 用 `/skills` 或直接点名），再新开会话。
+助手版本 50（v0.13.5）。已有项目更新技能包后，在项目根重跑 `/story-setup`（Codex 用 `$story-setup`，Antigravity 用 `/skills` 或直接点名），再新开会话。
 
-- `setup_skill_version: 1.3.17`
-- `agents_version: 49`
+- `setup_skill_version: 1.3.18`
+- `agents_version: 50`
 
-`.story-deployed` 字段不全，或 `agents_version` 不是整数、低于 49，都算待更新，重跑 story-setup 即可。项目里的 `agents_version` 大于 49，说明本机技能包比项目旧：先更新 oh-story-claudecode，不要用旧包覆盖。各版本改了什么见仓库根目录 `CHANGELOG.md`。
+`.story-deployed` 字段不全，或 `agents_version` 不是整数、低于 50，都算待更新，重跑 story-setup 即可。项目里的 `agents_version` 大于 50，说明本机技能包比项目旧：先更新 oh-story-claudecode，不要用旧包覆盖。各版本改了什么见仓库根目录 `CHANGELOG.md`。
 
 ## 升级步骤
 
@@ -16,6 +16,11 @@
 3. 新开会话，让新的助手和 hook 生效；Codex 提示要信任 hook 时，在 `/hooks` 里信任一下。
 4. 正在写的长篇：确认每本书有 `追踪/_tracking-state.json`。没有就按下方「追踪模型迁移」重建，否则写下一章会被拦。
 5. 拆文成果或细纲不满足当前格式时，按检查提示定点补齐，不因单项缺口整本重拆。
+
+## v0.13.5 的改动（助手版本 50）
+
+- **仓库改名预告**。我们计划把 `zenstory-ai/oh-story-claudecode` 改为 `zenstory-ai/oh-story`。改名前请继续用上面的命令，改名后把命令里的仓库名换成 `zenstory-ai/oh-story` 即可。
+- **让旧项目继续收到更新提醒**。请在改名前更新技能包，再按上面的步骤重跑 `/story-setup` 并新开会话。这样 Claude Code 检查更新时就能跟随 GitHub 跳转。书稿、设定、大纲和追踪记录都留在原处。
 
 ## v0.13.4 的改动（助手版本 49，更新后必须重跑 story-setup）
 
