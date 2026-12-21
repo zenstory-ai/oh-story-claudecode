@@ -125,4 +125,4 @@
 - [有限视角、线索与危险推进](../skills/story-long-write/references/genre-styles/悬疑灵异.md)
 - [把定好的情节写成场景](../skills/story-long-write/references/flow-drafting.md)
 - [作者文风优先于题材默认写法](../skills/story-setup/references/agent-references/style-resolution.md)
-- 仓库地址：https://github.com/zenstory-ai/oh-story-claudecode
+- 仓库地址：https://github.com/zenstory-ai/oh-story

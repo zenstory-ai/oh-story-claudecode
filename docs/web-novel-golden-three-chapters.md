@@ -145,4 +145,4 @@ Codex 里把 `/story-long-write` 写成 `$story-long-write`。
 - [黄金三章规划与钩子节奏](../skills/story-long-write/references/flow-outline.md)
 - [立项设定与读者期待](../skills/story-long-write/references/flow-opening-plan.md)
 - [作者要求、文风优先级与场景写法](../skills/story-long-write/references/flow-drafting.md)
-- 仓库地址：https://github.com/zenstory-ai/oh-story-claudecode
+- 仓库地址：https://github.com/zenstory-ai/oh-story

@@ -91,4 +91,4 @@
 - [立项设定与卷纲排法](../skills/story-long-write/references/flow-opening-plan.md)
 - [细纲规划与钩子节奏](../skills/story-long-write/references/flow-outline.md)
 - [正文笔法与作者文风优先级](../skills/story-long-write/references/flow-drafting.md)
-- 仓库地址：https://github.com/zenstory-ai/oh-story-claudecode
+- 仓库地址：https://github.com/zenstory-ai/oh-story

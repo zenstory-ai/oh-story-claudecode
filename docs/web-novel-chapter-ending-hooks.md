@@ -166,4 +166,4 @@ Codex 里把 `/story-long-write` 写成 `$story-long-write`。
 - 站点原文（含更多示例与相关指南）：https://zenstory.ai/zh/oh-story/chapter-ending-hooks
 - [长篇章首章尾钩子与承接](../skills/story-long-write/references/flow-outline.md)
 - [正文笔法、作者要求与文风优先级](../skills/story-long-write/references/flow-drafting.md)
-- 仓库地址：https://github.com/zenstory-ai/oh-story-claudecode
+- 仓库地址：https://github.com/zenstory-ai/oh-story

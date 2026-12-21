@@ -2,7 +2,7 @@
 name: story-long-analyze
 version: 1.0.0
 description: "长篇网文拆文。保留黄金三章量化体检、逐章摘要、剧情、情绪模块、节奏、角色、设定和原文语感切片接口，以连续章节块完成因果、信息差、关系与节奏分析；兼容旧成果直接使用、按需增强和断点续跑。触发方式：/story-long-analyze、/长篇拆文、「帮我拆这本书」「拆这本书」「分析黄金三章」「深度拆解」「完整拆解」或提供小说文本文件路径。"
-metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudecode"}}
+metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story"}}
 ---
 # story-long-analyze：长篇网文拆文
 
@@ -10,7 +10,7 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudec
 
 > Agent 兼容性：只查当前宿主 agent（ZCode 查插件注册同名角色，用 `Agent` 按实际 schema 派发，不要求 `.zcode/agents`）。仅角色/工具缺失或调用失败时降级 solo/direct，用一句白话告知作者，不加技术尾注，不扫描其他 CLI 目录或按宿主名固定降级。
 >
-> Spawn 版本提示（不阻断 spawn）：读项目根 `.story-deployed` 的 `agents_version`。与 `agents_version: 50` 不一致时照常检查并 spawn，仅一句白话提示「分析助手是旧版，运行 /story-setup（ZCode 先更新插件）后新开会话」（>50 另提示先更新 oh-story-claudecode，勿用旧版降级覆盖）。
+> Spawn 版本提示（不阻断 spawn）：读项目根 `.story-deployed` 的 `agents_version`。与 `agents_version: 51` 不一致时照常检查并 spawn，仅一句白话提示「分析助手是旧版，运行 /story-setup（ZCode 先更新插件）后新开会话」（>51 另提示先更新 oh-story，勿用旧版降级覆盖）。
 
 ## 分析边界与运行约定
 

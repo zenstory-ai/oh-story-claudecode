@@ -147,4 +147,4 @@
 - [立项、设定与卷纲排法](../skills/story-long-write/references/flow-opening-plan.md)
 - [正文笔法与竖屏网感](../skills/story-long-write/references/flow-drafting.md)
 - [长篇写作入口说明](../skills/story-long-write/SKILL.md)
-- 仓库地址：https://github.com/zenstory-ai/oh-story-claudecode
+- 仓库地址：https://github.com/zenstory-ai/oh-story

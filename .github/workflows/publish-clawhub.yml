@@ -144,11 +144,11 @@ jobs:
 
   publish:
     needs: resolve-source
-    uses: zenstory-ai/.github/.github/workflows/clawhub-publish.yml@c584f3caac2f47168781f7165b38200f1bda2350
+    uses: zenstory-ai/.github/.github/workflows/clawhub-publish.yml@626b3fd6cbcc1e0ecfa83ed1d41da3d2592f23dd
     with:
       source_ref: ${{ needs.resolve-source.outputs.source_ref }}
       policy_ref: ${{ needs.resolve-source.outputs.policy_ref }}
-      control_ref: c584f3caac2f47168781f7165b38200f1bda2350
+      control_ref: 626b3fd6cbcc1e0ecfa83ed1d41da3d2592f23dd
       mode: ${{ needs.resolve-source.outputs.mode }}
       manifest_path: .clawhub/publish.json
       dry_run: ${{ needs.resolve-source.outputs.dry_run == 'true' }}

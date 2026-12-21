@@ -176,11 +176,11 @@ function checkVersionUpdate(root) {
   if (now - last < 86400) return ""
 
   latest = ""
-  let latestRepo = "zenstory-ai/oh-story-claudecode"
+  let latestRepo = "zenstory-ai/oh-story"
   try {
     const res = spawnSync(
       "curl",
-      ["-fsSL", "--max-time", "5", "https://api.github.com/repos/zenstory-ai/oh-story-claudecode/releases/latest"],
+      ["-fsSL", "--max-time", "5", "https://api.github.com/repos/zenstory-ai/oh-story/releases/latest"],
       { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], windowsHide: true }
     )
     if (res.status === 0 && res.stdout) {
@@ -269,7 +269,7 @@ function handleSessionStart(core) {
         if (!hasTopLevelMarkdown(resolved)) missingRefs.push(entry)
       }
       if (missingRefs.length) {
-        output += `[WARN] story-setup 参考资料包缺失或为空：${missingRefs.join(", ")}。重新运行 /story-setup；若重跑后仍报这条，是 skill 包本身没装全，按你的安装方式重装 oh-story-claudecode（npx skills add 或 marketplace 面板）再部署。\n\n`
+        output += `[WARN] story-setup 参考资料包缺失或为空：${missingRefs.join(", ")}。重新运行 /story-setup；若重跑后仍报这条，是 skill 包本身没装全，按你的安装方式重装 oh-story（npx skills add 或 marketplace 面板）再部署。\n\n`
       }
     }
   } else {
