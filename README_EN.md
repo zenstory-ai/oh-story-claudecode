@@ -30,7 +30,6 @@
 </p>
 
 <p align="center">
-  <a href="https://t.me/ohstoryclaudecode"><img alt="Telegram Group" src="https://img.shields.io/badge/Telegram%20Group-26A5E4?style=for-the-badge&logo=telegram&logoColor=white"></a>
   <a href="https://github.com/zenstory-ai/oh-story/discussions"><img alt="GitHub Discussions" src="https://img.shields.io/badge/GitHub%20Discussions-181717?style=for-the-badge&logo=github&logoColor=white"></a>
 </p>
 
