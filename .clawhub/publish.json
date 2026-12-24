@@ -452,7 +452,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "f31f763822e2892f9150a2e25b09bef911a0766d20b40be0e284952ee99fb1f0",
+      "packageDigest": "70c3043bfc0fa4a3bb752a98e284ea3688ce858eeb39a6463ec894b7976cf17d",
       "path": "skills/story-short-write",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -471,7 +471,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.2.46"
+      "version": "1.2.47"
     },
     {
       "categories": [
