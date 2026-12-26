@@ -52,6 +52,7 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story"}}
 
 - **Phase 1–2（定卖点与轻量规划）**：读 [references/short-plan.md](references/short-plan.md)，完成选流派、`设定.md`、`小节大纲.md` 与 Phase 2 契约验收；确认后**同会话进 Phase 3**。
 - **Phase 3（照切片校准语感，连续落稿）**：
+  - 守住作者决定。照纲不妥或有更好的戏，可比较新旧方案及影响。获准且未锁定才改纲，再核对受影响的正文。
   - **导入的书**：读「已写部分的写法」，正文从第 N+1 节接着写，不改已写节。
   1. **锁参数**：作者字数范围优先（单数取 95%–105%，未给取 `设定.md` 与大纲节数）。写前跑 `check-delivery-contract.js --json --check-contract --min-chars {MIN} --max-chars {MAX} --sections {N} {短篇目录}`（exit 2 调参数）。
   2. **校准语感**：每批前跑 `slice-genre-pack.js --stage write --project {短篇目录}` 读 **4–5 节**校准节奏。登记同题材并成功召回原文时，切包加 `--no-examples` 免重复。缺失或非法题材须重选后再写。
