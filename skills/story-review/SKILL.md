@@ -104,7 +104,9 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story"}}
 
 ## 统一 Findings Schema
 
-所有 reviewer 先按此结构整理，再转写为面向作者的白话报告；`location` 用工具读取显示的原始行号。`consistency`/`factual`/`causal`/`rule_boundary` 的 `fix` 只写事实统一方向，不写文学创作建议。
+各方按下表整理再写白话报告，`location` 用工具所示原始行号。`consistency`/`factual`/`causal`/`rule_boundary` 的 `fix` 仅写如何统一事实。
+
+说清写法为何在此让读者失望，想想何时反成亮点，勿一概禁用。
 
 ```yaml
 - severity: S1 | S2 | S3 | S4
