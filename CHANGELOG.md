@@ -12,6 +12,12 @@ compare 链接；小节名使用 Keep a Changelog 的六个英文类别（`Added
 
 ## [Unreleased]
 
+### Fixed
+
+- 工作台遇到无法按 UTF-8 读取的文稿时提示检查编码，避免保存时把原文改成乱码。
+- 文稿大小按实际 UTF-8 字节计算，含大量引号、反斜杠的文稿不会再因传输时转义而被误判为超过 2 MiB。
+- 修复 Dashboard 在手机上从目录返回同一份文稿时误提示丢弃草稿的问题。切换文稿等待期间暂停输入，避免新输入随原稿被替换。保存与切换重叠时，冲突只会在原稿上处理。保存期间撤销仍会保留未保存提示。
+
 ## [0.14.0] - 2026-12-21
 
 Oh Story 的 GitHub 仓库已从 `zenstory-ai/oh-story-claudecode` 改名为 [`zenstory-ai/oh-story`](https://github.com/zenstory-ai/oh-story)。插件仍叫 `oh-story`，14 个技能的名字和用法不变。已有书稿、设定、大纲和追踪记录无需迁移。

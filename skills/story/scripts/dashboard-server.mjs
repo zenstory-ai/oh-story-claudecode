@@ -41,7 +41,9 @@ const IGNORED_DIRECTORIES = new Set([
   "__pycache__",
 ]);
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
-const MAX_REQUEST_BYTES = MAX_FILE_BYTES + 64 * 1024;
+// One control byte may become six ASCII bytes in a JSON string (e.g. \u0000).
+// The decoded manuscript is still limited separately in saveWorkspaceFile.
+const MAX_REQUEST_BYTES = 6 * MAX_FILE_BYTES + 64 * 1024;
 const DIRECTORY_PAGE_SIZE = 200;
 const MAX_SEARCH_RESULTS = 100;
 const MAX_SEARCH_NODES = 5000;
@@ -584,7 +586,7 @@ async function readJsonBody(request) {
   for await (const chunk of request) {
     size += chunk.length;
     if (size > MAX_REQUEST_BYTES) {
-      throw new DashboardError(413, "request_too_large", "保存内容超过 2 MiB 限制");
+      throw new DashboardError(413, "request_too_large", "保存请求过大");
     }
     chunks.push(chunk);
   }
@@ -631,6 +633,16 @@ function sendJson(response, status, payload) {
   response.end(body);
 }
 
+async function readManuscript(path) {
+  const bytes = await readFile(path);
+  try {
+    // Keep a leading BOM in the text so a round trip preserves both bytes and version.
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    throw new DashboardError(422, "invalid_utf8", "文稿无法按 UTF-8 读取，请先检查文件编码。原文件已保留。");
+  }
+}
+
 async function readWorkspaceFile(root, requestedPath) {
   const { absolutePath, info } = await resolveWorkspacePath(root, requestedPath, {
     editableOnly: true,
@@ -638,7 +650,7 @@ async function readWorkspaceFile(root, requestedPath) {
   if (info.size > MAX_FILE_BYTES) {
     throw new DashboardError(413, "file_too_large", "文件超过 2 MiB，无法在 Dashboard 中打开");
   }
-  const content = await readFile(absolutePath, "utf8");
+  const content = await readManuscript(absolutePath);
   return {
     path: toPosixPath(relative(await existingRealRoot(root), absolutePath)),
     name: basename(absolutePath),
@@ -695,7 +707,7 @@ async function saveWorkspaceFile(root, payload) {
       }
       throw error;
     }
-    const currentContent = await readFile(current.absolutePath, "utf8");
+    const currentContent = await readManuscript(current.absolutePath);
     const currentVersion = fileVersion(currentContent);
     if (!force && currentVersion !== payload.expectedVersion) {
       throw new DashboardError(
@@ -744,7 +756,7 @@ async function deleteWorkspaceFile(root, payload) {
       }
       throw error;
     }
-    const currentContent = await readFile(current.absolutePath, "utf8");
+    const currentContent = await readManuscript(current.absolutePath);
     if (fileVersion(currentContent) !== payload.expectedVersion) {
       throw new DashboardError(
         409,

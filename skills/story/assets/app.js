@@ -945,11 +945,13 @@ function applyExternalFileUpdate(fetched, { hintLabel = "已同步" } = {}) {
 async function syncActiveFileIfChanged({ source = "sse" } = {}) {
   const file = state.activeFile;
   if (!file || state.loadingFile || state.saving || state.deleting) return false;
+  const versionAtStart = file.version;
   let fetched;
   try {
     fetched = await requestJson(`/api/file?path=${encodeURIComponent(file.path)}`);
   } catch (error) {
-    if (state.activeFile !== file) return false;
+    if (state.activeFile !== file || file.version !== versionAtStart) return false;
+    if (source === "manual" && (!(error instanceof ApiError) || error.status !== 404)) throw error;
     if (error instanceof ApiError && error.status === 404) {
       if (state.dirty) {
         showExternalUpdateBanner({
@@ -969,7 +971,7 @@ async function syncActiveFileIfChanged({ source = "sse" } = {}) {
     return false;
   }
 
-  if (state.activeFile !== file) return false;
+  if (state.activeFile !== file || file.version !== versionAtStart) return false;
   if (fetched.version === file.version) {
     hideExternalUpdateBanner();
     return false;
@@ -1140,6 +1142,7 @@ function setDirty(dirty) {
 }
 
 function syncActionAvailability() {
+  elements.editorInput.readOnly = state.loadingFile;
   const busy = state.loadingFile || state.saving || state.deleting;
   elements.saveButton.disabled = busy || !state.dirty;
   elements.deleteButton.disabled = busy || !state.activeFile;
@@ -1577,7 +1580,17 @@ function deduceViewForPath(filePath) {
 }
 
 async function openFile(path, { force = false, selection, preserveScrollTop } = {}) {
-  if (state.loadingFile || state.deleting || (!force && !confirmDiscard())) return;
+  if (state.loadingFile || state.deleting) return;
+  if (!force && state.activeFile?.path === path) {
+    document.body.classList.add("document-open");
+    if (state.mode === "edit") elements.editorInput.focus();
+    return;
+  }
+  if (pendingSave?.file.path === path) {
+    showToast("这份文稿正在保存，请稍后再打开");
+    return;
+  }
+  if (!force && !confirmDiscard()) return;
   state.loadingFile = true;
   syncActionAvailability();
   elements.fileTree.setAttribute("aria-busy", "true");
@@ -1626,13 +1639,17 @@ async function openFile(path, { force = false, selection, preserveScrollTop } = 
     syncActiveRow();
     syncViewState();
     scheduleLineNumbers();
-    if (state.mode === "edit") window.requestAnimationFrame(() => elements.editorInput.focus());
   } catch (error) {
     showToast(error.message, "error");
   } finally {
     state.loadingFile = false;
     syncActionAvailability();
     elements.fileTree.removeAttribute("aria-busy");
+    if (pendingSaveConflict) {
+      const { file, error } = pendingSaveConflict;
+      pendingSaveConflict = null;
+      reportSaveConflict(file, error);
+    }
   }
 }
 
@@ -1872,7 +1889,7 @@ function setMode(mode, { targetLine } = {}) {
   } else if (Number.isFinite(targetLine)) {
     jumpEditorToLine(targetLine);
   } else {
-    window.requestAnimationFrame(() => elements.editorInput.focus());
+    elements.editorInput.focus();
   }
   scheduleLineNumbers();
   syncViewState();
@@ -1901,14 +1918,36 @@ async function copyTextToClipboard(text) {
   }
 }
 
+let pendingSave = null;
+let pendingSaveConflict = null;
 let conflictSelection;
 
+function reportSaveConflict(file, error) {
+  if (state.activeFile !== file) {
+    showToast(`《${file.name}》保存失败：${error.message}`, "error");
+    return;
+  }
+  // 对话框关闭把焦点还给编辑区时，浏览器会把光标重置到开头，先记下来。
+  conflictSelection = {
+    file,
+    selectionStart: elements.editorInput.selectionStart || 0,
+    selectionEnd: elements.editorInput.selectionEnd || 0,
+    scrollTop: elements.editorInput.scrollTop || 0,
+  };
+  document.body.classList.add("conflict-open");
+  elements.conflictDialog.returnValue = "";
+  elements.conflictDialog.showModal();
+  // 初始焦点绝不落在「覆盖保存」上，优先聚焦最安全的「复制我的修改」
+  window.requestAnimationFrame(() => elements.copyConflictButton?.focus());
+}
+
 async function saveFile({ force = false } = {}) {
-  if (!state.activeFile || (!state.dirty && !force) || state.saving || state.deleting) return;
+  if (!state.activeFile || (!state.dirty && !force) || state.loadingFile || state.saving || state.deleting) return;
   // 请求发出前就把身份和正文快照下来：保存期间作者可能换文件、也可能接着敲字，
   // 收尾只允许写回这次真正送出去的那份，绝不能落到别的文稿头上。
   const file = state.activeFile;
   const sent = elements.editorInput.value;
+  pendingSave = { file, sent };
   setSaving(true);
   try {
     const body = {
@@ -1940,20 +1979,17 @@ async function saveFile({ force = false } = {}) {
     }
     setDirty(true);
     if (error instanceof ApiError && error.status === 409) {
-      // 对话框关闭把焦点还给编辑区时，浏览器会把光标重置到开头，先记下来。
-      conflictSelection = {
-        selectionStart: elements.editorInput.selectionStart || 0,
-        selectionEnd: elements.editorInput.selectionEnd || 0,
-        scrollTop: elements.editorInput.scrollTop || 0,
-      };
-      document.body.classList.add("conflict-open");
-      elements.conflictDialog.showModal();
-      // 初始焦点绝不落在「覆盖保存」上，优先聚焦最安全的「复制我的修改」
-      window.requestAnimationFrame(() => elements.copyConflictButton?.focus());
+      // 切换还没读完时，等结果确定后再决定是否还能在原稿上处理冲突。
+      if (state.loadingFile) {
+        pendingSaveConflict = { file, error };
+      } else {
+        reportSaveConflict(file, error);
+      }
     } else {
       showToast(error.message, "error");
     }
   } finally {
+    pendingSave = null;
     setSaving(false);
   }
 }
@@ -2152,7 +2188,10 @@ elements.dismissExternalButton?.addEventListener("click", () => {
 });
 
 elements.editorInput.addEventListener("input", () => {
-  setDirty(elements.editorInput.value !== state.originalContent);
+  const content = elements.editorInput.value;
+  // 撤销到旧稿时，正在送出的不同正文仍可能先落盘。
+  const differsFromPendingSave = pendingSave && pendingSave.file === state.activeFile && content !== pendingSave.sent;
+  setDirty(content !== state.originalContent || differsFromPendingSave);
   updateDocumentMeta();
   updateCursorPosition();
   scheduleLineNumbers();
@@ -2206,24 +2245,28 @@ elements.forceSaveConflictButton?.addEventListener("click", () => {
 
 elements.conflictDialog.addEventListener("close", () => {
   document.body.classList.remove("conflict-open");
+  const selection = conflictSelection;
+  conflictSelection = null;
+  if (!selection || selection.file !== state.activeFile) return;
   const action = elements.conflictDialog.returnValue;
-  if (action === "reload" && state.activeFile) {
-    openFile(state.activeFile.path, {
+  if (action === "reload") {
+    void openFile(selection.file.path, {
       force: true,
-      selection: conflictSelection,
-      preserveScrollTop: conflictSelection?.scrollTop,
+      selection,
+      preserveScrollTop: selection.scrollTop,
     });
-  } else if (action === "force-save" && state.activeFile) {
+  } else if (action === "force-save") {
     void saveFile({ force: true });
-  } else if (state.activeFile && state.mode === "edit" && conflictSelection) {
+  } else if (state.mode === "edit") {
     window.requestAnimationFrame(() => {
+      if (state.activeFile !== selection.file) return;
       elements.editorInput.focus();
       const max = elements.editorInput.value.length;
       elements.editorInput.setSelectionRange(
-        Math.min(conflictSelection.selectionStart, max),
-        Math.min(conflictSelection.selectionEnd, max),
+        Math.min(selection.selectionStart, max),
+        Math.min(selection.selectionEnd, max),
       );
-      elements.editorInput.scrollTop = conflictSelection.scrollTop;
+      elements.editorInput.scrollTop = selection.scrollTop;
     });
   }
 });
