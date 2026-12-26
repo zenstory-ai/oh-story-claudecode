@@ -278,7 +278,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "58428dbf98e6db8aab68925d42cc8f5fefd8c7090cbe966f52bcc80438c0a79c",
+      "packageDigest": "acb1d3f4f6dd9f0f21ae92a80cb574b6aa02d5dac6864ec12c486b4c347af7a0",
       "path": "skills/story-long-write",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -297,7 +297,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.2.46"
+      "version": "1.2.47"
     },
     {
       "catalogMigration": true,
@@ -348,7 +348,7 @@
         "**/*"
       ],
       "maintainer": "worldwonderer",
-      "packageDigest": "ddee41700a17016698a188cde7bf3e02db26cf05c50048270f1f2c8a7c439319",
+      "packageDigest": "f1dec08aa4ec481b7881c4f082d1b080a389a037abf4677435ec7ce85c61dccf",
       "path": "skills/story-setup",
       "publisher": "worldwonderer",
       "rebuildOn": [],
@@ -367,7 +367,7 @@
         "chinese",
         "storytelling"
       ],
-      "version": "1.2.50"
+      "version": "1.2.51"
     },
     {
       "catalogMigration": true,
