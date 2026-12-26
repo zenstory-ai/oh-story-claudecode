@@ -8,11 +8,11 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story"}}
 
 ## 1. 读取规则（按阶段按需读，先读后写）
 
-同会话跑完 Phase 1–4，默认读本文件＋题材包切片（`node {skill 根}/scripts/slice-genre-pack.js --stage plan|write`，`plan` 取 **1–3 节**，`write` 取 **4–5 节**）。
+同会话跑完 Phase 1–4，默认读本文件＋题材包切片（`node {skill 根}/scripts/slice-genre-pack.js --stage plan|write`，`plan` 取 **1–3 节**，`write` 取 **4–5 节**）。一场戏可混用各题材技法，甚至反转效果。
 
 24 流派（`references/genre-styles/`）：追妻火葬场、总裁豪门、世情打脸、职场行业反杀、宅斗宫斗、古言情缘、年代重生打脸、脑洞设定流、复仇打脸、甜宠、亲情温情救赎、娱乐圈明星、双男主、男频都市反杀、男频历史架空、男频重生校园、男频玄幻高武、校园青春暗恋、仙侠奇幻、末世重生求生、都市玄学奇幻、悬疑、规则民俗怪谈、通用短篇。
 
-**按阶段与条件读取**（未到阶段或未命中条件不预加载）：
+**按阶段与条件读取**（未到阶段或条件不符不预读）：
 - **Phase 1–2（选题、选包、写 `设定.md` 与 `小节大纲.md`）** → [references/short-plan.md](references/short-plan.md)
 - **Phase 4（写后自检、短篇去味、脚本验收与交付）** → [references/short-delivery.md](references/short-delivery.md)
 - 有 `对标/`/`拆文库/`/参考书 → [references/benchmark-recall.md](references/benchmark-recall.md)；管习惯 → [references/author-memory.md](references/author-memory.md)（完即停）；派助手 → [references/agent-calls.md](references/agent-calls.md)。
