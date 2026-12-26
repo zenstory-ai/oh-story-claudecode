@@ -2155,7 +2155,7 @@ function build(project, chapter, report, options = {}) {
             const sectionHint =
               i === 0
                 ? (genreProseTech ? '（仅读 4. 正文技巧 与 5. 案例片段；已注入下方，直接照用、无需再 Read 整份流派包文件）' : '（写正文只看 4. 正文技巧 与 5. 案例片段）')
-                : '（主读主流派包，辅包仅跨题材冲突时按需对照 4–5 节）';
+                : '（以主包为准，按需对照辅包 4–5 节，可结合本书人物把不同题材的技法用在同一场戏里，不照搬文风）';
             const undeployedHint = deployed ? '' : '（未部署环境若读不到此相对路径，按主会话核对报告里的本机路径或直接依下方已注入正文技巧与案例片段执行）';
             return `${i === 0 ? '主' : '辅'}流派包：agent-references/genre-styles/${base}（置信度 ${level}）${sectionHint}${undeployedHint}`;
           }
