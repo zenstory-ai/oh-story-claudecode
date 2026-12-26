@@ -549,6 +549,59 @@ describe("HTTP API", () => {
     assert.equal(JSON.parse(rawBody).query, query.trim());
   });
 
+  test("rejects malformed UTF-8 without overwriting or deleting the original bytes", async () => {
+    const root = await createWorkspace();
+    const baseUrl = await startServer(root);
+    const path = "长篇/示例书/正文/第001章.md";
+    const target = resolve(root, path);
+    const invalid = Buffer.from([0x61, 0xff, 0x80, 0x62]);
+    await writeFile(target, invalid);
+    const url = `${baseUrl}/api/file`;
+    const expectedVersion = createHash("sha256").update(invalid.toString("utf8")).digest("hex");
+    const body = { path, content: "更新", expectedVersion };
+    for (const [method, force] of [["GET", false], ["PUT", false], ["PUT", true], ["DELETE", false]]) {
+      const response = method === "GET"
+        ? await fetch(`${url}?path=${encodeURIComponent(path)}`)
+        : await fetch(url, {
+          method,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...body, force }),
+        });
+      assert.equal(response.status, 422, method);
+      assert.equal((await response.json()).error.code, "invalid_utf8");
+      assert.deepEqual(await readFile(target), invalid);
+    }
+    const valid = "\uFEFF一行\r\n原有的\uFFFD";
+    await writeFile(target, valid);
+    const loaded = await fetch(`${url}?path=${encodeURIComponent(path)}`).then((res) => res.json());
+    assert.equal(loaded.content, valid);
+    assert.equal(loaded.version, createHash("sha256").update(valid).digest("hex"));
+  });
+
+  test("enforces the 2 MiB manuscript limit after decoding JSON escapes", async () => {
+    const root = await createWorkspace();
+    const baseUrl = await startServer(root);
+    const path = "长篇/示例书/正文/第001章.md";
+    const target = resolve(root, path);
+    const limit = 2 * 1024 * 1024;
+    const original = '"'.repeat(limit - 1);
+    await writeFile(target, original);
+    const url = `${baseUrl}/api/file`;
+    const loaded = await fetch(`${url}?path=${encodeURIComponent(path)}`).then((res) => res.json());
+    const save = (content, expectedVersion) => fetch(url, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path, content, expectedVersion }),
+    });
+    const updated = original + "\n";
+    const accepted = await save(updated, loaded.version);
+    assert.equal(accepted.status, 200);
+    const rejected = await save(updated + "字", (await accepted.json()).version);
+    assert.equal(rejected.status, 413);
+    assert.equal((await rejected.json()).error.code, "file_too_large");
+    assert.equal(await readFile(target, "utf8"), updated);
+  });
+
   test("loads and atomically saves an editable file", async () => {
     const root = await createWorkspace();
     const baseUrl = await startServer(root);
