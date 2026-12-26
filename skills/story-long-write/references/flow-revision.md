@@ -2,7 +2,7 @@
 
 > 谁读：主会话修改/回炉/重写时读，配 `flow-drafting.md`「正文笔法与竖屏网感」与 `slice_long_genre_pack.js --stage write`。
 
-只改细纲走 `flow-outline.md`。作者只给模糊感受、没点名章号时，先按下方诊断定位请作者确认再进 Step 1。
+只改细纲走 `flow-outline.md`。只说感受未点章号时，先诊断定位，请作者确认。
 
 ---
 
@@ -34,7 +34,7 @@
 ### Step 1：定章与范围
 
 1. 定位 `正文/第{X}章_*.md`（按章号或章名查，找不到就问）。
-2. 点到具体场面 → **局部修改**；说「重写/回炉」→ **整章重写**；拿不准问：`1. 只改点到的地方（推荐） / 2. 按原细纲重写 / 3. 先改细纲再重写（走 flow-outline.md）`。
+2. 点名场面局改，「重写/回炉」整章改；拿不准问：`1. 只改点到的地方（推荐） / 2. 按原细纲重写 / 3. 先改细纲再重写（走 flow-outline.md）`。
 
 ### Step 2：按范围加载上下文
 
@@ -45,7 +45,7 @@
 ### Step 3：备份、改写与检测
 
 1. **备份与计字**：复制原稿到 `.story/work/修订原稿/{YYYYMMDD}_{原文件名}`（不放 `正文/`）；改章名先移走旧文件防撞车；跑 `node {skill 根}/scripts/storyctl.js wordcount measure --file {正文文件}` 记原字数。
-2. **改写**：有 `narrative-writer` 按 `agent-calls.md`「大修改写」派发；否则按 `flow-drafting.md` 与流派包自改。局部改不动范围外，不加纲外剧情。
+2. **改写**：限指定范围，不加纲外剧情。好戏也试想删弱处、展开反应或留白，原稿更好就保留。按 `agent-calls.md`「大修改写」带上改法派 `narrative-writer`，否则按 `flow-drafting.md` 与流派包自改。
 3. **改后检测**：跑 `node {skill 根}/scripts/storyctl.js chapter check --project {书目录} --chapter {X} --fix-punctuation --plain`，复核碎句、空景与过场；删旁白点评留口语转折。硬伤清零，`review_required` 改净或 `--ack <rule-id>:<理由>`；欠字不补、超字净删一次，仍超请作者定；篇幅大变明说。
 4. **五项硬伤自检**：① 地域/时代/风俗常识不穿帮；② 空间动线、物理常识与物件时间线一致；③ 外行专业拿不准改写日常博弈，不硬编术语；④ 人物在场、视角与口供一致；⑤ 去书面腔，留口语与当下反应。
 
