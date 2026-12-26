@@ -119,9 +119,10 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story"}}
 
 ## Phase 2–4：执行、裁决与输出
 
-- **Phase 2（并行 Spawn）**：实际模式为 full/lean 时读 [references/agent-prompts.md](references/agent-prompts.md) 并行派发；不派缺失 Agent，每个 prompt 自包含路径、范围、场景类型与 Schema。
-- **Phase 3（综合裁决）**：收齐结果按 `agent-prompts.md`「综合裁决」合并去重、聚焦 Top 3–5 致命问题并呈现分歧。
-- **Phase 4（输出报告）**：full/lean 用 `agent-prompts.md` 报告模板；降级或指定 solo 时读 [references/solo.md](references/solo.md) 执行并输出。
+- **Phase 2（并行 Spawn）**：full/lean 读 [references/agent-prompts.md](references/agent-prompts.md) 并行派发；只派可用助手，写全路径、范围、场景类型与 Schema。
+- **Phase 3（综合裁决）**：收齐后按 `agent-prompts.md` 合并去重，列 Top 3–5 致命问题与分歧。
+- **Phase 4（输出报告）**：full/lean 用上述模板，solo 按 [solo.md](references/solo.md)。
+- 综合审稿另想：这篇独有的乐趣还能怎样放大？有更好的具体场面才在「下一步」前附可选想法，说明好在哪，不列为缺陷、不影响结论。
 - **追踪文件维护**：有 `追踪/_tracking-state.json` 的长篇且实际模式为 full/lean 时，收尾读 [references/review-tracking.md](references/review-tracking.md) 修订追踪；solo 不改 `追踪/`。
 
 ## 流程衔接
