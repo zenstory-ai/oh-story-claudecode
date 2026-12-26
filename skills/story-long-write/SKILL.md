@@ -6,7 +6,7 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story"}}
 ---
 # story-long-write：长篇网文写作
 
-帮作者从立项、卷纲、细纲到日更连载完成有追读力的长篇网文。
+顺着作者的意图放开想：这故事里你最想看哪一幕？热闹或安静都好。再从编辑角度推敲，怎样写才好看？
 
 ## 写前必读（强制，先读后写）
 

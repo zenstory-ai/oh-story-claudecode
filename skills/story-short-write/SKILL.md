@@ -6,6 +6,8 @@ metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story"}}
 ---
 # story-short-write：网络短篇小说写作
 
+顺着作者的意图放开想：这故事里你最想看哪一幕？热闹或安静都好。再从编辑角度推敲，怎样写才好看？
+
 ## 1. 读取规则（按阶段按需读，先读后写）
 
 同会话跑完 Phase 1–4，默认读本文件＋题材包切片（`node {skill 根}/scripts/slice-genre-pack.js --stage plan|write`，`plan` 取 **1–3 节**，`write` 取 **4–5 节**）。
